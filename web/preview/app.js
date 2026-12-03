@@ -45,6 +45,7 @@
     "Hide the table": "Ẩn bảng",
     "Show the table": "Hiện bảng",
     "Filter rows…": "Lọc dòng…",
+    "More columns": "Còn cột khác",
     "Open the file": "Mở file",
     "The table has no rows, so nothing runs on it.": "Bảng không có dòng nào nên không có gì để chạy.",
     "No row matches the filter.": "Không có dòng nào khớp bộ lọc.",
@@ -239,9 +240,9 @@
         ),
       );
     });
-    return h(
+    const wrap = h(
       "div",
-      { class: `tablewrap${options.tall ? " tall" : ""}` },
+      { class: `tablewrap${options.tall ? " tall" : ""}`, onscroll: (e) => edges(e.target.parentElement) },
       h(
         "table",
         { class: onPick ? "pick" : null },
@@ -261,6 +262,17 @@
       ),
       needle && !body.length ? h("div", { class: "more" }, t("No row matches the filter.")) : null,
     );
+    // Columns out of sight are announced on the edge they are behind; a click goes there.
+    const edge = (side, by) =>
+      h("button", { class: `edge ${side}`, tabIndex: -1, title: t("More columns"), onclick: () => wrap.scrollBy({ left: by * wrap.clientWidth * 0.7, behavior: "smooth" }) }, side === "right" ? "›" : "‹");
+    return h("div", { class: "tablebox" }, wrap, edge("left", -1), edge("right", 1));
+  };
+
+  /** Marks the sides of a table that have columns out of sight. */
+  const edges = (box) => {
+    const wrap = box.querySelector(".tablewrap");
+    box.classList.toggle("more-left", wrap.scrollLeft > 2);
+    box.classList.toggle("more-right", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2);
   };
 
   const truncated = (data) =>
@@ -351,7 +363,8 @@
             oninput: (e) => {
               state.filters.set(id, e.target.value);
               const panel = e.target.closest(".data");
-              panel.querySelector(".tablewrap").replaceWith(table());
+              panel.querySelector(".tablebox").replaceWith(table());
+              edges(panel.querySelector(".tablebox"));
             },
           })
         : null,
@@ -359,14 +372,14 @@
       h(
         "button",
         {
-          class: "btn icon",
+          class: "btn toggle",
           title: closed ? t("Show the table") : t("Hide the table"),
           onclick: () => {
             closed ? state.closed.delete(id) : state.closed.add(id);
             render();
           },
         },
-        closed ? `▸ ${t("Show the table")}` : "▾",
+        closed ? `▸ ${t("Show the table")}` : `▾ ${t("Hide the table")}`,
       ),
     );
     const table = () => tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) });
@@ -376,7 +389,8 @@
       head,
       data.error ? h("div", { class: "more", style: "color: var(--danger)" }, data.error) : null,
       !data.error && !rows.length ? h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")) : null,
-      local && rows.length ? record(data, row, id) : null,
+      // A scenario's table that is hidden still says which row its steps are filled with.
+      local && rows.length && closed ? record(data, row, id) : null,
       closed || data.error || !rows.length ? null : [table(), truncated(data)],
     );
   };
@@ -694,6 +708,7 @@
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
+    for (const box of scroll.querySelectorAll(".tablebox")) edges(box);
     // The chosen row stays in sight inside its table.
     for (const chosen of scroll.querySelectorAll("tr.sel")) {
       const wrap = chosen.closest(".tablewrap");
@@ -715,6 +730,7 @@
     setRow(clampRow(data, to));
   });
 
+  window.addEventListener("resize", () => root.querySelectorAll(".tablebox").forEach(edges));
   render();
   if (!api) {
     state.message = "This page is shown inside OpenIDEA.";
