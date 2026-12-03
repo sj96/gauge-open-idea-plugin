@@ -1,0 +1,1194 @@
+//! The plugin: what the IDE calls, routed to the modules that do the work.
+
+use crate::editor::{self, Cached, Ctx, actions, completion, diagnostics, features, syntax};
+use crate::gauge::format::{self, FormatOptions};
+use crate::gauge::impls;
+use crate::gauge::parse::{Document as Parsed, FileKind, NoFiles, Options};
+use crate::gauge::text::LineIndex;
+use crate::gauge::{props, step};
+use crate::i18n::tr;
+use crate::paths;
+use crate::project::{GaugeProject, Kind, Workspace};
+use crate::run::{self, Results};
+use openidea_plugin::diagnostics::DiagnosticsProvider;
+use openidea_plugin::host::Command;
+use openidea_plugin::hover::{Hover, HoverProvider};
+use openidea_plugin::indexing::{self, DocumentIndexer, Edges};
+use openidea_plugin::language_features as lf;
+use openidea_plugin::providers::{self, CodeAction, CompletionList, Document, LineMarker, Providers};
+use openidea_plugin::syntax::{Fold, Symbol, SyntaxProvider, Token};
+use openidea_plugin::views::{Body, Button, TreeItem, View, ViewEvent, Viewport, Views};
+use openidea_plugin::{
+    Context, Diagnostic, Error, Event, EventKind, ExecutionConfigurations, Invocation, Location, McpProvider,
+    NotificationLevel, PickItem, Plugin, PluginExecutionConfiguration, PluginTestEvent, Position, Project, Range,
+    RunAnything, RunAnythingItem, RunConfigurationCompletion, RunConfigurationCompletionItem, TestResults, TextEdit,
+    host,
+};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+pub const SPECS_VIEW: &str = "specs";
+const OUTPUT: &str = "Gauge";
+
+/// Time an editor request gives to reading the project on.
+const SLICE: Duration = Duration::from_millis(12);
+
+#[derive(Default)]
+pub struct Gauge {
+    workspace: Workspace,
+    cache: Option<Cached>,
+    results: Results,
+    /// `allow_multiline_step` of the project last seen: the highlighter is not told the file.
+    multiline: bool,
+    /// Files whose problems were answered before the project was read completely.
+    stale: BTreeSet<String>,
+    /// Files the plugin published the rest of the problems for.
+    published: BTreeSet<String>,
+}
+
+/// A place in a file, as commands take it from lenses, gutter buttons and menus.
+struct Place {
+    path: String,
+    line: Option<usize>,
+}
+
+fn failed(en: &str, vi: &str) -> Error {
+    Error::Failed(tr(en, vi).to_owned())
+}
+
+fn not_gauge() -> Error {
+    failed(
+        "This is not a file of a Gauge project (no manifest.json found).",
+        "Đây không phải file trong dự án Gauge (không tìm thấy manifest.json).",
+    )
+}
+
+impl Gauge {
+    fn ctx<'a>(&'a mut self, doc: &'a Document, budget: Duration) -> Option<Ctx<'a>> {
+        let ctx = Ctx::open(&mut self.workspace, &mut self.cache, &doc.path, Some(doc.version), &doc.text, budget)?;
+        if let Some(gauge) = ctx.gauge {
+            self.multiline = gauge.config.multiline_steps;
+        }
+        Some(ctx)
+    }
+
+    /// Whether `path` is a properties file of a Gauge environment.
+    fn is_environment_file(&mut self, path: &str) -> bool {
+        let located = self.workspace.locate(path);
+        located.is_some_and(|l| paths::is_within(&l.gauge.config.env_dir, &l.rel))
+    }
+
+    /// Reads the project of `path` to the end, then shows the problems that waited for it.
+    fn settle(&mut self, path: &str) {
+        let complete = {
+            let Some(located) = self.workspace.locate(path) else { return };
+            let (project, gauge) = (located.host, located.gauge);
+            if !gauge.is_settled() && !gauge.pump(&project, Instant::now() + Duration::from_millis(1500)) {
+                let task = host::begin_task(tr("Reading the Gauge project", "Đang đọc dự án Gauge"), false);
+                let end = Instant::now() + Duration::from_secs(45);
+                while !gauge.pump(&project, Instant::now() + Duration::from_millis(300)) && Instant::now() < end {
+                    task.report(gauge.file_count() as u32, None, None);
+                }
+            }
+            gauge.is_complete()
+        };
+        if !complete {
+            return;
+        }
+        for path in std::mem::take(&mut self.stale) {
+            let Some(project) = host::project_of(&path) else { continue };
+            let Ok(text) = project.read_file(&path) else { continue };
+            let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
+                continue;
+            };
+            let problems = diagnostics::semantic(&ctx);
+            if !problems.is_empty() && host::publish_diagnostics(&path, &problems).is_ok() {
+                self.published.insert(path);
+            }
+        }
+        host::refresh_view(SPECS_VIEW);
+    }
+
+    fn place(ctx: &Invocation, arg: Option<&str>) -> Result<Place, Error> {
+        if let Some(arg) = arg.filter(|a| !a.trim().is_empty()) {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(arg)
+                && let Some(path) = value.get("path").and_then(|p| p.as_str())
+            {
+                let line = value.get("line").and_then(|l| l.as_u64()).map(|l| l as usize);
+                return Ok(Place { path: paths::normalize(path), line });
+            }
+            if let Some((kind, rest)) = arg.split_once(':')
+                && matches!(kind, "spec" | "scenario" | "project")
+            {
+                // An item of the specifications view.
+                let (path, line) = match kind {
+                    "scenario" => rest.rsplit_once(':').map_or((rest, None), |(p, l)| (p, l.parse().ok())),
+                    _ => (rest, None),
+                };
+                return Ok(Place { path: path.to_owned(), line });
+            }
+            return Ok(Place { path: paths::normalize(arg), line: None });
+        }
+        if let Some(path) = ctx.selected_paths().first() {
+            return Ok(Place { path: paths::normalize(path), line: None });
+        }
+        if let Some(editor) = ctx.editor() {
+            let line = editor.selections().ok().and_then(|s| s.first().map(|r| r.start.line as usize));
+            return Ok(Place { path: paths::normalize(&editor.path()), line });
+        }
+        let project = ctx.project().ok_or_else(|| failed("Open a project first.", "Hãy mở một dự án trước."))?;
+        Ok(Place { path: paths::join(&paths::normalize(&project.root()?), "manifest.json"), line: None })
+    }
+
+    /// A path inside the Gauge project a command is about, whatever it was run on.
+    fn anywhere(ctx: &Invocation, arg: Option<&str>) -> Result<String, Error> {
+        let place = Self::place(ctx, arg)?;
+        Ok(place.path)
+    }
+
+    /// Starts configuration `base` of the Gauge project `path` is in, for `path` (a
+    /// specification, a scenario of it at `line`, or a directory).
+    fn start(
+        &mut self,
+        base: &str,
+        place: &Place,
+        scenario: bool,
+        extra: Vec<String>,
+    ) -> Result<Option<String>, Error> {
+        let mut located = self.workspace.locate(&place.path);
+        if located.is_none()
+            && let Some(project) = host::project_of(&place.path)
+        {
+            // A folder or a file Gauge does not know: the project it is in.
+            let root = paths::normalize(&project.root()?);
+            let inside = self.workspace.all_in(&paths::join(&root, "manifest.json"));
+            let prefix = inside.into_iter().find(|g| g.relative(&place.path).is_some()).map(|g| g.root());
+            located = match prefix {
+                Some(root) => self.workspace.locate(&paths::join(&root, "manifest.json")),
+                None => None,
+            };
+        }
+        let located = located.ok_or_else(not_gauge)?;
+        let gauge = &*located.gauge;
+        let rel = gauge.relative(&place.path).unwrap_or_default().to_owned();
+        let mut args = extra;
+        let whole = rel.is_empty() || rel == "manifest.json";
+        if !whole && !matches!(base, run::FAILED | run::REPEAT | run::VALIDATE) {
+            let is_dir = located
+                .host
+                .stat(&paths::join(&gauge.prefix, &rel))
+                .is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory);
+            if !is_dir && gauge.config.kind_of(&rel) != Some(Kind::Spec) {
+                return Err(failed("Only specifications can be run.", "Chỉ chạy được file specification."));
+            }
+            let mut target = rel.clone();
+            if scenario
+                && !is_dir
+                && let Some(line) = place.line
+                && let Ok(text) = located.host.read_file(&paths::join(&gauge.prefix, &rel))
+            {
+                let doc = Parsed::parse(FileKind::Spec, &text, gauge.config.options(), &NoFiles);
+                if let Some(found) = doc.scenario_at(line) {
+                    target = format!("{rel}:{}", found.heading.line + 1);
+                }
+            }
+            args.push(target);
+        }
+        let id = run::config_id(base, &gauge.prefix);
+        let (_, debugger) = run::debugging(&gauge.config.runner);
+        let debug = base == run::DEBUG && debugger.is_some();
+        if base == run::DEBUG && debugger.is_none() {
+            let port = host::setting_number("debugPort").map_or(5005, |p| p as u32);
+            let body = format!(
+                "{} {port}.",
+                tr(
+                    "The runner waits for a debugger: attach a remote debugger to port",
+                    "Runner đang chờ debugger: hãy attach remote debugger vào cổng"
+                )
+            );
+            host::notify(NotificationLevel::Info, "Gauge", &body);
+        }
+        self.results.started(&id);
+        host::start_run(&id, &args, debug)?;
+        Ok(None)
+    }
+
+    /// Opens a terminal that runs `gauge` with `args` in the Gauge project of `path`.
+    fn terminal(&mut self, path: &str, title: &str, args: &[&str]) -> Result<Option<String>, Error> {
+        let prefix = self.workspace.locate(path).map(|l| l.gauge.prefix.clone()).unwrap_or_default();
+        let command = Command::new(run::PROGRAM).args(args.iter().copied());
+        host::open_terminal_session_in(&format!("gauge:{title}"), &format!("Gauge: {title}"), &command, &prefix)?;
+        Ok(None)
+    }
+
+    /// The step the caret is on: its value and how it reads with named parameters.
+    fn step_at(&mut self, place: &Place) -> Result<(String, String), Error> {
+        let none = || failed("Put the caret on a step first.", "Hãy đặt con trỏ vào một step trước.");
+        let line = place.line.ok_or_else(none)?;
+        let located = self.workspace.locate(&place.path).ok_or_else(not_gauge)?;
+        let text = located.host.read_file(&paths::join(&located.gauge.prefix, &located.rel))?;
+        match located.gauge.config.kind_of(&located.rel).ok_or_else(not_gauge)? {
+            Kind::Impl(lang) => {
+                let index = LineIndex::new(&text);
+                for binding in impls::scan(lang, &text) {
+                    for literal in &binding.texts {
+                        let lines =
+                            index.line_of(binding.start.min(literal.span.start))..=index.line_of(literal.span.end);
+                        let parsed = step::parse(&literal.text);
+                        if lines.contains(&line) && parsed.error.is_none() {
+                            return Ok((parsed.value.clone(), literal.text.trim().to_owned()));
+                        }
+                    }
+                }
+                Err(none())
+            }
+            kind => {
+                let file = if kind == Kind::Concept { FileKind::Concept } else { FileKind::Spec };
+                let doc = Parsed::parse(file, &text, located.gauge.config.options(), &NoFiles);
+                if let Some(concept) = doc.concepts.iter().find(|c| c.heading.line == line && c.is_valid()) {
+                    return Ok((concept.text.value.clone(), concept.text.signature()));
+                }
+                let step = doc.step_at(line).filter(|s| s.is_valid()).ok_or_else(none)?;
+                Ok((step.value(), crate::project::signature(step)))
+            }
+        }
+    }
+
+    fn find_usages(&mut self, place: &Place) -> Result<Option<String>, Error> {
+        let (value, shown) = self.step_at(place)?;
+        self.settle(&place.path);
+        let located = self.workspace.locate(&place.path).ok_or_else(not_gauge)?;
+        let (project, gauge) = (located.host, &*located.gauge);
+        let mut found: Vec<(String, u32, u32, String)> = Vec::new();
+        for file in gauge.files_using(&value) {
+            let Ok(text) = project.read_file(&paths::join(&gauge.prefix, &file)) else { continue };
+            let doc = Parsed::parse(FileKind::of_path(&file), &text, gauge.config.options(), &NoFiles);
+            let index = LineIndex::new(&text);
+            for step in doc.steps().into_iter().filter(|s| s.is_valid() && s.value() == value) {
+                let at = index.position(step.span.start);
+                found.push((gauge.absolute(&file), at.line, at.character, format!("{file}:{}", at.line + 1)));
+            }
+        }
+        match found.len() {
+            0 => Ok(Some(format!("{} '{shown}'", tr("No usages of", "Không có chỗ nào dùng")))),
+            1 => {
+                host::open_location(&found[0].0, found[0].1, found[0].2)?;
+                Ok(None)
+            }
+            _ => {
+                let items: Vec<PickItem> =
+                    found.iter().enumerate().map(|(i, f)| PickItem::new(&i.to_string(), &f.3)).collect();
+                let title = format!("{} '{shown}'", tr("Usages of", "Các chỗ dùng"));
+                if let Some(chosen) = host::pick(&title, &items)?.and_then(|key| key.parse::<usize>().ok())
+                    && let Some(usage) = found.get(chosen)
+                {
+                    host::open_location(&usage.0, usage.1, usage.2)?;
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    fn rename_step(&mut self, place: &Place) -> Result<Option<String>, Error> {
+        let (_, shown) = self.step_at(place)?;
+        let prompt = tr("New step text (keep the <parameters>)", "Nội dung step mới (giữ nguyên các <tham số>)");
+        let new = host::input(prompt, Some(&shown))?.ok_or(Error::Cancelled)?;
+        let new = new.trim();
+        if new.is_empty() || new == shown {
+            return Err(Error::Cancelled);
+        }
+        self.terminal(&place.path, "Refactor", &["refactor", &shown, new])
+    }
+
+    fn new_file(&mut self, ctx: &Invocation, concept: bool) -> Result<Option<String>, Error> {
+        let place = Self::place(ctx, None)?;
+        let located = self.workspace.locate(&place.path);
+        let located = match located {
+            Some(located) => located,
+            None => {
+                let project = ctx.project().ok_or_else(not_gauge)?;
+                let root = paths::normalize(&project.root()?);
+                self.workspace.at_root(&root).ok_or_else(not_gauge)?
+            }
+        };
+        let (project, gauge) = (located.host, &*located.gauge);
+        let prompt =
+            if concept { tr("Concept name", "Tên concept") } else { tr("Specification name", "Tên specification") };
+        let name = host::input(prompt, None)?.ok_or(Error::Cancelled)?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Cancelled);
+        }
+        let file: String = name
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+            .collect::<String>()
+            .split('_')
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join("_");
+        let file = if file.is_empty() { "untitled".to_owned() } else { file };
+        // In the selected folder when it can hold the file, else where Gauge looks for it.
+        let selected = gauge.relative(&place.path).map(str::to_owned).filter(|rel| {
+            project.stat(&paths::join(&gauge.prefix, rel)).is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory)
+        });
+        let specs = gauge.config.specs_dirs.first().cloned().unwrap_or_else(|| "specs".to_owned());
+        let directory = match (selected, concept) {
+            (Some(directory), _) if !directory.is_empty() => directory,
+            (_, true) => gauge.config.concepts_dirs.first().cloned().unwrap_or_else(|| paths::join(&specs, "concepts")),
+            (_, false) => specs,
+        };
+        let rel = paths::join(&directory, &format!("{file}.{}", if concept { "cpt" } else { "spec" }));
+        let host_path = paths::join(&gauge.prefix, &rel);
+        if project.exists(&host_path)? {
+            return Err(Error::Invalid(format!("{rel} {}", tr("already exists", "đã tồn tại"))));
+        }
+        let text = if concept {
+            format!("# {name}\n\n* \n")
+        } else {
+            format!(
+                "# {name}\n\n{}\n\n## Scenario\n\n* \n",
+                tr("Describe what this specification is about.", "Mô tả ngắn về specification này.")
+            )
+        };
+        project.write_file(&host_path, &text)?;
+        let absolute = gauge.absolute(&rel);
+        host::open_editor(&absolute, None)?;
+        Ok(None)
+    }
+
+    fn format_editor(&mut self, ctx: &Invocation) -> Result<Option<String>, Error> {
+        let editor = ctx
+            .editor()
+            .ok_or_else(|| failed("Open a specification first.", "Hãy mở một file specification trước."))?;
+        let document = editor.document()?;
+        let path = editor.path();
+        let doc = Document { path, language: editor.language(), version: document.version, text: document.text };
+        let edits =
+            lf::LanguageFeatures::format(self, &doc, None, lf::FormatOptions { tab_size: 4, insert_spaces: true })?;
+        if !edits.is_empty() {
+            editor.apply_edits(document.version, &edits)?;
+        }
+        Ok(None)
+    }
+
+    fn open_report(&mut self, path: &str) -> Result<Option<String>, Error> {
+        let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
+        let reports = props::value(&located.gauge.config.properties, props::REPORTS_DIR).unwrap_or("reports");
+        let rel = paths::clean(&paths::join(reports, "html-report/index.html")).unwrap_or_default();
+        if !located.host.exists(&paths::join(&located.gauge.prefix, &rel))? {
+            return Err(failed(
+                "No HTML report yet: run the specifications with the html-report plugin installed.",
+                "Chưa có báo cáo HTML: hãy chạy specification với plugin html-report đã cài.",
+            ));
+        }
+        let absolute = located.gauge.absolute(&rel);
+        let url = if absolute.starts_with('/') { format!("file://{absolute}") } else { format!("file:///{absolute}") };
+        if host::open_url(&url).is_err() {
+            host::open_editor(&absolute, None)?;
+        }
+        Ok(None)
+    }
+
+    fn rebuild(&mut self, path: &str) -> Result<Option<String>, Error> {
+        {
+            let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
+            located.gauge.reset();
+        }
+        self.cache = None;
+        self.settle(path);
+        let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
+        let gauge = &*located.gauge;
+        Ok(Some(format!(
+            "Gauge: {} {}, {} {}, {} {}",
+            gauge.specs().count(),
+            tr("specifications", "specification"),
+            gauge.concepts().count(),
+            tr("concepts", "concept"),
+            gauge.implementations().count(),
+            tr("step implementations", "cài đặt step")
+        )))
+    }
+
+    /// Runs `gauge` with `args` to the end and returns what it printed.
+    fn capture(&mut self, path: &str, args: &[&str]) -> Result<String, Error> {
+        let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
+        let root = located.gauge.root();
+        let command = Command::new(run::PROGRAM).args(args.iter().copied()).arg("--dir").arg(&root);
+        let _task = host::begin_task(&format!("gauge {}", args.join(" ")), true);
+        let output = host::run_command(&command, Some(&located.host), None)?;
+        Ok(format!("{}{}", output.stdout, output.stderr))
+    }
+
+    fn projects_of(&mut self, project: &Project) -> Result<Vec<&mut GaugeProject>, Error> {
+        let root = paths::normalize(&project.root()?);
+        Ok(self.workspace.all_in(&paths::join(&root, "manifest.json")))
+    }
+}
+
+impl Plugin for Gauge {
+    fn activate(&mut self, _ctx: &Context) -> Result<(), Error> {
+        for kind in [EventKind::FileOpened, EventKind::FileSaved, EventKind::ProjectClosed, EventKind::SettingsChanged]
+        {
+            let _ = host::subscribe(kind);
+        }
+        Ok(())
+    }
+
+    fn deactivate(&mut self) {}
+
+    fn run_command(&mut self, id: &str, ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
+        let whole = |path: String| Place { path, line: None };
+        match id {
+            "run-file" | "run-folder" | "run-item" => {
+                let place = Self::place(ctx, arg)?;
+                let scenario = id == "run-item" && place.line.is_some();
+                self.start(run::RUN, &place, scenario, Vec::new())
+            }
+            "debug-file" | "debug-item" => {
+                let place = Self::place(ctx, arg)?;
+                let scenario = id == "debug-item" && place.line.is_some();
+                self.start(run::DEBUG, &place, scenario, Vec::new())
+            }
+            "run-scenario" | "run-at" => self.start(run::RUN, &Self::place(ctx, arg)?, true, Vec::new()),
+            "debug-scenario" | "debug-at" => self.start(run::DEBUG, &Self::place(ctx, arg)?, true, Vec::new()),
+            "run-all" | "run-parallel" | "run-failed" | "run-repeat" | "validate" | "debug-all" => {
+                let located = Self::anywhere(ctx, arg)?;
+                let root = self.workspace.locate(&located).map(|l| l.gauge.root());
+                let project_root = ctx.project().and_then(|p| p.root().ok()).map(|r| paths::normalize(&r));
+                let root = root.or(project_root).ok_or_else(not_gauge)?;
+                let base = match id {
+                    "run-all" => run::RUN,
+                    "run-parallel" => run::PARALLEL,
+                    "run-failed" => run::FAILED,
+                    "run-repeat" => run::REPEAT,
+                    "debug-all" => run::DEBUG,
+                    _ => run::VALIDATE,
+                };
+                self.start(base, &whole(paths::join(&root, "manifest.json")), false, Vec::new())
+            }
+            "run-tags" => {
+                let path = Self::anywhere(ctx, arg)?;
+                self.settle(&path);
+                let known = self.workspace.locate(&path).map(|l| l.gauge.tags()).unwrap_or_default();
+                let prompt = if known.is_empty() {
+                    tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)").to_owned()
+                } else {
+                    format!(
+                        "{} — {}",
+                        tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)"),
+                        known.join(", ")
+                    )
+                };
+                let tags = host::input(&prompt, None)?.ok_or(Error::Cancelled)?;
+                if tags.trim().is_empty() {
+                    return Err(Error::Cancelled);
+                }
+                let root = self.workspace.locate(&path).map(|l| l.gauge.root()).ok_or_else(not_gauge)?;
+                self.start(
+                    run::RUN,
+                    &whole(paths::join(&root, "manifest.json")),
+                    false,
+                    vec!["--tags".to_owned(), tags.trim().to_owned()],
+                )
+            }
+            "run-env" => {
+                let path = Self::anywhere(ctx, arg)?;
+                let located = self.workspace.locate(&path).ok_or_else(not_gauge)?;
+                let root = located.gauge.root();
+                let items: Vec<PickItem> =
+                    located.gauge.config.environments.iter().map(|e| PickItem::new(e, e)).collect();
+                let title = tr("Environments to run with", "Môi trường dùng khi chạy");
+                let chosen = host::pick_many(title, &items)?.ok_or(Error::Cancelled)?;
+                if chosen.is_empty() {
+                    return Err(Error::Cancelled);
+                }
+                self.start(
+                    run::RUN,
+                    &whole(paths::join(&root, "manifest.json")),
+                    false,
+                    vec!["--env".to_owned(), chosen.join(",")],
+                )
+            }
+            "format" => self.format_editor(ctx),
+            "format-project" => {
+                let path = Self::anywhere(ctx, arg)?;
+                let dirs =
+                    self.workspace.locate(&path).map(|l| l.gauge.config.specs_dirs.clone()).ok_or_else(not_gauge)?;
+                let mut args = vec!["format"];
+                args.extend(dirs.iter().map(String::as_str));
+                self.terminal(&path, "Format", &args)
+            }
+            "new-spec" => self.new_file(ctx, false),
+            "new-concept" => self.new_file(ctx, true),
+            "init" => {
+                let templates = [
+                    "java",
+                    "java_maven",
+                    "java_gradle",
+                    "java_maven_selenium",
+                    "js",
+                    "ts",
+                    "python",
+                    "python_selenium",
+                    "ruby",
+                    "ruby_selenium",
+                    "dotnet",
+                    "dotnet_selenium",
+                    "js_simple",
+                ];
+                let items: Vec<PickItem> = templates.iter().map(|t| PickItem::new(t, t)).collect();
+                let title = tr("Template of the new Gauge project", "Template cho dự án Gauge mới");
+                let template = host::pick(title, &items)?.ok_or(Error::Cancelled)?;
+                let command = Command::new(run::PROGRAM).arg("init").arg(&template);
+                host::open_terminal_session_in("gauge:init", "Gauge: Init", &command, "")?;
+                Ok(None)
+            }
+            "install-plugins" => self.terminal(&Self::anywhere(ctx, arg)?, "Install", &["install", "--all"]),
+            "version" => {
+                let command = Command::new(run::PROGRAM).arg("version");
+                let output = host::run_command(&command, ctx.project().as_ref(), None)?;
+                let _ = host::output_append(OUTPUT, &format!("{}{}\n", output.stdout, output.stderr));
+                let _ = host::output_reveal(OUTPUT);
+                Ok(output.stdout.lines().next().map(str::to_owned))
+            }
+            "open-report" => self.open_report(&Self::anywhere(ctx, arg)?),
+            "find-usages" | "usages-at" => self.find_usages(&Self::place(ctx, arg)?),
+            "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
+            "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
+            "refresh" => {
+                if let Some(project) = ctx.project() {
+                    for gauge in self.projects_of(&project)? {
+                        gauge.recheck();
+                    }
+                }
+                host::refresh_view(SPECS_VIEW);
+                Ok(None)
+            }
+            _ => Err(Error::NotFound(format!("command {id}"))),
+        }
+    }
+
+    fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
+        let mut refresh = false;
+        for event in events {
+            match event {
+                Event::FilesChanged(batch) => {
+                    self.workspace.files_changed(batch);
+                    self.cache = None;
+                    refresh = true;
+                }
+                Event::FileOpened(path) | Event::FileSaved(path) => {
+                    let path = paths::normalize(path);
+                    if self.workspace.knows(&path) != Some(false) {
+                        self.settle(&path);
+                    }
+                }
+                Event::ProjectClosed(root) => self.workspace.project_closed(root),
+                other => {
+                    if other.run_exited().is_some() {
+                        refresh = true;
+                    }
+                }
+            }
+        }
+        if refresh {
+            host::refresh_view(SPECS_VIEW);
+        }
+    }
+}
+
+impl SyntaxProvider for Gauge {
+    fn highlights(&mut self, language: &str, text: &str) -> Vec<Token> {
+        let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
+        syntax::highlights(&doc, text)
+    }
+
+    fn outline(&mut self, language: &str, text: &str) -> Vec<Symbol> {
+        let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
+        syntax::outline(&doc, text)
+    }
+
+    fn folding(&mut self, language: &str, text: &str) -> Vec<Fold> {
+        syntax::folding(&syntax::parse(language, text, Options { multiline_steps: self.multiline }))
+    }
+}
+
+impl Providers for Gauge {
+    fn completion_list(&mut self, doc: &Document, at: Position, _trigger: Option<&str>) -> CompletionList {
+        if paths::extension(&doc.path) == "properties" {
+            let offered = self.is_environment_file(&doc.path);
+            return offered.then(|| completion::properties(&doc.text, at)).unwrap_or_default().into();
+        }
+        self.ctx(doc, SLICE).map(|ctx| completion::complete(&ctx, at)).unwrap_or_default()
+    }
+
+    fn completion(&mut self, doc: &Document, at: Position, trigger: Option<&str>) -> Vec<providers::CompletionItem> {
+        self.completion_list(doc, at, trigger).items
+    }
+
+    fn code_actions(&mut self, doc: &Document, selection: Range) -> Vec<CodeAction> {
+        self.ctx(doc, SLICE).map(|ctx| actions::offer(&ctx, selection)).unwrap_or_default()
+    }
+
+    fn resolve_code_action(&mut self, doc: &Document, action: CodeAction) -> Result<CodeAction, Error> {
+        match self.ctx(doc, SLICE) {
+            Some(ctx) => actions::resolve(&ctx, action),
+            None => Ok(action),
+        }
+    }
+
+    fn definition(&mut self, doc: &Document, at: Position) -> Vec<Location> {
+        self.ctx(doc, SLICE).map(|ctx| features::definition(&ctx, at)).unwrap_or_default()
+    }
+
+    fn line_markers(&mut self, doc: &Document) -> Vec<LineMarker> {
+        self.ctx(doc, SLICE).map(|ctx| features::markers(&ctx)).unwrap_or_default()
+    }
+}
+
+impl HoverProvider for Gauge {
+    fn hover(&mut self, doc: &Document, at: Position) -> Option<Hover> {
+        if paths::extension(&doc.path) == "properties" {
+            if !self.is_environment_file(&doc.path) {
+                return None;
+            }
+            let index = LineIndex::new(&doc.text);
+            let offset = index.offset(at);
+            let property =
+                props::parse(&doc.text).into_iter().find(|p| p.key_span.start <= offset && offset <= p.key_span.end)?;
+            let known = props::known_property(&property.key)?;
+            let text = tr(known.doc, known.doc_vi);
+            let note = if known.experimental { tr("*Experimental.* ", "*Thử nghiệm.* ") } else { "" };
+            let default = if known.default.is_empty() {
+                String::new()
+            } else {
+                format!("\n\n{}: `{}`", tr("Default", "Mặc định"), known.default)
+            };
+            return Some(
+                Hover::new(format!("**{}**\n\n{note}{text}{default}", known.key)).range(index.range(property.key_span)),
+            );
+        }
+        let ctx = self.ctx(doc, SLICE)?;
+        features::hover(&ctx, at)
+    }
+}
+
+impl DiagnosticsProvider for Gauge {
+    fn diagnostics(&mut self, doc: &Document) -> Vec<Diagnostic> {
+        let path = paths::normalize(&doc.path);
+        if self.published.remove(&path) {
+            let _ = host::publish_diagnostics(&path, &[]);
+        }
+        let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
+        let mut out = diagnostics::syntax(&ctx);
+        let complete = ctx.gauge.is_none_or(|g| g.is_complete());
+        if complete {
+            out.extend(diagnostics::semantic(&ctx));
+        }
+        drop(ctx);
+        match complete {
+            true => self.stale.remove(&path),
+            false => self.stale.insert(path),
+        };
+        out
+    }
+}
+
+impl lf::LanguageFeatures for Gauge {
+    fn format(
+        &mut self,
+        doc: &Document,
+        _range: Option<Range>,
+        _options: lf::FormatOptions,
+    ) -> Result<Vec<TextEdit>, Error> {
+        let skip = host::setting_bool("formatSkipEmptyLines").unwrap_or(false);
+        let Some(ctx) = self.ctx(doc, SLICE) else { return Ok(Vec::new()) };
+        let formatted = format::format(&ctx.doc, ctx.text, FormatOptions { skip_empty_line_insertions: skip })
+            .ok_or_else(|| {
+                failed(
+                    "The file has errors: fix them before formatting.",
+                    "File đang có lỗi: hãy sửa trước khi format.",
+                )
+            })?;
+        let edit = format::difference(ctx.text, &formatted);
+        Ok(edit.map(|(span, text)| TextEdit { range: ctx.range(span), text }).into_iter().collect())
+    }
+
+    fn document_highlights(&mut self, doc: &Document, at: Position) -> Vec<lf::Highlight> {
+        self.ctx(doc, SLICE).map(|ctx| features::occurrences(&ctx, at)).unwrap_or_default()
+    }
+
+    fn document_links(&mut self, doc: &Document) -> Vec<lf::DocumentLink> {
+        self.ctx(doc, SLICE).map(|ctx| features::links(&ctx)).unwrap_or_default()
+    }
+
+    fn code_lenses(&mut self, doc: &Document) -> Vec<lf::CodeLens> {
+        if !host::setting_bool("codeLens").unwrap_or(true) {
+            return Vec::new();
+        }
+        self.ctx(doc, SLICE).map(|ctx| features::lenses(&ctx)).unwrap_or_default()
+    }
+
+    fn folding(&mut self, doc: &Document) -> Vec<lf::FoldRange> {
+        let Some(ctx) = self.ctx(doc, SLICE) else { return Vec::new() };
+        let folds = syntax::folds(&ctx.doc).into_iter();
+        folds
+            .map(|(from, to)| lf::FoldRange { start_line: from as u32, end_line: to as u32, kind: "region".to_owned() })
+            .collect()
+    }
+
+    fn document_symbols(&mut self, doc: &Document) -> Vec<lf::DocumentSymbol> {
+        self.ctx(doc, SLICE).map(|ctx| features::symbols(&ctx)).unwrap_or_default()
+    }
+
+    fn implementation(&mut self, doc: &Document, at: Position) -> Vec<Location> {
+        let Some(ctx) = self.ctx(doc, SLICE) else { return Vec::new() };
+        match features::target_at(&ctx, at) {
+            Some(features::Target::Step(_)) => features::definition(&ctx, at),
+            _ => Vec::new(),
+        }
+    }
+
+    fn gutter_actions(&mut self, doc: &Document) -> Vec<lf::GutterAction> {
+        self.ctx(doc, SLICE).map(|ctx| features::gutter(&ctx)).unwrap_or_default()
+    }
+}
+
+impl DocumentIndexer for Gauge {
+    fn index(&mut self, doc: &indexing::Document) -> Edges {
+        editor::index::index(&mut self.workspace, &paths::normalize(&doc.path), &doc.text)
+    }
+}
+
+impl ExecutionConfigurations for Gauge {
+    fn execution_configurations(&mut self, root: &str) -> Vec<PluginExecutionConfiguration> {
+        run::configurations(&mut self.workspace, root)
+    }
+}
+
+impl TestResults for Gauge {
+    fn parse(&mut self, config: &str, chunk: &str) -> Vec<PluginTestEvent> {
+        self.results.parse(config, chunk)
+    }
+
+    fn select_tests(&mut self, config: &str, tests: &[Vec<String>]) -> Option<Vec<String>> {
+        self.results.select(config, tests)
+    }
+}
+
+/// What `gauge` can be asked from Run Anything, with what each does.
+const LINES: &[(&str, &str)] = &[
+    ("gauge run specs", "Run the specifications"),
+    ("gauge run --parallel specs", "Run the specifications in parallel"),
+    ("gauge run --failed", "Run the scenarios that failed last time"),
+    ("gauge run --repeat", "Repeat the last run"),
+    ("gauge run --tags ", "Run the scenarios with these tags"),
+    ("gauge run --env ", "Run with an environment"),
+    ("gauge validate", "Check the specifications for errors"),
+    ("gauge format specs", "Format the specifications"),
+    ("gauge install --all", "Install the plugins the project needs"),
+    ("gauge list --specs", "List the specifications"),
+    ("gauge list --scenarios", "List the scenarios"),
+    ("gauge list --tags", "List the tags"),
+    ("gauge list --steps", "List the steps"),
+    ("gauge refactor ", "Rename a step everywhere"),
+    ("gauge version", "Versions of Gauge and its plugins"),
+    ("gauge update --all", "Update the plugins"),
+    ("gauge docs ", "Generate documentation with a plugin"),
+    ("gauge config --list", "Show Gauge's configuration"),
+    ("gauge telemetry status", "Whether telemetry is on"),
+];
+
+/// A command line as words, honouring quotes.
+fn split_line(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    let mut any = false;
+    for ch in line.chars() {
+        match (quote, ch) {
+            (Some(open), c) if c == open => quote = None,
+            (None, '"' | '\'') => {
+                quote = Some(ch);
+                any = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if any || !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+                any = false;
+            }
+            (_, c) => word.push(c),
+        }
+    }
+    if any || !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
+impl RunAnything for Gauge {
+    fn suggest(&mut self, project: &str, prefix: &str, text: &str) -> Vec<RunAnythingItem> {
+        let typed = text.trim_start().to_lowercase();
+        let mut items: Vec<RunAnythingItem> = LINES
+            .iter()
+            .filter(|(line, _)| {
+                line.starts_with(&typed) || typed.starts_with(line.trim_end()) || prefix.starts_with(&typed)
+            })
+            .map(|(line, detail)| RunAnythingItem {
+                label: (*line).to_owned(),
+                detail: Some((*detail).to_owned()),
+                line: None,
+            })
+            .collect();
+        // Specifications the plugin already knows of: nothing is read while the user types.
+        if typed.starts_with("gauge run") {
+            let root = paths::normalize(project);
+            if self.workspace.knows(&paths::join(&root, "manifest.json")) == Some(true)
+                && let Some(located) = self.workspace.at_root(&root)
+            {
+                let wanted = typed.strip_prefix("gauge run").unwrap_or_default().trim().to_owned();
+                let specs = located.gauge.specs().filter(|(file, _)| file.to_lowercase().contains(&wanted));
+                items.extend(specs.take(60).map(|(file, spec)| RunAnythingItem {
+                    label: format!("gauge run {file}"),
+                    detail: Some(spec.heading.clone()),
+                    line: None,
+                }));
+            }
+        }
+        items
+    }
+
+    fn run(&mut self, project: &str, _prefix: &str, line: &str) -> bool {
+        let words = split_line(line);
+        let rest: Vec<&str> = words.iter().skip(1).map(String::as_str).collect();
+        let root = paths::normalize(project);
+        let place = Place { path: paths::join(&root, "manifest.json"), line: None };
+        match rest.split_first() {
+            Some((&"run", arguments)) if self.workspace.at_root(&root).is_some() => {
+                let base = match arguments.iter().find(|a| matches!(**a, "--failed" | "--repeat")) {
+                    Some(&"--failed") => run::FAILED,
+                    Some(_) => run::REPEAT,
+                    None => run::RUN,
+                };
+                let extra =
+                    if base == run::RUN { arguments.iter().map(|a| (*a).to_owned()).collect() } else { Vec::new() };
+                self.start(base, &place, false, extra).is_ok()
+            }
+            Some(_) => self.terminal(&place.path, "Run Anything", &rest).is_ok(),
+            None => false,
+        }
+    }
+}
+
+const FLAGS: &[(&str, &str)] = &[
+    ("--tags", "Only the specifications and scenarios with these tags"),
+    ("--env", "The environments to run with"),
+    ("--parallel", "Run the specifications in parallel"),
+    ("-n", "Number of parallel streams"),
+    ("--strategy", "How specifications are spread over streams: lazy or eager"),
+    ("--only", "Experimental: only these tags run in parallel"),
+    ("--group", "The group of specifications to run"),
+    ("--table-rows", "The rows of the data table to run for"),
+    ("--scenario", "Only the scenarios with this name"),
+    ("--max-retries-count", "How often a failed scenario is run again"),
+    ("--retry-only", "Only scenarios with these tags are run again"),
+    ("--sort", "Run the specifications in alphabetical or random order"),
+    ("--random-seed", "Seed of a random order"),
+    ("--verbose", "Report every step"),
+    ("--fail-safe", "Exit with 0 even when scenarios fail"),
+    ("--install-plugins", "Install missing plugins first"),
+    ("--log-level", "debug, info, warning, error or critical"),
+];
+
+impl RunConfigurationCompletion for Gauge {
+    fn complete(
+        &mut self,
+        project: &str,
+        _config: &str,
+        field: &str,
+        text: &str,
+        caret: u32,
+    ) -> Vec<RunConfigurationCompletionItem> {
+        if field != "arguments" {
+            return Vec::new();
+        }
+        // The caret counts UTF-16 units: the word before it is what is completed.
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let caret = (caret as usize).min(units.len());
+        let start = units[..caret].iter().rposition(|u| *u == u16::from(b' ')).map_or(0, |i| i + 1);
+        let word = String::from_utf16_lossy(&units[start..caret]).to_lowercase();
+        let item = |label: &str, detail: &str| RunConfigurationCompletionItem {
+            label: label.to_owned(),
+            detail: Some(detail.to_owned()),
+            insert: None,
+            replace_start: start as u32,
+            replace_end: caret as u32,
+        };
+        let mut out: Vec<RunConfigurationCompletionItem> = Vec::new();
+        if word.starts_with('-') {
+            out.extend(
+                FLAGS.iter().filter(|(flag, _)| flag.starts_with(&word)).map(|(flag, detail)| item(flag, detail)),
+            );
+        } else if let Some(located) = self.workspace.at_root(&paths::normalize(project)) {
+            let gauge = &*located.gauge;
+            out.extend(
+                gauge
+                    .config
+                    .specs_dirs
+                    .iter()
+                    .filter(|d| d.to_lowercase().contains(&word))
+                    .map(|d| item(d, "Directory")),
+            );
+            let specs = gauge.specs().filter(|(file, _)| file.to_lowercase().contains(&word));
+            out.extend(specs.take(80).map(|(file, spec)| item(file, &spec.heading)));
+            out.extend(
+                gauge.tags().iter().filter(|t| t.to_lowercase().starts_with(&word)).take(40).map(|t| item(t, "Tag")),
+            );
+        }
+        out
+    }
+}
+
+impl Views for Gauge {
+    fn render(&mut self, _view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
+        let Some(project) = ctx.project() else {
+            return Ok(View::new(Body::Message("Open a project to see its specifications.".to_owned())));
+        };
+        let projects = self.projects_of(&project)?;
+        if projects.is_empty() {
+            return Ok(View::new(Body::Message(
+                "No Gauge project here. Run 'Gauge: Initialize Project' to create one.".to_owned(),
+            )));
+        }
+        let several = projects.len() > 1;
+        let mut items = Vec::new();
+        let (mut specs, mut scenarios, mut reading) = (0, 0, false);
+        for gauge in projects {
+            reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(250));
+            let parent = several.then(|| format!("project:{}", paths::join(&gauge.root(), "manifest.json")));
+            if let Some(key) = &parent {
+                let label = if gauge.prefix.is_empty() { "." } else { gauge.prefix.as_str() };
+                items.push(TreeItem::new(key, label).icon("folder").detail(&gauge.config.runner).expandable(true));
+            }
+            for (file, spec) in gauge.specs() {
+                specs += 1;
+                let key = format!("spec:{}", gauge.absolute(file));
+                let label = if spec.heading.is_empty() { paths::name(file) } else { spec.heading.as_str() };
+                let mut item = TreeItem::new(&key, label).icon("file").detail(file).expandable(false);
+                if let Some(parent) = &parent {
+                    item = item.parent(parent);
+                }
+                items.push(item);
+                for scenario in &spec.scenarios {
+                    scenarios += 1;
+                    let own = format!("scenario:{}:{}", gauge.absolute(file), scenario.line);
+                    let tags = scenario.tags.join(", ");
+                    let mut item = TreeItem::new(&own, &scenario.heading).icon("run").parent(&key);
+                    if !tags.is_empty() {
+                        item = item.detail(&tags);
+                    }
+                    items.push(item);
+                }
+            }
+        }
+        let mut view = View::new(Body::Tree(items));
+        view.toolbar = vec![
+            Button::new("run-all", "Run All").icon("run"),
+            Button::new("run-parallel", "Run in Parallel").icon("run"),
+            Button::new("run-failed", "Rerun Failed").icon("rerun"),
+            Button::new("validate", "Validate").icon("check"),
+            Button::new("refresh", "Refresh").icon("refresh"),
+        ];
+        let reading = if reading { " — reading the project…" } else { "" };
+        view.status = Some(format!("{specs} specifications, {scenarios} scenarios{reading}"));
+        Ok(view)
+    }
+
+    fn handle(&mut self, _view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+        match event {
+            ViewEvent::Activate(key) => {
+                let place = Self::place(ctx, Some(&key))?;
+                if !key.starts_with("project:") {
+                    host::open_location(&place.path, place.line.unwrap_or(0) as u32, 0)?;
+                }
+                Ok(())
+            }
+            ViewEvent::Button(id) => self.run_command(&id, ctx, None).map(|_| ()),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl McpProvider for Gauge {
+    fn call(&mut self, tool: &str, arguments: &str, ctx: &Invocation) -> Result<String, Error> {
+        let arguments: serde_json::Value = serde_json::from_str(arguments).unwrap_or(serde_json::Value::Null);
+        let project = ctx.project().ok_or_else(|| Error::Failed("No project is open.".to_owned()))?;
+        let root = paths::normalize(&project.root()?);
+        let manifest = paths::join(&root, "manifest.json");
+        if tool == "gauge_validate" {
+            return self.capture(&manifest, &["validate", "--hide-suggestion"]);
+        }
+        self.settle(&manifest);
+        let projects = self.projects_of(&project)?;
+        if projects.is_empty() {
+            return Err(Error::NotFound("No Gauge project (manifest.json) in this project.".to_owned()));
+        }
+        let mut out = Vec::new();
+        for gauge in projects {
+            let gauge = &*gauge;
+            let value = match tool {
+                "gauge_list_specs" => {
+                    let specs: Vec<_> = gauge
+                        .specs()
+                        .map(|(file, spec)| {
+                            let scenarios: Vec<_> = spec
+                                .scenarios
+                                .iter()
+                                .map(|s| serde_json::json!({ "name": s.heading, "line": s.line + 1, "tags": s.tags }))
+                                .collect();
+                            serde_json::json!({ "file": file, "name": spec.heading, "tags": spec.tags, "errors": spec.errors, "scenarios": scenarios })
+                        })
+                        .collect();
+                    serde_json::json!({ "root": gauge.root(), "language": gauge.config.runner, "specifications": specs })
+                }
+                "gauge_list_steps" => {
+                    let wanted = arguments.get("query").and_then(|q| q.as_str()).unwrap_or_default().to_lowercase();
+                    let steps: Vec<_> = gauge
+                        .defined_steps()
+                        .into_iter()
+                        .filter(|(_, d)| d.text.to_lowercase().contains(&wanted))
+                        .map(|(_, d)| {
+                            serde_json::json!({
+                                "step": d.text, "kind": if d.concept { "concept" } else { "implementation" },
+                                "file": d.file, "line": d.line + 1, "name": d.name,
+                            })
+                        })
+                        .collect();
+                    let missing: Vec<_> = gauge
+                        .undefined_steps()
+                        .into_iter()
+                        .map(|(_, text)| text)
+                        .filter(|t| t.to_lowercase().contains(&wanted))
+                        .collect();
+                    serde_json::json!({ "root": gauge.root(), "steps": steps, "unimplemented": missing })
+                }
+                _ => return Err(Error::NotFound(format!("tool {tool}"))),
+            };
+            out.push(value);
+        }
+        serde_json::to_string_pretty(&out).map_err(|e| Error::Failed(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openidea_plugin::language_features::LanguageFeatures;
+    use openidea_plugin::mock::MockHost;
+
+    const JAVA: &str = "class A {\n    @Step(\"Open <page> page\")\n    public void open(String p) {}\n}\n";
+    const SPEC: &str = "# Login\ntags: smoke\n\n## Good\n* Open \"home\" page\n\n## Bad\n* Missing step\n";
+
+    fn project() -> (MockHost, Gauge) {
+        let granted = ["project.read", "project.write", "editor.read", "editor.write", "storage", "events", "process:gauge"];
+        let host = MockHost::install().with_capabilities(&granted);
+        host.add_file("manifest.json", "{\"Language\": \"java\"}");
+        host.add_file("env/default/default.properties", "gauge_reports_dir = reports\n");
+        host.add_file("src/A.java", JAVA);
+        host.add_file("specs/login.spec", SPEC);
+        let mut plugin = Gauge::default();
+        host.set_execution_configurations(run::configurations(&mut plugin.workspace, "/project"));
+        (host, plugin)
+    }
+
+    fn document(path: &str, text: &str) -> Document {
+        Document { path: path.to_owned(), language: "gauge".to_owned(), version: 1, text: text.to_owned() }
+    }
+
+    #[test]
+    fn reports_problems_once_the_project_is_read() {
+        let (_host, mut plugin) = project();
+        let doc = document("/project/specs/login.spec", SPEC);
+        let problems = plugin.diagnostics(&doc);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].range.start.line, 7);
+        assert_eq!(problems[0].code.as_deref(), Some(diagnostics::UNIMPLEMENTED));
+        assert_eq!(plugin.line_markers(&doc).len(), 1);
+        assert_eq!(plugin.gutter_actions(&doc).len(), 3);
+        assert_eq!(plugin.highlights("gauge", SPEC).first().map(|t| t.range.clone()), Some(0..2));
+    }
+
+    #[test]
+    fn formats_through_the_provider() {
+        let (_host, mut plugin) = project();
+        let text = "#Login\n##Good\n*Open \"home\" page\n";
+        let edits = plugin.format(
+            &document("/project/specs/x.spec", text),
+            None,
+            lf::FormatOptions { tab_size: 4, insert_spaces: true },
+        );
+        let edits = edits.unwrap();
+        assert_eq!(edits.len(), 1);
+        assert!(edits[0].text.starts_with("# Login\n"), "{:?}", edits[0].text);
+    }
+
+    #[test]
+    fn runs_the_scenario_under_the_caret() {
+        let (host, mut plugin) = project();
+        let argument = features::place_argument("/project/specs/login.spec", 7);
+        plugin.run_command("run-at", &host.invocation(), Some(&argument)).unwrap();
+        plugin.run_command("run-file", &host.invocation(), Some("/project/specs/login.spec")).unwrap();
+        plugin.run_command("run-failed", &host.invocation(), None).unwrap();
+        plugin.run_command("debug-at", &host.invocation(), Some(&argument)).unwrap();
+        let runs = host.configuration_runs();
+        let shown: Vec<(String, Vec<String>, bool)> = runs.iter().map(|r| (r.1.clone(), r.2.clone(), r.3)).collect();
+        assert_eq!(shown[0], ("gauge.run".to_owned(), vec!["specs/login.spec:7".to_owned()], false));
+        assert_eq!(shown[1], ("gauge.run".to_owned(), vec!["specs/login.spec".to_owned()], false));
+        assert_eq!(shown[2], ("gauge.failed".to_owned(), vec![], false));
+        assert_eq!(shown[3], ("gauge.debug".to_owned(), vec!["specs/login.spec:7".to_owned()], false));
+        assert!(host.notifications().iter().any(|n| format!("{n:?}").contains("5005")));
+    }
+
+    #[test]
+    fn shows_the_specifications() {
+        let (host, mut plugin) = project();
+        let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        let Body::Tree(items) = view.body else { panic!("a tree") };
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["Login", "Good", "Bad"]);
+        assert_eq!(items[2].key, "scenario:/project/specs/login.spec:6");
+        assert_eq!(view.status.as_deref(), Some("1 specifications, 2 scenarios"));
+        plugin.handle(SPECS_VIEW, ViewEvent::Activate(items[2].key.clone()), &host.invocation()).unwrap();
+        assert_eq!(host.opened_locations().len(), 1);
+        plugin.run_command("run-item", &host.invocation(), Some(&items[2].key)).unwrap();
+        assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+    }
+
+    #[test]
+    fn answers_tools_and_run_anything() {
+        let (host, mut plugin) = project();
+        let specs = plugin.call("gauge_list_specs", "{}", &host.invocation()).unwrap();
+        assert!(specs.contains("\"name\": \"Login\"") && specs.contains("\"Bad\""), "{specs}");
+        let steps = plugin.call("gauge_list_steps", "{\"query\": \"\"}", &host.invocation()).unwrap();
+        assert!(steps.contains("Open <page> page") && steps.contains("Missing step"), "{steps}");
+
+        let offered = plugin.suggest("/project", "gauge", "gauge run log");
+        assert!(offered.iter().any(|i| i.label == "gauge run specs/login.spec"));
+        assert!(plugin.run("/project", "gauge", "gauge run --tags \"smoke & fast\" specs"));
+        assert_eq!(host.configuration_runs()[0].2, ["--tags", "smoke & fast", "specs"]);
+        let flags =
+            RunConfigurationCompletion::complete(&mut plugin, "/project", "gauge.run", "arguments", "specs --tag", 11);
+        assert_eq!(flags.iter().map(|f| (f.label.as_str(), f.replace_start)).collect::<Vec<_>>(), [("--tags", 6)]);
+    }
+
+    #[test]
+    fn finds_usages_from_an_implementation() {
+        let (host, mut plugin) = project();
+        let argument = features::place_argument("/project/src/A.java", 1);
+        plugin.run_command("usages-at", &host.invocation(), Some(&argument)).unwrap();
+        assert_eq!(host.opened_locations().len(), 1);
+        assert_eq!(split_line("gauge refactor \"a b\" 'c d' e"), ["gauge", "refactor", "a b", "c d", "e"]);
+    }
+}

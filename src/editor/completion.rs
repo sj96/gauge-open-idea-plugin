@@ -91,8 +91,12 @@ fn needles(typed: &str) -> Vec<String> {
 
 /// The word the IDE filters the list by: the identifier characters before the caret.
 fn word_before(text: &str) -> &str {
-    let start =
-        text.char_indices().rev().take_while(|(_, c)| c.is_alphanumeric() || *c == '_').last().map_or(text.len(), |(i, _)| i);
+    let start = text
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_')
+        .last()
+        .map_or(text.len(), |(i, _)| i);
     &text[start..]
 }
 
@@ -123,7 +127,10 @@ fn steps(ctx: &Ctx, line: usize, typed: &str, replace: Range, word: &str) -> Vec
         let (detail, kind) = if definition.concept {
             (tr("Concept", "Concept").to_owned(), CompletionKind::Function)
         } else {
-            (definition.name.clone().unwrap_or_else(|| paths::name(&definition.file).to_owned()), CompletionKind::Method)
+            (
+                definition.name.clone().unwrap_or_else(|| paths::name(&definition.file).to_owned()),
+                CompletionKind::Method,
+            )
         };
         found.push((rank, definition.text, detail, place, kind));
     }
@@ -296,7 +303,11 @@ pub fn properties(text: &str, at: Position) -> Vec<CompletionItem> {
             };
             let partial = value.trim_start();
             let replace = index.range(caret - partial.len()..span.end);
-            choices.iter().enumerate().map(|(order, choice)| item(choice, CompletionKind::Value, replace, order)).collect()
+            choices
+                .iter()
+                .enumerate()
+                .map(|(order, choice)| item(choice, CompletionKind::Value, replace, order))
+                .collect()
         }
         None => {
             let present: BTreeSet<String> = props::parse(text).into_iter().map(|p| p.key).collect();
@@ -306,7 +317,8 @@ pub fn properties(text: &str, at: Position) -> Vec<CompletionItem> {
             let items = offered.enumerate().map(|(order, known)| {
                 let mut item = item(known.key, CompletionKind::Property, replace, order);
                 item.insert_text = format!("{} = {}", known.key, known.default);
-                item.detail = Some(if known.experimental { tr("experimental", "thử nghiệm") } else { "Gauge" }.to_owned());
+                item.detail =
+                    Some(if known.experimental { tr("experimental", "thử nghiệm") } else { "Gauge" }.to_owned());
                 item.documentation = Some(doc(known));
                 item
             });
@@ -337,8 +349,7 @@ mod tests {
         complete(&ctx, ctx.index.position(caret))
     }
 
-    const JAVA: &str =
-        "class A {\n @Step(\"Open <page> page\") void open(String p) {}\n @Step(\"Close the browser\") void close() {}\n}";
+    const JAVA: &str = "class A {\n @Step(\"Open <page> page\") void open(String p) {}\n @Step(\"Close the browser\") void close() {}\n}";
 
     #[test]
     fn offers_steps_matching_what_was_typed() {

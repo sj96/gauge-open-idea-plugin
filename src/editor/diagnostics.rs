@@ -156,8 +156,10 @@ mod tests {
         let ctx = Ctx::open(&mut workspace, &mut cache, &path, Some(1), text, Duration::from_secs(5)).unwrap();
         assert!(ctx.gauge.unwrap().is_complete());
         let all = syntax(&ctx).into_iter().chain(semantic(&ctx));
-        all.map(|d| (d.code.unwrap_or_default(), ctx.text[ctx.offset(d.range.start)..ctx.offset(d.range.end)].to_owned()))
-            .collect()
+        all.map(|d| {
+            (d.code.unwrap_or_default(), ctx.text[ctx.offset(d.range.start)..ctx.offset(d.range.end)].to_owned())
+        })
+        .collect()
     }
 
     #[test]

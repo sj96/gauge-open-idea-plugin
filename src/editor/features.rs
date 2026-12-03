@@ -10,9 +10,9 @@ use openidea_plugin::language_features::{CodeLens, DocumentLink, DocumentSymbol,
 use openidea_plugin::providers::LineMarker;
 use openidea_plugin::{Location, Position, Range};
 
-pub const RUN_AT: &str = "gauge.runAt";
-pub const DEBUG_AT: &str = "gauge.debugAt";
-pub const FIND_USAGES_AT: &str = "gauge.findUsagesAt";
+pub const RUN_AT: &str = "run-at";
+pub const DEBUG_AT: &str = "debug-at";
+pub const FIND_USAGES_AT: &str = "usages-at";
 
 /// The argument of the commands that act on a place of a file.
 pub fn place_argument(path: &str, line: usize) -> String {
@@ -157,7 +157,9 @@ pub fn hover(ctx: &Ctx, at: Position) -> Option<Hover> {
             }
             Some(Hover::new(text).range(ctx.range(part.span.clone())))
         }
-        Target::Step(step) if step.is_valid() => Some(Hover::new(describe(ctx, step)).range(ctx.range(step.span.clone()))),
+        Target::Step(step) if step.is_valid() => {
+            Some(Hover::new(describe(ctx, step)).range(ctx.range(step.span.clone())))
+        }
         Target::Step(_) => None,
     }
 }
@@ -309,7 +311,12 @@ pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
             format!("{}: {name} ({})", tr("Implementation", "Cài đặt"), first.file)
         };
         let icon = if first.concept { "navigate" } else { "implemented" };
-        out.push(LineMarker { line: step.line as u32, icon: Some(icon.to_owned()), tooltip, target: location(ctx, first) });
+        out.push(LineMarker {
+            line: step.line as u32,
+            icon: Some(icon.to_owned()),
+            tooltip,
+            target: location(ctx, first),
+        });
     }
     out
 }
@@ -333,7 +340,8 @@ mod tests {
         host.add_file("specs/a.spec", SPEC);
         let mut workspace = Workspace::default();
         let mut cache = None;
-        let ctx = Ctx::open(&mut workspace, &mut cache, &format!("/project/{path}"), Some(1), text, Duration::from_secs(5));
+        let ctx =
+            Ctx::open(&mut workspace, &mut cache, &format!("/project/{path}"), Some(1), text, Duration::from_secs(5));
         check(&ctx.unwrap())
     }
 

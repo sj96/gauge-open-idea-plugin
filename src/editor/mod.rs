@@ -1,8 +1,10 @@
 //! What the plugin shows and does in editors of specification and concept files.
 
+pub mod actions;
 pub mod completion;
 pub mod diagnostics;
 pub mod features;
+pub mod index;
 pub mod syntax;
 
 use crate::gauge::parse::{Document, FileKind, NoFiles};
