@@ -535,7 +535,12 @@ impl Gauge {
                 let rows = message["rows"].as_str().filter(|r| {
                     !r.is_empty() && r.len() <= 64 && r.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '-'))
                 });
-                let extra = rows.map(|r| vec!["--table-rows".to_owned(), r.to_owned()]).unwrap_or_default();
+                let mut extra = rows.map(|r| vec!["--table-rows".to_owned(), r.to_owned()]).unwrap_or_default();
+                // The tags the mind map is filtered by, as an expression: smoke | payment.
+                let tags = message["tags"].as_str().map(str::trim);
+                if let Some(tags) = tags.filter(|t| !t.is_empty() && t.len() <= 512 && !t.contains(char::is_control)) {
+                    extra.extend(["--tags".to_owned(), tags.to_owned()]);
+                }
                 let base = if op == "debug" { run::DEBUG } else { run::RUN };
                 self.start(base, &Place { path, line }, line.is_some(), extra).map(|_| ())
             }
@@ -1350,6 +1355,10 @@ mod tests {
         let run = ViewEvent::Message(r#"{"op":"run","file":"/project/specs/login.spec","line":6}"#.to_owned());
         plugin.handle(MINDMAP_VIEW, run, &host.invocation()).unwrap();
         assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+        let run =
+            ViewEvent::Message(r#"{"op":"run","file":"/project/manifest.json","tags":"smoke | fast"}"#.to_owned());
+        plugin.handle(MINDMAP_VIEW, run, &host.invocation()).unwrap();
+        assert_eq!(host.configuration_runs()[1].2, ["--tags", "smoke | fast"]);
         plugin.run_command("mindmap", &host.invocation(), None).unwrap();
         assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
     }

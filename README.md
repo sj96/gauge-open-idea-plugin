@@ -47,7 +47,7 @@ File `.spec` mở kèm khung **Preview** bên cạnh trình soạn thảo (nút 
 Preview / Preview Only* trên thanh tab, giống Markdown). Preview cập nhật khi đang gõ.
 
 - **Chuyển qua lại giữa các dòng dữ liệu**: bảng dữ liệu của specification (bảng viết trong
-  file hoặc `table: file.csv`) hiện kèm thanh điều hướng ⏮ ◀ *Dòng n trên N* ▶ ⏭; bấm vào một
+  file hoặc `table: file.csv`) hiện kèm thanh điều hướng ⏮ ◀ *Dòng n trên N* ▶ ⏭ luôn nằm trên cùng dù đã cuộn xuống; bấm vào một
   dòng của bảng, gõ số dòng, hoặc dùng phím ← → / Home / End. Giá trị của dòng đang chọn được
   điền vào các tham số `<động>` trong context step, step của scenario và tear down. Scenario
   có bảng riêng thì có thanh chọn dòng riêng; giá trị của bảng scenario được ưu tiên trước
@@ -72,11 +72,15 @@ Map* trong tool window Gauge): dự án ở giữa, cấp 1 là specification, c
 
 - **Tìm theo tên**: ô tìm kiếm khớp tên specification, đường dẫn file hoặc tên scenario, không
   phân biệt hoa thường và dấu tiếng Việt (`dang nhap` tìm ra `Đăng nhập`); phần khớp được tô đậm.
-- **Lọc theo tag**: bấm các tag (kèm số scenario); chế độ *Bất kỳ* / *Tất cả*. Tag của
+- **Lọc theo tag**: bấm các tag (kèm số scenario); chế độ *Bất kỳ* / *Tất cả*; **Chạy theo tag đã chọn** gọi `gauge run --tags`. Enter trong ô tìm kiếm đi qua từng kết quả. Tag của
   specification được tính cho mọi scenario của nó.
 - Bấm để chọn node, bấm đúp (hoặc Enter) để mở file tại đúng dòng, ▶ để chạy specification /
   scenario. Nút tròn cạnh specification để thu / mở các scenario; kéo để di chuyển, Ctrl + lăn
   chuột để thu phóng, *Vừa khung* để xem toàn bộ.
+
+Thiết kế hai màn hình này đi từ kịch bản người dùng: xem [`docs/ux`](docs/ux/README.md).
+Bằng chứng thao tác – kết quả – ảnh chụp cho từng tính năng: [`docs/evidence`](docs/evidence/README.md)
+(sinh bởi `node tools/visual/run.js`).
 
 ### Tính năng thử nghiệm của Gauge
 
@@ -141,8 +145,8 @@ cargo clippy --all-targets
 - Preview gắn với mọi file `*.spec` (kể cả file `.spec` không phải của Gauge) và không gắn
   với specification viết bằng `.md`. Bảng hiển thị tối đa 500 dòng đầu; file dữ liệu lớn hơn
   2 MB không được đọc.
-- Preview và mindmap mới được kiểm bằng unit test và chạy thử trang trong trình duyệt với dữ
-  liệu giả, chưa chạy trong OpenIDEA thật.
+- Preview và mindmap được kiểm bằng unit test và bằng kịch bản thao tác tự động (trang thật +
+  code plugin thật trên dự án mẫu, xem `docs/evidence`), nhưng chưa chạy trong OpenIDEA thật.
 
 ---
 

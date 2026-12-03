@@ -1,0 +1,8 @@
+# Thanh toán giỏ hàng trị giá <total> cho <customer> ở <place>
+* Xác nhận tổng tiền <total>
+* Chọn địa chỉ giao hàng ở <place>
+* Trừ tiền trong ví của <customer>
+
+# Mở giỏ hàng của <customer>
+* Mở trang "giỏ hàng"
+* Kiểm tra giỏ thuộc về <customer>

@@ -33,6 +33,9 @@
     "No specifications yet.": "Chưa có specification nào.",
     "Open": "Mở",
     "Run": "Chạy",
+    "Run these tags": "Chạy theo tag đã chọn",
+    "Enter goes to the next match, Shift + Enter to the one before.": "Enter tới kết quả kế, Shift + Enter về kết quả trước.",
+    "Part of the map is outside the view: drag to move, or press Fit.": "Một phần mindmap nằm ngoài khung: kéo để di chuyển, hoặc bấm Vừa khung.",
     "Click a node to select it, double-click to open it. Drag to move, Ctrl + wheel to zoom.":
       "Bấm để chọn node, bấm đúp để mở. Kéo để di chuyển, Ctrl + lăn chuột để thu phóng.",
     "scenarios": "scenario",
@@ -303,22 +306,42 @@
     viewport?.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
   };
 
-  const fit = () => {
+  /** The smallest scale the map is shown at by itself: below it the names cannot be read. */
+  const READABLE = 0.85;
+
+  /**
+   * Places the map in the view. By itself the map stays readable: one too large for the
+   * view starts at the project, and is moved from there. `whole` (the Fit button) shows all of it.
+   */
+  const fit = (whole = false) => {
     const b = current.bounds;
     if (!svg || !b || !Number.isFinite(b.x0)) return;
     const { width, height } = svg.getBoundingClientRect();
     if (!width || !height) return;
-    const pad = 24;
-    const k = Math.min(1, (width - pad * 2) / (b.x1 - b.x0), (height - pad * 2) / (b.y1 - b.y0));
-    const scale = Math.max(0.08, k);
-    state.view = { k: scale, x: width / 2 - ((b.x0 + b.x1) / 2) * scale, y: height / 2 - ((b.y0 + b.y1) / 2) * scale };
-    // A map taller than the view starts at its top rather than in its middle.
-    if ((b.y1 - b.y0) * scale > height - pad * 2 && k < 0.5) {
-      state.view.k = Math.max(0.5, Math.min(1, (width - pad * 2) / (b.x1 - b.x0)));
-      state.view.x = width / 2 - ((b.x0 + b.x1) / 2) * state.view.k;
-      state.view.y = pad - b.y0 * state.view.k;
-    }
+    const pad = 16;
+    const all = Math.min(1, (width - pad * 2) / (b.x1 - b.x0), (height - pad * 2) / (b.y1 - b.y0));
+    const k = Math.max(whole ? 0.08 : READABLE, all);
+    const rootNode = current.nodes.find((n) => n.kind === "root");
+    const wide = (b.x1 - b.x0) * k > width - pad * 2;
+    const tall = (b.y1 - b.y0) * k > height - pad * 2;
+    state.view = {
+      k,
+      // The project is at x = 0: a map too wide is centred on it.
+      x: wide ? width / 2 : width / 2 - ((b.x0 + b.x1) / 2) * k,
+      // A map too tall starts at its (first) project, in the middle of the view.
+      y: tall ? height / 2 - (rootNode ? rootNode.y + rootNode.h / 2 : (b.y0 + b.y1) / 2) * k : height / 2 - ((b.y0 + b.y1) / 2) * k,
+    };
     state.moved = false;
+    applyView();
+    stage?.classList.toggle("clipped", wide || tall);
+  };
+
+  /** Brings a node to the middle of the view. */
+  const reveal = (node) => {
+    const { width, height } = svg.getBoundingClientRect();
+    state.view.x = width / 2 - (node.x + node.w / 2) * state.view.k;
+    state.view.y = height / 2 - (node.y + node.h / 2) * state.view.k;
+    state.moved = true;
     applyView();
   };
 
@@ -429,10 +452,8 @@
   const drawDetail = () => {
     if (!detail) return;
     const node = current.nodes.find((n) => n.id === state.selected);
-    if (!node) {
-      detail.replaceChildren(h("span", { class: "hint" }, t("Click a node to select it, double-click to open it. Drag to move, Ctrl + wheel to zoom.")));
-      return;
-    }
+    detail.hidden = !node;
+    if (!node) return;
     detail.replaceChildren(
       h("span", { class: "name", title: node.name }, node.parent ? `${node.parent} › ${node.name}` : node.name),
       h("span", { class: "path", title: node.detail }, node.detail),
@@ -473,6 +494,9 @@
     else fit();
     drawDetail();
   };
+
+  /** The chosen tags as Gauge takes them: `a | b`, `a & b`. */
+  const tagExpression = () => [...state.tags].join(state.all ? " & " : " | ");
 
   const tagBar = () => {
     const tags = allTags();
@@ -520,10 +544,21 @@
         h("button", { class: state.all ? null : "on", title: t("Scenarios with any of the chosen tags"), onclick: () => ((state.all = false), (state.moved = false), render()) }, t("Any")),
         h("button", { class: state.all ? "on" : null, title: t("Scenarios with all of the chosen tags"), onclick: () => ((state.all = true), (state.moved = false), render()) }, t("All")),
       ),
+      state.tags.size
+        ? h(
+            "button",
+            {
+              class: "btn run",
+              title: `gauge run --tags "${tagExpression()}"`,
+              onclick: () => send({ op: "run", file: `${projects()[0]?.root}/manifest.json`, tags: tagExpression() }),
+            },
+            `▶ ${t("Run these tags")}`,
+          )
+        : null,
       h(
         "button",
         {
-          class: "btn",
+          class: "btn clear",
           disabled: !state.tags.size && !state.query,
           onclick: () => {
             state.tags.clear();
@@ -556,14 +591,26 @@
       class: "search",
       type: "search",
       placeholder: t("Find a specification or a scenario…"),
+      title: t("Enter goes to the next match, Shift + Enter to the one before."),
       value: state.query,
       oninput: (e) => {
         state.query = e.target.value;
         state.moved = false;
         draw();
-        root.querySelector(".tagbar .btn").disabled = !state.tags.size && !state.query;
+        root.querySelector(".tagbar .btn.clear").disabled = !state.tags.size && !state.query;
       },
       onkeydown: (e) => {
+        if (e.key === "Enter" && state.query.trim()) {
+          // Through what matches, one Enter at a time; Shift goes back.
+          const needle = fold(state.query.trim());
+          const hits = current.nodes.filter((n) => n.kind !== "root" && fold(n.name).includes(needle));
+          if (!hits.length) return;
+          const at = hits.findIndex((n) => n.id === state.selected);
+          const next = hits[(at + (e.shiftKey ? -1 : 1) + hits.length) % hits.length];
+          select(next.id);
+          reveal(next);
+          return;
+        }
         if (e.key !== "Escape" || !state.query) return;
         e.target.value = state.query = "";
         state.moved = false;
@@ -581,11 +628,17 @@
       h("button", { class: "btn", onclick: () => setFolded(true) }, t("Collapse all")),
       h("button", { class: "btn", title: t("Zoom out"), onclick: () => zoom(1 / 1.25) }, "−"),
       h("button", { class: "btn", title: t("Zoom in"), onclick: () => zoom(1.25) }, "+"),
-      h("button", { class: "btn", title: t("Fit the map to the view"), onclick: fit }, t("Fit")),
+      h("button", { class: "btn", title: t("Fit the map to the view"), onclick: () => fit(true) }, t("Fit")),
       h("button", { class: "btn", title: t("Reload"), onclick: load }, "⟳"),
     );
     svg = s("svg", { class: "map" });
-    stage = h("div", { class: "stage" }, svg, h("div", { class: "empty" }));
+    stage = h(
+      "div",
+      { class: "stage" },
+      svg,
+      h("div", { class: "empty" }),
+      h("div", { class: "clipnote" }, t("Part of the map is outside the view: drag to move, or press Fit.")),
+    );
     detail = h("div", { class: "detail" });
     root.replaceChildren(bar, tagBar(), stage, detail);
     if (focused) search.focus();
@@ -618,7 +671,7 @@
     svg.addEventListener("pointerup", drop);
     svg.addEventListener("pointercancel", drop);
     svg.addEventListener("click", () => select(null));
-    svg.addEventListener("dblclick", fit);
+    svg.addEventListener("dblclick", () => fit(true));
     svg.addEventListener(
       "wheel",
       (e) => {
@@ -639,6 +692,7 @@
   };
 
   window.addEventListener("resize", () => state.moved || fit());
+
   window.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
     if (e.key === "/" && !typing) {

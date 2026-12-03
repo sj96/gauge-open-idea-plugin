@@ -1,0 +1,13 @@
+name,email,tier,city,cart_total
+An Nguyen,an@example.com,gold,Hà Nội,1250000
+Bình Trần,binh@example.com,silver,Đà Nẵng,480000
+Chi Lê,chi@example.com,member,Huế,90000
+Dũng Phạm,dung@example.com,gold,TP. Hồ Chí Minh,3100000
+Giang Võ,giang@example.com,member,Cần Thơ,
+Hà Đỗ,ha@example.com,silver,Hải Phòng,720000
+Khánh Bùi,khanh@example.com,gold,Nha Trang,2050000
+Lan Hồ,lan@example.com,member,Vũng Tàu,150000
+Minh Đặng,minh@example.com,silver,Quy Nhơn,610000
+Ngọc Vũ,ngoc@example.com,gold,Đà Lạt,1780000
+Phúc Lý,phuc@example.com,member,Buôn Ma Thuột,55000
+Quỳnh Mai,quynh@example.com,silver,Vinh,830000

@@ -56,6 +56,7 @@
     "The scenario runs once for each row.": "Scenario chạy một lần cho mỗi dòng.",
     "Not every step is shown: the specification is very long.": "Không hiển thị hết các step: specification quá dài.",
     "inline table": "bảng trong file",
+    "no column": "không có cột",
     "text": "văn bản",
   };
   let lang = "en";
@@ -240,11 +241,45 @@
 
   const count = (data) => `${data.total ?? rowsOf(data).length} ${t("rows")} × ${(data.headers ?? []).length} ${t("columns")}`;
 
+  /** ⏮ ◀ Row n of N ▶ ⏭ */
+  const rowNav = (data, row, setRow) => {
+    const rows = rowsOf(data);
+    const go = (to) => setRow(clampRow(data, to));
+    return h(
+      "span",
+      { class: "nav" },
+      h("button", { class: "btn icon", title: t("First row"), disabled: row <= 0, onclick: () => go(0) }, "⏮"),
+      h("button", { class: "btn icon", title: t("Previous row (←)"), disabled: row <= 0, onclick: () => go(row - 1) }, "◀"),
+      h("span", { class: "of" }, t("Row")),
+      h("input", { type: "number", min: 1, max: rows.length, value: row + 1, onchange: (e) => go(Number(e.target.value) - 1) }),
+      h("span", { class: "of" }, `${t("of")} ${rows.length}`),
+      h("button", { class: "btn icon", title: t("Next row (→)"), disabled: row >= rows.length - 1, onclick: () => go(row + 1) }, "▶"),
+      h("button", { class: "btn icon", title: t("Last row"), disabled: row >= rows.length - 1, onclick: () => go(rows.length - 1) }, "⏭"),
+    );
+  };
+
+  /** The row the steps are filled with, in one line: it stays in view while the steps scroll. */
+  const rowBar = (data, row, setRow, runRow) => {
+    const cells = rowsOf(data)[row] ?? [];
+    return h(
+      "div",
+      { class: "rowbar" },
+      rowNav(data, row, setRow),
+      h(
+        "span",
+        { class: "summary", title: (data.headers ?? []).map((name, i) => `${name}: ${cells[i] ?? ""}`).join("\n") },
+        (data.headers ?? []).map((name, column) =>
+          h("span", { class: "kv", dataset: { col: `spec:${column}` } }, h("span", { class: "k" }, name), " ", cells[column] === "" ? "∅" : (cells[column] ?? "")),
+        ),
+      ),
+      h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
+    );
+  };
+
   /** The data table of the specification or of a scenario, with the row to fill the steps with. */
-  const dataPanel = (data, { id, label, row, setRow, hint, runRow }) => {
+  const dataPanel = (data, { id, label, row, setRow, hint, local }) => {
     const rows = rowsOf(data);
     const closed = state.closed.has(id);
-    const go = (to) => setRow(clampRow(data, to));
     const source =
       data.kind === "csv"
         ? h("span", { class: "src", title: t("Open the file"), onclick: () => open(0, data.file) }, `table: ${data.path}`)
@@ -269,28 +304,7 @@
             },
           })
         : null,
-      rows.length
-        ? h(
-            "span",
-            { class: "nav" },
-            h("button", { class: "btn icon", title: t("First row"), disabled: row <= 0, onclick: () => go(0) }, "⏮"),
-            h("button", { class: "btn icon", title: t("Previous row (←)"), disabled: row <= 0, onclick: () => go(row - 1) }, "◀"),
-            h("span", { class: "of" }, t("Row")),
-            h("input", {
-              type: "number",
-              min: 1,
-              max: rows.length,
-              value: row + 1,
-              onchange: (e) => go(Number(e.target.value) - 1),
-            }),
-            h("span", { class: "of" }, `${t("of")} ${rows.length}`),
-            h("button", { class: "btn icon", title: t("Next row (→)"), disabled: row >= rows.length - 1, onclick: () => go(row + 1) }, "▶"),
-            h("button", { class: "btn icon", title: t("Last row"), disabled: row >= rows.length - 1, onclick: () => go(rows.length - 1) }, "⏭"),
-          )
-        : null,
-      runRow && rows.length
-        ? h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`)
-        : null,
+      local && rows.length ? rowNav(data, row, setRow) : null,
       h(
         "button",
         {
@@ -301,7 +315,7 @@
             render();
           },
         },
-        closed ? "▸" : "▾",
+        closed ? `▸ ${t("Show the table")}` : "▾",
       ),
     );
     const table = () => tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) });
@@ -325,7 +339,7 @@
       head,
       data.error ? h("div", { class: "more", style: "color: var(--danger)" }, data.error) : null,
       !data.error && !rows.length ? h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")) : null,
-      state.values ? card : null,
+      closed && state.values ? card : null,
       closed || data.error || !rows.length ? null : [table(), truncated(data)],
     );
   };
@@ -419,6 +433,10 @@
           step.concept.circular ? `${t("concept")} · ${t("uses itself")}` : t("concept"),
         ),
       );
+    }
+    const missing = step.parts.filter((part) => part.k === "d" && !lookup(part.v, scope).known).map((part) => `<${part.v}>`);
+    if (missing.length) {
+      badges.push(h("span", { class: "badge warn", title: t("No column of the data table has this name.") }, `${t("no column")} ${missing.join(", ")}`));
     }
     if (step.undefined) badges.push(h("span", { class: "badge warn" }, t("not implemented")));
     if (step.error) badges.push(h("span", { class: "badge warn", title: step.error }, "!"));
@@ -549,7 +567,6 @@
           row: state.row,
           setRow,
           hint: t("The specification runs once for each row."),
-          runRow: () => send({ op: "run", rows: runRows() }),
         }),
       );
     }
@@ -594,6 +611,7 @@
                     render();
                   },
                   hint: t("The scenario runs once for each row."),
+                  local: true,
                 })
               : null,
             stepsEl(scenario.steps, scope, id),
@@ -607,8 +625,19 @@
       );
     }
     const scroll = h("div", { class: "scroll", tabIndex: -1 }, content);
-    root.replaceChildren(bar(model), scroll);
+    const sticky = rowsOf(model.data).length
+      ? rowBar(model.data, state.row, setRow, () => send({ op: "run", rows: runRows() }))
+      : null;
+    root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
+    // The chosen row stays in sight inside its table.
+    for (const chosen of scroll.querySelectorAll("tr.sel")) {
+      const wrap = chosen.closest(".tablewrap");
+      const top = chosen.offsetTop - 26;
+      if (top < wrap.scrollTop || top + chosen.offsetHeight > wrap.scrollTop + wrap.clientHeight - 26) {
+        wrap.scrollTop = Math.max(0, top - wrap.clientHeight / 2 + 26);
+      }
+    }
   };
 
   // The arrow keys go through the rows of the specification's table.

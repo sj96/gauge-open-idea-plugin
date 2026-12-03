@@ -349,3 +349,22 @@ svg.map.dragging {
   cursor: default;
   flex: none;
 }
+
+.detail[hidden] {
+  display: none;
+}
+.clipnote {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  font-size: 0.88em;
+  color: var(--fg-muted);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  padding: 0 6px;
+  border-radius: 4px;
+  pointer-events: none;
+  display: none;
+}
+.stage.clipped .clipnote {
+  display: block;
+}

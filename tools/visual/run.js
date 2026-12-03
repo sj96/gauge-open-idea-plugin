@@ -1,0 +1,340 @@
+// Goes through the user scenarios of the preview and of the mind map as a user would (clicks,
+// keys, typing), checks what is on the screen after each step and keeps a screenshot of it.
+// The pages are the real ones (web/), driven by the plugin's real code (examples/bridge.rs)
+// on the sample project in tools/visual/shop. Only the IDE around them is stood in for.
+//
+//   cargo build --example bridge && node tools/visual/run.js
+//
+// Writes docs/evidence/*.png and docs/evidence/README.md; exits with 1 when a check fails.
+const { chromium, openPage, ROOT, fs, path } = require("./lib.js");
+
+const OUT = path.join(ROOT, "docs/evidence");
+const SHOP = path.join(ROOT, "tools/visual/shop");
+const report = [];
+let failed = 0;
+let section = null;
+
+const scenario = (id, title, want) => {
+  section = { id, title, want, steps: [] };
+  report.push(section);
+  console.log(`\n${id} ${title}`);
+};
+/** One step: what the user does, what must be true after it, and a screenshot. */
+const step = async (view, does, checks, shot) => {
+  const results = [];
+  for (const [what, ok, got] of checks) {
+    results.push({ what, ok: Boolean(ok), got });
+    if (!ok) failed += 1;
+    console.log(`  ${ok ? "✓" : "✗"} ${what}${ok ? "" : ` — got: ${got}`}`);
+  }
+  let image = null;
+  if (shot) {
+    image = `${section.id}-${section.steps.length + 1}-${shot}.png`;
+    await view.page.screenshot({ path: path.join(OUT, image) });
+  }
+  section.steps.push({ does, results, image });
+};
+
+const text = (view, selector) => view.page.locator(selector).first().innerText();
+const stepsText = async (view) => (await view.page.locator(".step .text").allInnerTexts()).join(" | ");
+const last = (view) => JSON.stringify(view.effects[view.effects.length - 1] ?? null);
+
+async function preview(browser) {
+  let v = await openPage(browser, { view: "preview", project: SHOP, editor: "specs/orders/checkout.spec", width: 640, height: 820 });
+  const page = v.page;
+  await page.waitForSelector(".scenario");
+
+  scenario("P1", "Mở spec data-driven và đọc step với dữ liệu thật", "Mở file là thấy ngay step đã điền giá trị của dòng 1, không phải làm gì thêm.");
+  let all = await stepsText(v);
+  await step(v, "Mở `specs/orders/checkout.spec` (bảng `table: customers.csv`, 12 dòng).", [
+    ["Thanh dòng hiện 'Dòng 1 trên 12' và tóm tắt dòng", (await text(v, ".rowbar")).includes("12") && (await text(v, ".rowbar .summary")).includes("An Nguyen"), await text(v, ".rowbar")],
+    ["Context step đã điền email của dòng 1", all.includes("Đăng nhập với email an@example.com"), all.slice(0, 120)],
+    ["Step trong scenario đã điền hạng và tên của dòng 1", all.includes("Kiểm tra hạng gold của khách An Nguyen"), all],
+    ["Bảng CSV hiện đủ 5 cột và ghi số dòng", (await text(v, ".data .datahead")).includes("12 dòng × 5 cột"), await text(v, ".data .datahead")],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "mo-spec");
+
+  scenario("P2", "Chuyển qua lại giữa các dòng dữ liệu", "Đổi dòng bằng một thao tác; giá trị trong mọi step đổi theo; vẫn biết đang ở dòng nào khi đã cuộn xuống.");
+  await page.click('.rowbar button[title^="Dòng sau"]');
+  await page.click('.rowbar button[title^="Dòng sau"]');
+  all = await stepsText(v);
+  await step(v, "Bấm ▶ (dòng sau) hai lần.", [
+    ["Đang ở dòng 3", (await page.inputValue(".rowbar input")) === "3", await page.inputValue(".rowbar input")],
+    ["Step dùng dữ liệu dòng 3 (Chi Lê, member, Huế)", all.includes("chi@example.com") && all.includes("Kiểm tra hạng member của khách Chi Lê") && all.includes("Phí giao tới Huế"), all],
+    ["Dòng 3 được tô chọn trong bảng", (await text(v, "tr.sel")).includes("Chi Lê"), await text(v, "tr.sel")],
+  ], "dong-3");
+  await page.locator(".scenario").nth(2).scrollIntoViewIfNeeded();
+  await page.keyboard.press("ArrowRight");
+  all = await stepsText(v);
+  await step(v, "Cuộn xuống scenario cuối rồi nhấn phím →.", [
+    ["Thanh dòng vẫn nằm trong khung nhìn sau khi cuộn", await page.locator(".rowbar").isVisible() && (await page.locator(".rowbar").boundingBox()).y < 80, JSON.stringify(await page.locator(".rowbar").boundingBox())],
+    ["Chuyển sang dòng 4 (Dũng Phạm) mà không phải cuộn lên", (await text(v, ".rowbar .summary")).includes("Dũng Phạm") && all.includes("Đăng xuất Dũng Phạm"), await text(v, ".rowbar .summary")],
+    ["Vị trí cuộn được giữ nguyên (scenario cuối vẫn trong khung)", await page.locator(".scenario").nth(2).isVisible(), ""],
+  ], "phim-mui-ten");
+  await page.locator(".scroll").evaluate((el) => el.scrollTo(0, 0));
+  await page.locator("table.pick tbody tr").nth(6).click();
+  const row7 = await text(v, ".rowbar .summary");
+  await page.fill(".rowbar input", "12");
+  await page.locator(".rowbar input").press("Enter");
+  all = await stepsText(v);
+  await step(v, "Bấm vào dòng 7 trong bảng, rồi gõ 12 vào ô số dòng.", [
+    ["Bấm dòng 7 → Khánh Bùi", row7.includes("Khánh Bùi"), row7],
+    ["Gõ 12 → Quỳnh Mai (dòng cuối), nút ▶ bị khoá", (await text(v, ".rowbar .summary")).includes("Quỳnh Mai") && (await page.locator('.rowbar button[title^="Dòng sau"]').isDisabled()), await text(v, ".rowbar .summary")],
+    ["Dòng 12 tự cuộn vào khung của bảng", await page.locator("tr.sel").isVisible(), ""],
+  ], "dong-12");
+
+  scenario("P3", "Tìm một dòng theo giá trị", "Bảng dài: gõ vài chữ để còn lại các dòng cần xem, bấm vào là step đổi theo.");
+  await page.fill(".data .filter", "gold");
+  const shown = await page.locator("table.pick tbody tr").count();
+  await page.locator("table.pick tbody tr").nth(1).click();
+  all = await stepsText(v);
+  await step(v, "Gõ `gold` vào ô lọc, bấm kết quả thứ hai.", [
+    ["Còn 4 dòng hạng gold", shown === 4, String(shown)],
+    ["Chọn đúng dòng 4 của file (Dũng Phạm), không phải dòng 2", (await page.inputValue(".rowbar input")) === "4" && all.includes("Dũng Phạm"), await page.inputValue(".rowbar input")],
+  ], "loc-dong");
+  await page.fill(".rowbar input", "5");
+  await page.locator(".rowbar input").press("Enter");
+  all = await stepsText(v);
+  await step(v, "Sang dòng 5 — dòng có ô `cart_total` trống.", [
+    ["Giá trị trống được ghi rõ là 'rỗng', không biến mất", all.includes("trị giá rỗng cho Giang Võ"), all],
+  ], "o-trong");
+
+  scenario("P4", "Đối chiếu giá trị với tham số gốc", "Biết giá trị nào đến từ tham số / cột nào; quay về xem đúng như viết trong file.");
+  await page.locator(".step .value").first().hover();
+  const hot = await page.locator(".hot").count();
+  await step(v, "Rê chuột lên một giá trị trong step.", [
+    ["Cột nguồn được tô sáng (trong bảng và trên thanh dòng)", hot >= 2, String(hot)],
+    ["Tooltip ghi tên tham số", (await page.locator(".step .value").first().getAttribute("title")) === "<email>", await page.locator(".step .value").first().getAttribute("title")],
+  ], "cot-nguon");
+  await page.click(".seg button:nth-child(2)");
+  all = await stepsText(v);
+  await step(v, "Bấm **Tham số**.", [
+    ["Step hiện lại tên tham số", all.includes("Đăng nhập với email <email>") && all.includes("Kiểm tra hạng <tier> của khách <name>"), all],
+  ], "tham-so");
+  await page.click(".seg button:nth-child(1)");
+
+  scenario("P5", "Xem concept chạy những step nào với dữ liệu này", "Mở concept tại chỗ; step bên trong nhận đúng đối số và giá trị của dòng đang chọn.");
+  await page.locator(".scenario").first().locator(".mark.fold").first().click();
+  const nested = (await page.locator(".nested .step .text").allInnerTexts()).join(" | ");
+  await step(v, "Bấm ▸ ở step `Thanh toán giỏ hàng trị giá …` (dòng 5: Giang Võ, Cần Thơ).", [
+    ["Step con nhận đối số của step gọi: tổng tiền rỗng, Cần Thơ, Giang Võ", nested.includes("Chọn địa chỉ giao hàng ở Cần Thơ") && nested.includes("Trừ tiền trong ví của Giang Võ"), nested],
+    ["Step con chưa có implementation được đánh dấu", (await page.locator(".nested .badge.warn").count()) === 1, String(await page.locator(".nested .badge.warn").count())],
+  ], "concept");
+
+  scenario("P6", "Xem dữ liệu của `<table:…>` và `<file:…>`, bảng trong step", "Không rời spec vẫn đọc được bảng CSV và nội dung file mà step nhận.");
+  await page.locator(".special").nth(0).click();
+  await page.locator(".special").nth(1).click();
+  await page.locator(".scenario").nth(1).scrollIntoViewIfNeeded();
+  const under = (await page.locator(".scenario").nth(1).locator(".under").allInnerTexts()).join(" | ");
+  await step(v, "Bấm `<table:shipping_fees.csv>` rồi `<file:invoice_note.txt>`.", [
+    ["Bảng phí hiện 4 dòng × 3 cột, có dữ liệu", under.includes("4 dòng × 3 cột") && under.includes("Đà Nẵng") && under.includes("25000"), under.slice(0, 200)],
+    ["Nội dung file text hiện ngay dưới step", under.includes("Hoá đơn điện tử sẽ được gửi qua email") && under.includes("3 dòng"), under.slice(-200)],
+  ], "table-file");
+  await page.locator(".scenario").first().scrollIntoViewIfNeeded();
+  const inline = await page.locator(".scenario").first().locator(".under table").innerText();
+  await step(v, "Xem bảng viết kèm step `Hoá đơn hiển thị các dòng`.", [
+    ["Ô `<name>`, `<city>`, `<tier>` trong bảng cũng được điền theo dòng đang chọn", inline.includes("Giang Võ") && inline.includes("Cần Thơ") && inline.includes("member") && inline.includes("website"), inline],
+  ], "bang-trong-step");
+
+  scenario("P7", "Phát hiện chỗ sai trước khi chạy", "Tham số không khớp cột nào và step chưa cài đặt phải nổi bật ngay trong preview.");
+  await page.locator(".scenario").nth(2).scrollIntoViewIfNeeded();
+  const bad = await page.locator(".scenario").nth(2).innerText();
+  await step(v, "Xem scenario `Gửi email xác nhận` (dùng `<voucher>` không có trong CSV).", [
+    ["Có nhãn 'không có cột <voucher>'", bad.includes("không có cột <voucher>"), bad],
+    ["Tham số vẫn hiện nguyên tên, không bị điền bừa", bad.includes("Nội dung email chứa <voucher>"), bad],
+    ["Step chưa có implementation được đánh dấu", bad.includes("chưa có implementation"), bad],
+  ], "sai-cot");
+
+  scenario("P8", "Chạy đúng thứ đang xem, nhảy tới mã nguồn", "Chạy với đúng dòng dữ liệu đang chọn; bấm là tới dòng tương ứng trong file.");
+  await page.click(".rowbar .btn.run");
+  const runRow = last(v);
+  await page.locator(".scenario").nth(1).locator(".schead .btn.run").click();
+  const runScenario = last(v);
+  await step(v, "Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.", [
+    ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
+    ["Plugin chạy đúng scenario (dòng 23 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:23"), runScenario],
+  ]);
+  await page.locator(".scenario").nth(1).locator("h2").click();
+  const openScenario = last(v);
+  await page.locator(".scenario").first().locator(".badge.concept").first().click();
+  const openConcept = last(v);
+  await page.locator(".scroll").evaluate((el) => el.scrollTo(0, 0));
+  await page.locator(".data .src").first().click();
+  const openCsv = last(v);
+  await step(v, "Bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.", [
+    ["Mở spec tại dòng của scenario", openScenario.includes("specs/orders/checkout.spec:23"), openScenario],
+    ["Mở file concept tại định nghĩa", openConcept.includes("specs/concepts/shop.cpt:1"), openConcept],
+    ["Mở file CSV", openCsv.includes("data/customers.csv:1"), openCsv],
+  ]);
+
+  scenario("P9", "Preview theo kịp khi đang sửa spec", "Sửa file bên trái, preview bên phải đổi theo mà vẫn giữ dòng đang chọn.");
+  const source = fs.readFileSync(path.join(SHOP, "specs/orders/checkout.spec"), "utf8");
+  await v.type(source.replace("* Đăng xuất <name>", "* Tạm biệt <name> ở <city>"));
+  await page.waitForFunction(() => document.body.innerText.includes("Tạm biệt"));
+  all = await stepsText(v);
+  await step(v, "Sửa step tear down thành `* Tạm biệt <name> ở <city>` (chưa lưu).", [
+    ["Preview hiện step mới, đã điền giá trị", all.includes("Tạm biệt Giang Võ ở Cần Thơ"), all.slice(-120)],
+    ["Vẫn ở dòng 5", (await page.inputValue(".rowbar input")) === "5", await page.inputValue(".rowbar input")],
+    ["Step mới chưa có implementation nên được đánh dấu", (await page.locator(".section").last().innerText()).includes("chưa có implementation"), ""],
+  ], "dang-sua");
+  await v.close();
+
+  v = await openPage(browser, { view: "preview", project: SHOP, editor: "specs/orders/discount.spec", width: 640, height: 560, theme: "dark" });
+  await v.page.waitForSelector(".scenario");
+  scenario("P10", "Bảng dữ liệu riêng của scenario", "Scenario có bảng riêng thì chọn dòng ngay tại scenario đó, không ảnh hưởng scenario khác.");
+  await v.page.locator(".scenario").first().locator("table.pick tbody tr").nth(2).click();
+  all = await stepsText(v);
+  await step(v, "Mở `discount.spec` (giao diện tối), bấm dòng 3 của bảng trong scenario đầu.", [
+    ["Step của scenario dùng dòng 3: VIP50, 5000000, 50", all.includes("Nhập mã VIP50") && all.includes("Đơn tối thiểu 5000000 được giảm 50 phần trăm"), all],
+    ["Scenario không có bảng giữ nguyên giá trị tĩnh", all.includes('Nhập mã "TET2020"'), all],
+    ["Không có thanh dòng của spec (spec không có bảng)", (await v.page.locator(".rowbar").count()) === 0, ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "bang-scenario");
+  await v.close();
+}
+
+/** A project of `count` specifications, to see how the map holds up. */
+function bigProject(count) {
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "gauge-big-"));
+  fs.mkdirSync(path.join(dir, "specs"));
+  fs.writeFileSync(path.join(dir, "manifest.json"), '{"Language": "java"}');
+  const areas = ["Đơn hàng", "Kho", "Khách hàng", "Báo cáo", "Thanh toán", "Vận chuyển"];
+  const tags = ["smoke", "regression", "api", "ui", "slow", "payment"];
+  for (let i = 0; i < count; i++) {
+    let text = `# ${areas[i % areas.length]} ${i + 1}\ntags: ${tags[i % 3]}\n\n`;
+    for (let j = 0; j < (i % 5) + 2; j++) text += `## Trường hợp ${j + 1} của ${areas[i % areas.length].toLowerCase()} ${i + 1}\ntags: ${tags[3 + ((i + j) % 3)]}\n* Bước ${j}\n\n`;
+    fs.writeFileSync(path.join(dir, "specs", `s${String(i).padStart(3, "0")}.spec`), text);
+  }
+  return dir;
+}
+
+async function mindmap(browser) {
+  let v = await openPage(browser, { view: "mindmap", project: SHOP, width: 1400, height: 330 });
+  const page = v.page;
+  await page.waitForSelector(".node.spec");
+  const scale = () => page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("svg.map > g").getAttribute("transform"))[1]));
+
+  scenario("M1", "Nhìn tổng quan dự án", "Mở tool window là đọc được: dự án ở giữa, spec cấp 1, scenario cấp 2, kèm tag.");
+  await step(v, "Mở tool window **Gauge Mind Map** (khung dưới, 1400×330).", [
+    ["6 specification và 15 scenario của dự án mẫu", (await text(v, ".counts")).includes("6/6") && (await text(v, ".counts")).includes("15/15"), await text(v, ".counts")],
+    ["Đúng 2 cấp node: 6 node spec, 15 node scenario", (await page.locator(".node.spec").count()) === 6 && (await page.locator(".node.scenario").count()) === 15, ""],
+    ["Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung", (await scale()) >= 0.85, String(await scale())],
+    ["Có ghi chú khi một phần mindmap nằm ngoài khung", await page.locator(".clipnote").isVisible(), ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "tong-quan");
+  await page.click('button[title^="Thu phóng"]');
+  await step(v, "Bấm **Vừa khung**.", [
+    ["Toàn bộ mindmap nằm trong khung", !(await page.locator(".clipnote").isVisible()), ""],
+  ], "vua-khung");
+
+  scenario("M2", "Tìm scenario theo tên", "Gõ không dấu cũng ra; thấy ngay kết quả; Enter để đi tới, bấm đúp để mở.");
+  await page.fill(".search", "hoan tien");
+  const afterSearch = await text(v, ".counts");
+  await page.locator(".search").press("Enter");
+  const first = await text(v, ".detail");
+  await page.locator(".search").press("Enter");
+  const second = await text(v, ".detail");
+  await step(v, "Gõ `hoan tien` (không dấu), nhấn Enter hai lần.", [
+    ["Còn 1 spec 'Hoàn tiền' với 3 scenario", afterSearch.includes("1/6") && afterSearch.includes("3/15"), afterSearch],
+    ["Phần khớp được tô đậm trong tên node", (await page.locator("tspan.hit").count()) >= 4, String(await page.locator("tspan.hit").count())],
+    ["Enter chọn kết quả đầu, Enter lần nữa sang kết quả kế", first !== second && first.includes("Hoàn tiền") && second.includes("Hoàn tiền"), `${first} → ${second}`],
+    ["Thanh chi tiết ghi file:dòng và tag của node đang chọn", /specs\/orders\/refund\.spec:\d+/.test(second), second],
+  ], "tim-ten");
+  await page.locator(".node.scenario", { hasText: "một phần" }).dblclick();
+  const opened = last(v);
+  await step(v, "Bấm đúp scenario `Hoàn tiền một phần`.", [
+    ["Mở refund.spec đúng dòng của scenario (dòng 8)", opened.includes("specs/orders/refund.spec:8"), opened],
+  ]);
+
+  scenario("M3", "Lọc theo tag", "Chọn tag là còn lại đúng các scenario mang tag đó (kể cả tag thừa hưởng từ spec); kết hợp nhiều tag.");
+  await page.click(".tagbar .btn.clear");
+  await page.locator(".tagbar .tag", { hasText: "smoke" }).click();
+  const any = await text(v, ".counts");
+  const names = (await page.locator(".node.scenario title").allTextContents()).join(" | ");
+  await step(v, "Xoá lọc, bấm tag `smoke`.", [
+    ["Còn 6 scenario: 3 của spec Đăng nhập (tag ở cấp spec) + 3 scenario gắn smoke", any.includes("6/15"), any],
+    ["Scenario thừa hưởng tag từ spec có mặt", names.includes("Sai mật khẩu") && names.includes("Gửi email xác nhận"), names.slice(0, 200)],
+  ], "tag-smoke");
+  await page.locator(".tagbar .tag", { hasText: "payment" }).click();
+  const anyTwo = await text(v, ".counts");
+  await page.click(".tagbar .seg button:nth-child(2)");
+  const allTwo = await text(v, ".counts");
+  await step(v, "Bấm thêm tag `payment`, rồi chuyển **Bất kỳ** → **Tất cả**.", [
+    ["Bất kỳ: smoke hoặc payment → 9 scenario", anyTwo.includes("9/15"), anyTwo],
+    ["Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)", allTwo.includes("1/15") && (await page.locator(".node.scenario title").first().textContent()).includes("Áp dụng ưu đãi"), allTwo],
+  ], "tag-tat-ca");
+  await page.click(".tagbar .btn.run");
+  const runTags = last(v);
+  await step(v, "Bấm **▶ Chạy theo tag đã chọn**.", [
+    ["Plugin gọi `gauge run --tags \"smoke & payment\"`", runTags.includes("gauge run --tags smoke & payment"), runTags],
+  ]);
+
+  scenario("M4", "Chạy và thu gọn ngay trên mindmap", "Chạy một spec / scenario từ node; thu gọn nhánh không cần xem.");
+  await page.click(".tagbar .btn.clear");
+  await page.locator(".node.spec", { hasText: "Mã giảm giá" }).click();
+  await page.click(".detail .btn.run");
+  const runSpec = last(v);
+  await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).hover();
+  await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).locator(".run").click();
+  const runScenario = last(v);
+  await step(v, "Chọn spec `Mã giảm giá` → **▶ Chạy**; rê lên scenario `Sai mật khẩu` → ▶.", [
+    ["Chạy cả spec", runSpec.includes("gauge run specs/orders/discount.spec"), runSpec],
+    ["Chạy đúng scenario theo dòng", runScenario.includes("gauge run specs/account/login.spec:7"), runScenario],
+  ], "chay-node");
+  const before = await page.locator(".node.scenario").count();
+  await page.locator(".fold").first().click();
+  const afterOne = await page.locator(".node.scenario").count();
+  await page.locator(".bar .btn", { hasText: "Thu hết" }).click();
+  await step(v, "Bấm nút tròn cạnh một spec, rồi **Thu hết**.", [
+    ["Thu một spec: số node scenario giảm", afterOne < before, `${before} → ${afterOne}`],
+    ["Thu hết: không còn node scenario, nút tròn ghi số scenario", (await page.locator(".node.scenario").count()) === 0 && /\d/.test(await page.locator(".fold text").first().textContent()), ""],
+  ], "thu-gon");
+  await v.close();
+
+  const big = bigProject(120);
+  v = await openPage(browser, { view: "mindmap", project: big, width: 1400, height: 330, theme: "dark" });
+  await v.page.waitForSelector(".node.spec");
+  scenario("M5", "Dự án lớn (120 spec, 480 scenario)", "Vẫn mở được, vẫn tìm ra thứ cần tìm trong vài giây.");
+  const counts = await text(v, ".counts");
+  await step(v, "Mở mindmap của dự án 120 spec (giao diện tối).", [
+    ["Đếm đủ 120 spec / 480 scenario", counts.includes("120/120") && counts.includes("480/480"), counts],
+    ["Scenario được thu gọn sẵn để bản đồ không quá dày", (await v.page.locator(".node.scenario").count()) === 0, String(await v.page.locator(".node.scenario").count())],
+  ], "du-an-lon");
+  await v.page.fill(".search", "kho 8");
+  await v.page.locator(".search").press("Enter");
+  const found = await text(v, ".counts");
+  await step(v, "Gõ `kho 8`, Enter.", [
+    ["Còn vài spec khớp, scenario của chúng tự mở ra", /^\d\/120/.test(found) && (await v.page.locator(".node.scenario").count()) > 0, found],
+    ["Chữ đọc được (tỉ lệ ≥ 0.85)", (await v.page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("svg.map > g").getAttribute("transform"))[1]))) >= 0.85, ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "du-an-lon-tim");
+  await v.close();
+  fs.rmSync(big, { recursive: true, force: true });
+}
+
+(async () => {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch();
+  await preview(browser);
+  await mindmap(browser);
+  await browser.close();
+
+  const total = report.reduce((n, s) => n + s.steps.reduce((m, st) => m + st.results.length, 0), 0);
+  let md = "# Bằng chứng kiểm thử trực quan: Preview và Mind Map\n\n";
+  md += "Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch bản người dùng: kỳ vọng → thao tác → điều kiểm tra được trên màn hình → ảnh chụp sau thao tác.\n\n";
+  md += "**Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng \"Plugin gọi …\" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.\n\n";
+  md += `**Kết quả:** ${total - failed}/${total} điều kiểm tra đạt.\n\n`;
+  for (const s of report) {
+    md += `## ${s.id}. ${s.title}\n\n*Kỳ vọng của người dùng:* ${s.want}\n\n`;
+    s.steps.forEach((st, i) => {
+      md += `${i + 1}. **Thao tác:** ${st.does}\n`;
+      for (const r of st.results) md += `   - ${r.ok ? "✅" : "❌"} ${r.what}${r.ok ? "" : ` — thực tế: \`${r.got}\``}\n`;
+      if (st.image) md += `\n   ![${s.id} bước ${i + 1}](${st.image})\n`;
+      md += "\n";
+    });
+  }
+  fs.writeFileSync(path.join(OUT, "README.md"), md);
+  console.log(`\n${total - failed}/${total} checks passed → docs/evidence/README.md`);
+  process.exit(failed ? 1 : 0);
+})();
