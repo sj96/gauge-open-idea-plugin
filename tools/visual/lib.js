@@ -20,7 +20,7 @@ function startBridge(project, locale) {
 }
 
 /** A page of the plugin (`preview` or `mindmap`) with the IDE's side played by the bridge. */
-async function openPage(browser, { view, project, editor, locale = "vi", theme = "light", width, height }) {
+async function openPage(browser, { view, project, editor, locale = "en", theme = "light", width, height, frame }) {
   const bridge = startBridge(project, locale);
   const effects = []; // what the plugin asked the IDE to do: open a file, start a run
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
@@ -50,10 +50,18 @@ async function openPage(browser, { view, project, editor, locale = "vi", theme =
     window.__fromPlugin = (m) => listeners.forEach((l) => l(m));
   }, theme);
   // The preview tool window (`preview-panel`) and the preview tab are the same page.
-  await page.goto("file://" + path.join(ROOT, "web", view.replace("-panel", ""), "index.html"));
+  const url = "file://" + path.join(ROOT, "web", view.replace("-panel", ""), "index.html");
+  // On a work screen: the page inside a stand-in for the IDE window (tools/visual/frame.html).
+  let inner = page;
+  if (frame) {
+    const query = new URLSearchParams({ ...frame, page: url, project: path.basename(project), file: path.basename(editor ?? "") });
+    await page.goto("file://" + path.join(__dirname, "frame.html") + "?" + query);
+    if (editor) await page.evaluate((code) => window.__code(code), fs.readFileSync(path.join(project, editor), "utf8"));
+    inner = page.frames().find((f) => f.url() === url) ?? (await page.waitForEvent("framenavigated", (f) => f.url() === url));
+  } else await page.goto(url);
   const changed = () => page.evaluate(() => window.__fromPlugin('{"op":"changed"}'));
   return {
-    page, effects, errors,
+    page, inner, effects, errors,
     /** The user typed in the text editor beside the preview. */
     type: async (newText) => { text = newText; await page.evaluate(() => window.__documentChanged()); },
     /** The user gave another editor the focus: the plugin tells the tool window (EditorFocused). */

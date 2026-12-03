@@ -8,43 +8,8 @@
   const root = document.getElementById("root");
   const SVG = "http://www.w3.org/2000/svg";
 
-  const VI = {
-    "Find a specification or a scenario…": "Tìm specification hoặc scenario…",
-    "Tags": "Tag",
-    "Any": "Bất kỳ",
-    "All": "Tất cả",
-    "Scenarios with any of the chosen tags": "Scenario có ít nhất một tag đã chọn",
-    "Scenarios with all of the chosen tags": "Scenario có đủ mọi tag đã chọn",
-    "Clear": "Xóa lọc",
-    "Find a tag…": "Tìm tag…",
-    "No tags in this project.": "Dự án chưa có tag nào.",
-    "{0} of {1} specifications · {2} of {3} scenarios": "{0}/{1} specification · {2}/{3} scenario",
-    "Fit": "Vừa khung",
-    "Fit the map to the view": "Thu phóng vừa khung nhìn",
-    "Zoom in": "Phóng to",
-    "Zoom out": "Thu nhỏ",
-    "Expand all": "Mở hết",
-    "Collapse all": "Thu hết",
-    "Show the tags on the nodes": "Hiện tag trên các node",
-    "Reload": "Tải lại",
-    "Loading…": "Đang tải…",
-    "Reading the Gauge project…": "Đang đọc dự án Gauge…",
-    "Nothing matches the filter.": "Không có gì khớp bộ lọc.",
-    "No specifications yet.": "Chưa có specification nào.",
-    "Open": "Mở",
-    "Run": "Chạy",
-    "Run these tags": "Chạy theo tag đã chọn",
-    "Enter goes to the next match, Shift + Enter to the one before.": "Enter tới kết quả kế, Shift + Enter về kết quả trước.",
-    "Part of the map is outside the view: drag to move, or press Fit.": "Một phần mindmap nằm ngoài khung: kéo để di chuyển, hoặc bấm Vừa khung.",
-    "Click a node to select it, double-click to open it. Drag to move, Ctrl + wheel to zoom.":
-      "Bấm để chọn node, bấm đúp để mở. Kéo để di chuyển, Ctrl + lăn chuột để thu phóng.",
-    "scenarios": "scenario",
-    "specifications": "specification",
-  };
-  let lang = "en";
   const t = (text, ...args) => {
-    const found = lang.toLowerCase().startsWith("vi") ? VI[text] : null;
-    return (found ?? text).replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
+    return text.replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
   };
 
   const state = {
@@ -126,7 +91,6 @@
     }
     if (message.op === "changed") return loadSoon();
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
-    lang = typeof message.lang === "string" ? message.lang : lang;
     const first = !state.model?.projects;
     state.model = message;
     if (message.reading && retries < 40) {

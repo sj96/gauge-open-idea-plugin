@@ -1,6 +1,6 @@
-//! Text the plugin makes at run time, in English or Vietnamese after the IDE's language.
+//! Text the plugin makes at run time. The interface is in English.
 
-/// `en` or `vi`, after the IDE's language.
-pub fn tr<'a>(en: &'a str, vi: &'a str) -> &'a str {
-    if openidea_plugin::host::locale().to_ascii_lowercase().starts_with("vi") { vi } else { en }
+/// The English text. The Vietnamese one is kept beside it for a language setting to come.
+pub fn tr<'a>(en: &'a str, _vi: &'a str) -> &'a str {
+    en
 }

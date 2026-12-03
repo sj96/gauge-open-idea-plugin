@@ -7,80 +7,8 @@
   const api = window.openidea;
   const root = document.getElementById("root");
 
-  const VI = {
-    "Values": "Giá trị",
-    "Both": "Cả hai",
-    "Show each parameter's name with the value of the chosen row": "Hiện tên tham số kèm giá trị của dòng đang chọn",
-    "Mode": "Chế độ",
-    "Code": "Code",
-    "Preview": "Preview",
-    "Back to the code of this specification": "Quay lại code của specification này",
-    "The preview is shown": "Đang xem preview",
-    "Show in the code": "Hiện trong code",
-    "Open a specification (.spec): its preview is shown here and follows the file you are editing.":
-      "Hãy mở một specification (.spec): preview hiển thị ở đây và đi theo file bạn đang sửa.",
-    "Parameters": "Tham số",
-    "Show the values of the chosen row in the steps": "Hiển thị giá trị của dòng đang chọn trong step",
-    "Show the parameter names as written": "Hiển thị tên tham số như trong file",
-    "Concepts": "Concept",
-    "Expand or collapse every concept": "Mở hoặc thu gọn mọi concept",
-    "Run": "Chạy",
-    "Run the specification": "Chạy specification",
-    "Run the specification on this row": "Chạy specification với dòng này",
-    "Run the scenario": "Chạy scenario",
-    "Run row": "Chạy dòng",
-    "All rows": "Tất cả",
-    "Run the specification on every row": "Chạy specification với mọi dòng dữ liệu",
-    "Reading the Gauge project…": "Đang đọc dự án Gauge…",
-    "Loading…": "Đang tải…",
-    "Data table": "Bảng dữ liệu",
-    "Scenario data table": "Bảng dữ liệu của scenario",
-    "rows": "dòng",
-    "columns": "cột",
-    "Row": "Dòng",
-    "of": "trên",
-    "Type a row number, Enter": "Gõ số dòng rồi Enter",
-    "Previous row (←)": "Dòng trước (←)",
-    "Next row (→)": "Dòng sau (→)",
-    "Hide the table": "Ẩn bảng",
-    "Show the table": "Hiện bảng",
-    "Filter rows…": "Lọc dòng…",
-    "More columns": "Còn cột khác",
-    "filter: {0}": "lọc: {0} dòng",
-    "The arrows go through the rows that match the filter.": "Mũi tên đi qua các dòng khớp bộ lọc.",
-    "Row {0}, which the steps show, does not match the filter.": "Dòng {0} (đang hiện trong step) không khớp bộ lọc.",
-    "Go to row {0}": "Tới dòng {0}",
-    "Open the file": "Mở file",
-    "The table has no rows, so nothing runs on it.": "Bảng không có dòng nào nên không có gì để chạy.",
-    "No row matches the filter.": "Không có dòng nào khớp bộ lọc.",
-    "Showing the first {0} of {1} rows.": "Đang hiển thị {0} dòng đầu trên tổng {1} dòng.",
-    "Before every scenario": "Trước mỗi scenario",
-    "Tear down — after every scenario": "Tear down — sau mỗi scenario",
-    "No steps.": "Chưa có step.",
-    "This specification has no scenarios yet.": "Specification này chưa có scenario.",
-    "concept": "concept",
-    "not implemented": "chưa có implementation",
-    "uses itself": "tự gọi chính nó",
-    "Go to line {0}": "Tới dòng {0}",
-    "Go to the concept": "Tới concept",
-    "Go to the implementation": "Tới implementation",
-    "No column of the data table has this name.": "Không có cột nào của bảng dữ liệu mang tên này.",
-    "empty": "rỗng",
-    "lines": "dòng",
-    "Showing the beginning of the file.": "Đang hiển thị phần đầu của file.",
-    "The specification runs once for each row.": "Specification chạy một lần cho mỗi dòng.",
-    "The scenario runs once for each row.": "Scenario chạy một lần cho mỗi dòng.",
-    "Not every step is shown: the specification is very long.": "Không hiển thị hết các step: specification quá dài.",
-    "inline table": "bảng trong file",
-    "Hide the content": "Ẩn nội dung",
-    "Show the content": "Hiện nội dung",
-    "no column": "không có cột",
-    "text": "văn bản",
-  };
-  let lang = "en";
   const t = (text, ...args) => {
-    const found = lang.toLowerCase().startsWith("vi") ? VI[text] : null;
-    return (found ?? text).replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
+    return text.replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
   };
 
   /** What the user chose; kept while the document changes. */
@@ -150,7 +78,6 @@
     }
     if (message.op === "changed") return loadSoon(300);
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
-    lang = typeof message.lang === "string" ? message.lang : lang;
     // Beside the code, another kind of file has the focus: what is shown stays.
     if (message.idle && state.model && !state.model.idle) return;
     if (state.model?.path !== message.path) {

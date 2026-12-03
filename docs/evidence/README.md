@@ -74,7 +74,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 *Kỳ vọng của người dùng:* Mở file là thấy ngay step đã điền giá trị của dòng 1, không phải làm gì thêm.
 
 1. **Thao tác:** Mở `specs/orders/checkout.spec` (bảng `table: customers.csv`, 12 dòng).
-   - ✅ Thanh dòng hiện 'Dòng 1 trên 12' và tóm tắt dòng
+   - ✅ Thanh dòng hiện 'Row 1 / 12' và tóm tắt dòng
    - ✅ Context step đã điền email của dòng 1
    - ✅ Step trong scenario đã điền hạng và tên của dòng 1
    - ✅ Bảng CSV hiện đủ 5 cột và ghi số dòng
@@ -118,7 +118,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    ![P3 bước 1](P3-1-loc-dong.png)
 
 2. **Thao tác:** Sang dòng 5 — dòng có ô `cart_total` trống.
-   - ✅ Giá trị trống được ghi rõ là 'rỗng', không biến mất
+   - ✅ Giá trị trống được ghi rõ là 'empty', không biến mất
 
    ![P3 bước 2](P3-2-o-trong.png)
 
@@ -173,7 +173,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 *Kỳ vọng của người dùng:* Tham số không khớp cột nào và step chưa cài đặt phải nổi bật ngay trong preview.
 
 1. **Thao tác:** Xem scenario `Gửi email xác nhận` (dùng `<voucher>` không có trong CSV).
-   - ✅ Có nhãn 'không có cột <voucher>'
+   - ✅ Có nhãn 'no column <voucher>'
    - ✅ Tham số vẫn hiện nguyên tên, không bị điền bừa
    - ✅ Step chưa có implementation được đánh dấu
 
@@ -221,7 +221,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 1. **Thao tác:** Mở `checkout.spec` trong tool window, bấm → 4 lần tới dòng 5 (dòng có ô trống).
    - ✅ Bản ghi của dòng hiện đủ 5 cột kèm giá trị
-   - ✅ Ô trống `cart_total` được ghi rõ là 'rỗng'
+   - ✅ Ô trống `cart_total` được ghi rõ là 'empty'
    - ✅ Giá trị trong step mang tên tham số (`tier`)
    - ✅ Giá trị trong step cùng màu với cột của nó trong bản ghi
    - ✅ Thanh trên và thanh dòng không bị cắt
@@ -241,7 +241,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 *Kỳ vọng của người dùng:* Lọc xong thì mũi tên phải đi qua đúng các dòng còn lại; nếu dòng đang xem không khớp bộ lọc thì phải được báo.
 
 1. **Thao tác:** Đang ở dòng 5 (member), gõ `gold` vào ô lọc.
-   - ✅ Cạnh mũi tên ghi 'lọc: 4 dòng'
+   - ✅ Cạnh mũi tên ghi 'filter: 4'
    - ✅ Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên
    - ✅ Ô lọc vẫn giữ con trỏ để gõ tiếp
 
@@ -268,7 +268,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![M1 bước 1](M1-1-tong-quan.png)
 
-2. **Thao tác:** Bấm **Vừa khung**.
+2. **Thao tác:** Bấm **Fit**.
    - ✅ Toàn bộ mindmap nằm trong khung
 
    ![M1 bước 2](M1-2-vua-khung.png)
@@ -298,7 +298,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![M3 bước 1](M3-1-tag-smoke.png)
 
-2. **Thao tác:** Bấm thêm tag `payment`, rồi chuyển **Bất kỳ** → **Tất cả**.
+2. **Thao tác:** Bấm thêm tag `payment`, rồi chuyển **Any** → **All**.
    - ✅ Bất kỳ: smoke hoặc payment → 9 scenario
    - ✅ Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)
 

@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- A stand-in for the IDE window, to see a page of the plugin at the size and place it has
+     on a work screen: the code of the file as plain text, and the plugin's real page in a
+     frame beside it (side=right), below it (side=bottom) or alone (side=tab). -->
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; background: #e9ebef; color: #25282d; }
+  body { display: flex; flex-direction: column; }
+  .chrome { flex: none; height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: #dfe2e8; border-bottom: 1px solid #c9cdd5; color: #5b616c; font-size: 12px; }
+  .chrome b { color: #25282d; }
+  .chrome .note { margin-left: auto; font-style: italic; }
+  .work { flex: 1; min-height: 0; display: flex; }
+  .work.bottom { flex-direction: column; }
+  .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+  .tabs { flex: none; height: 30px; display: flex; align-items: end; background: #f1f2f5; border-bottom: 1px solid #d9dce2; padding-left: 8px; }
+  .tab { padding: 5px 14px; background: #fff; border: 1px solid #d9dce2; border-bottom: 0; border-radius: 5px 5px 0 0; font-size: 12px; }
+  .tabs .tool { margin-left: auto; margin-right: 10px; padding: 3px 8px; border: 1px solid #c9cdd5; border-radius: 4px; font-size: 11px; background: #fff; align-self: center; }
+  pre { flex: 1; margin: 0; overflow: hidden; padding: 8px 0; font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace; counter-reset: l; }
+  pre span { display: block; padding-left: 4px; white-space: pre; }
+  pre span::before { counter-increment: l; content: counter(l); display: inline-block; width: 34px; margin-right: 12px; text-align: right; color: #a3a8b3; }
+  .code { flex: 1 1 0; border-right: 1px solid #c9cdd5; }
+  .work.bottom .code { border-right: 0; border-bottom: 1px solid #c9cdd5; }
+  .tool-window { flex: 0 0 var(--size); }
+  .work.tab .code { display: none; }
+  .work.tab .tool-window { flex: 1; }
+  iframe { flex: 1; border: 0; width: 100%; }
+</style>
+<div class="chrome"><b id="project"></b><span id="where"></span><span class="note">Stand-in for the IDE window — only the framed page is the plugin's</span></div>
+<div class="work" id="work">
+  <div class="pane code"><div class="tabs"><span class="tab" id="file"></span><span class="tool" id="button"></span></div><pre id="code"></pre></div>
+  <div class="pane tool-window"><div class="tabs"><span class="tab" id="title"></span></div><iframe id="page"></iframe></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("work").classList.add(q.get("side"));
+  document.getElementById("work").style.setProperty("--size", q.get("size"));
+  document.getElementById("project").textContent = q.get("project");
+  document.getElementById("where").textContent = q.get("where");
+  document.getElementById("file").textContent = q.get("file");
+  document.getElementById("title").textContent = q.get("title");
+  document.getElementById("button").textContent = q.get("button") || "";
+  if (!q.get("button")) document.getElementById("button").remove();
+  document.getElementById("page").src = q.get("page");
+  window.__code = (text) => {
+    const pre = document.getElementById("code");
+    for (const line of text.split("\n")) pre.appendChild(Object.assign(document.createElement("span"), { textContent: line || " " }));
+  };
+</script>

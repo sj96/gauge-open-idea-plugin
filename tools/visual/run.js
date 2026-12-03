@@ -47,16 +47,16 @@ async function preview(browser) {
   scenario("P1", "Mở spec data-driven và đọc step với dữ liệu thật", "Mở file là thấy ngay step đã điền giá trị của dòng 1, không phải làm gì thêm.");
   let all = await stepsText(v);
   await step(v, "Mở `specs/orders/checkout.spec` (bảng `table: customers.csv`, 12 dòng).", [
-    ["Thanh dòng hiện 'Dòng 1 trên 12' và tóm tắt dòng", (await text(v, ".rowbar")).includes("12") && (await text(v, ".rowbar .summary")).includes("An Nguyen"), await text(v, ".rowbar")],
+    ["Thanh dòng hiện 'Row 1 / 12' và tóm tắt dòng", (await text(v, ".rowbar")).includes("12") && (await text(v, ".rowbar .summary")).includes("An Nguyen"), await text(v, ".rowbar")],
     ["Context step đã điền email của dòng 1", all.includes("Đăng nhập với email an@example.com"), all.slice(0, 120)],
     ["Step trong scenario đã điền hạng và tên của dòng 1", all.includes("Kiểm tra hạng gold của khách An Nguyen"), all],
-    ["Bảng CSV hiện đủ 5 cột và ghi số dòng", (await text(v, ".data .datahead")).includes("12 dòng × 5 cột"), await text(v, ".data .datahead")],
+    ["Bảng CSV hiện đủ 5 cột và ghi số dòng", (await text(v, ".data .datahead")).includes("12 rows × 5 columns"), await text(v, ".data .datahead")],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "mo-spec");
 
   scenario("P2", "Chuyển qua lại giữa các dòng dữ liệu", "Đổi dòng bằng một thao tác; giá trị trong mọi step đổi theo; vẫn biết đang ở dòng nào khi đã cuộn xuống.");
-  await page.click('.rowbar button[title^="Dòng sau"]');
-  await page.click('.rowbar button[title^="Dòng sau"]');
+  await page.click('.rowbar button[title^="Next row"]');
+  await page.click('.rowbar button[title^="Next row"]');
   all = await stepsText(v);
   await step(v, "Bấm ▶ (dòng sau) hai lần.", [
     ["Đang ở dòng 3", (await page.inputValue(".rowbar input")) === "3", await page.inputValue(".rowbar input")],
@@ -79,7 +79,7 @@ async function preview(browser) {
   all = await stepsText(v);
   await step(v, "Bấm vào dòng 7 trong bảng, rồi gõ 12 vào ô số dòng.", [
     ["Bấm dòng 7 → Khánh Bùi", row7.includes("Khánh Bùi"), row7],
-    ["Gõ 12 → Quỳnh Mai (dòng cuối), nút ▶ bị khoá", (await text(v, ".rowbar .summary")).includes("Quỳnh Mai") && (await page.locator('.rowbar button[title^="Dòng sau"]').isDisabled()), await text(v, ".rowbar .summary")],
+    ["Gõ 12 → Quỳnh Mai (dòng cuối), nút ▶ bị khoá", (await text(v, ".rowbar .summary")).includes("Quỳnh Mai") && (await page.locator('.rowbar button[title^="Next row"]').isDisabled()), await text(v, ".rowbar .summary")],
     ["Dòng 12 tự cuộn vào khung của bảng", await page.locator("tr.sel").isVisible(), ""],
   ], "dong-12");
 
@@ -96,7 +96,7 @@ async function preview(browser) {
   await page.locator(".rowbar input").press("Enter");
   all = await stepsText(v);
   await step(v, "Sang dòng 5 — dòng có ô `cart_total` trống.", [
-    ["Giá trị trống được ghi rõ là 'rỗng', không biến mất", all.includes("trị giá rỗng cho Giang Võ"), all],
+    ["Giá trị trống được ghi rõ là 'empty', không biến mất", all.includes("trị giá empty cho Giang Võ"), all],
   ], "o-trong");
 
   scenario("P4", "Đối chiếu giá trị với tham số gốc", "Biết giá trị nào đến từ tham số / cột nào; quay về xem đúng như viết trong file.");
@@ -125,8 +125,8 @@ async function preview(browser) {
   await page.locator(".scenario").nth(1).scrollIntoViewIfNeeded();
   const under = (await page.locator(".scenario").nth(1).locator(".under").allInnerTexts()).join(" | ");
   await step(v, "Cuộn tới scenario `Tính phí giao hàng` — không bấm gì.", [
-    ["Bảng phí hiện 4 dòng × 3 cột, có dữ liệu", under.includes("4 dòng × 3 cột") && under.includes("Đà Nẵng") && under.includes("25000"), under.slice(0, 200)],
-    ["Nội dung file text hiện ngay dưới step", under.includes("Hoá đơn điện tử sẽ được gửi qua email") && under.includes("3 dòng"), under.slice(-200)],
+    ["Bảng phí hiện 4 dòng × 3 cột, có dữ liệu", under.includes("4 rows × 3 columns") && under.includes("Đà Nẵng") && under.includes("25000"), under.slice(0, 200)],
+    ["Nội dung file text hiện ngay dưới step", under.includes("Hoá đơn điện tử sẽ được gửi qua email") && under.includes("3 lines"), under.slice(-200)],
   ], "table-file");
   await page.locator(".scenario").nth(1).locator(".special").first().click();
   const folded = (await page.locator(".scenario").nth(1).locator(".under").allInnerTexts()).join(" | ");
@@ -145,9 +145,9 @@ async function preview(browser) {
   await page.locator(".scenario").nth(2).scrollIntoViewIfNeeded();
   const bad = await page.locator(".scenario").nth(2).innerText();
   await step(v, "Xem scenario `Gửi email xác nhận` (dùng `<voucher>` không có trong CSV).", [
-    ["Có nhãn 'không có cột <voucher>'", bad.includes("không có cột <voucher>"), bad],
+    ["Có nhãn 'no column <voucher>'", bad.includes("no column <voucher>"), bad],
     ["Tham số vẫn hiện nguyên tên, không bị điền bừa", bad.includes("Nội dung email chứa <voucher>"), bad],
-    ["Step chưa có implementation được đánh dấu", bad.includes("chưa có implementation"), bad],
+    ["Step chưa có implementation được đánh dấu", bad.includes("not implemented"), bad],
   ], "sai-cot");
 
   scenario("P8", "Chạy đúng thứ đang xem, nhảy tới mã nguồn", "Chạy với đúng dòng dữ liệu đang chọn; bấm là tới dòng tương ứng trong file.");
@@ -180,7 +180,7 @@ async function preview(browser) {
   await step(v, "Sửa step tear down thành `* Tạm biệt <name> ở <city>` (chưa lưu).", [
     ["Preview hiện step mới, đã điền giá trị", all.includes("Tạm biệt Giang Võ ở Cần Thơ"), all.slice(-120)],
     ["Vẫn ở dòng 5", (await page.inputValue(".rowbar input")) === "5", await page.inputValue(".rowbar input")],
-    ["Step mới chưa có implementation nên được đánh dấu", (await page.locator(".section").last().innerText()).includes("chưa có implementation"), ""],
+    ["Step mới chưa có implementation nên được đánh dấu", (await page.locator(".section").last().innerText()).includes("not implemented"), ""],
   ], "dang-sua");
   await v.close();
 
@@ -209,7 +209,7 @@ async function preview(browser) {
   const sameColour = (await chip.evaluate((el) => getComputedStyle(el).borderBottomColor)) === (await p.locator(".rowbar .pair.c2 .k").evaluate((el) => getComputedStyle(el).color));
   await step(v, "Mở `checkout.spec` trong tool window, bấm → 4 lần tới dòng 5 (dòng có ô trống).", [
     ["Bản ghi của dòng hiện đủ 5 cột kèm giá trị", pairs.length === 5 && pairs[1].includes("giang@example.com"), pairs.join(" | ")],
-    ["Ô trống `cart_total` được ghi rõ là 'rỗng'", pairs[4].includes("cart_total") && pairs[4].includes("rỗng"), pairs[4]],
+    ["Ô trống `cart_total` được ghi rõ là 'empty'", pairs[4].includes("cart_total") && pairs[4].includes("empty"), pairs[4]],
     ["Giá trị trong step mang tên tham số (`tier`)", (await chip.getAttribute("data-k")) === "tier" && (await chip.innerText()) === "member", await chip.innerText()],
     ["Giá trị trong step cùng màu với cột của nó trong bản ghi", sameColour, ""],
     ["Thanh trên và thanh dòng không bị cắt", (await fits(".bar")) && (await fits(".rowbar")), ""],
@@ -230,13 +230,13 @@ async function preview(browser) {
   await p.waitForSelector(".nav .filtered");
   const note = await text(v, ".more.outside");
   await step(v, "Đang ở dòng 5 (member), gõ `gold` vào ô lọc.", [
-    ["Cạnh mũi tên ghi 'lọc: 4 dòng'", (await text(v, ".nav .filtered")).includes("4"), await text(v, ".nav .filtered")],
-    ["Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên", note.includes("5") && note.includes("Tới dòng 1"), note],
+    ["Cạnh mũi tên ghi 'filter: 4'", (await text(v, ".nav .filtered")).includes("4"), await text(v, ".nav .filtered")],
+    ["Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên", note.includes("5") && note.includes("Go to row 1"), note],
     ["Ô lọc vẫn giữ con trỏ để gõ tiếp", await p.evaluate(() => document.activeElement?.classList.contains("filter")), ""],
   ], "loc-khong-khop");
-  await p.click('.rowbar button[title^="Dòng sau"]');
+  await p.click('.rowbar button[title^="Next row"]');
   const at7 = await p.inputValue(".rowbar input");
-  await p.click('.rowbar button[title^="Dòng trước"]');
+  await p.click('.rowbar button[title^="Previous row"]');
   const at4 = await p.inputValue(".rowbar input");
   await step(v, "Bấm ›, rồi ‹.", [
     ["› từ dòng 5 tới dòng 7 (dòng gold kế tiếp), không phải dòng 6", at7 === "7", at7],
@@ -349,14 +349,14 @@ async function mindmap(browser) {
 
   scenario("M1", "Nhìn tổng quan dự án", "Mở tool window là đọc được: dự án ở giữa, spec cấp 1, scenario cấp 2, kèm tag.");
   await step(v, "Mở tool window **Gauge Mind Map** (khung dưới, 1400×330).", [
-    ["6 specification và 15 scenario của dự án mẫu", (await text(v, ".counts")).includes("6/6") && (await text(v, ".counts")).includes("15/15"), await text(v, ".counts")],
+    ["6 specification và 15 scenario của dự án mẫu", (await text(v, ".counts")).includes("6 of 6") && (await text(v, ".counts")).includes("15 of 15"), await text(v, ".counts")],
     ["Đúng 2 cấp node: 6 node spec, 15 node scenario", (await page.locator(".node.spec").count()) === 6 && (await page.locator(".node.scenario").count()) === 15, ""],
     ["Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung", (await scale()) >= 0.85, String(await scale())],
     ["Có ghi chú khi một phần mindmap nằm ngoài khung", await page.locator(".clipnote").isVisible(), ""],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "tong-quan");
-  await page.click('button[title^="Thu phóng"]');
-  await step(v, "Bấm **Vừa khung**.", [
+  await page.click('button[title^="Fit the map"]');
+  await step(v, "Bấm **Fit**.", [
     ["Toàn bộ mindmap nằm trong khung", !(await page.locator(".clipnote").isVisible()), ""],
   ], "vua-khung");
 
@@ -368,7 +368,7 @@ async function mindmap(browser) {
   await page.locator(".search").press("Enter");
   const second = await text(v, ".detail");
   await step(v, "Gõ `hoan tien` (không dấu), nhấn Enter hai lần.", [
-    ["Còn 1 spec 'Hoàn tiền' với 3 scenario", afterSearch.includes("1/6") && afterSearch.includes("3/15"), afterSearch],
+    ["Còn 1 spec 'Hoàn tiền' với 3 scenario", afterSearch.includes("1 of 6") && afterSearch.includes("3 of 15"), afterSearch],
     ["Phần khớp được tô đậm trong tên node", (await page.locator("tspan.hit").count()) >= 4, String(await page.locator("tspan.hit").count())],
     ["Enter chọn kết quả đầu, Enter lần nữa sang kết quả kế", first !== second && first.includes("Hoàn tiền") && second.includes("Hoàn tiền"), `${first} → ${second}`],
     ["Thanh chi tiết ghi file:dòng và tag của node đang chọn", /specs\/orders\/refund\.spec:\d+/.test(second), second],
@@ -385,16 +385,16 @@ async function mindmap(browser) {
   const any = await text(v, ".counts");
   const names = (await page.locator(".node.scenario title").allTextContents()).join(" | ");
   await step(v, "Xoá lọc, bấm tag `smoke`.", [
-    ["Còn 6 scenario: 3 của spec Đăng nhập (tag ở cấp spec) + 3 scenario gắn smoke", any.includes("6/15"), any],
+    ["Còn 6 scenario: 3 của spec Đăng nhập (tag ở cấp spec) + 3 scenario gắn smoke", any.includes("6 of 15"), any],
     ["Scenario thừa hưởng tag từ spec có mặt", names.includes("Sai mật khẩu") && names.includes("Gửi email xác nhận"), names.slice(0, 200)],
   ], "tag-smoke");
   await page.locator(".tagbar .tag", { hasText: "payment" }).click();
   const anyTwo = await text(v, ".counts");
   await page.click(".tagbar .seg button:nth-child(2)");
   const allTwo = await text(v, ".counts");
-  await step(v, "Bấm thêm tag `payment`, rồi chuyển **Bất kỳ** → **Tất cả**.", [
-    ["Bất kỳ: smoke hoặc payment → 9 scenario", anyTwo.includes("9/15"), anyTwo],
-    ["Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)", allTwo.includes("1/15") && (await page.locator(".node.scenario title").first().textContent()).includes("Áp dụng ưu đãi"), allTwo],
+  await step(v, "Bấm thêm tag `payment`, rồi chuyển **Any** → **All**.", [
+    ["Bất kỳ: smoke hoặc payment → 9 scenario", anyTwo.includes("9 of 15"), anyTwo],
+    ["Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)", allTwo.includes("1 of 15") && (await page.locator(".node.scenario title").first().textContent()).includes("Áp dụng ưu đãi"), allTwo],
   ], "tag-tat-ca");
   await page.click(".tagbar .btn.run");
   const runTags = last(v);
@@ -418,7 +418,7 @@ async function mindmap(browser) {
   const before = await page.locator(".node.scenario").count();
   await page.locator(".fold").first().click();
   const afterOne = await page.locator(".node.scenario").count();
-  await page.locator(".bar .btn", { hasText: "Thu hết" }).click();
+  await page.locator(".bar .btn", { hasText: "Collapse all" }).click();
   await step(v, "Bấm nút tròn cạnh một spec, rồi **Thu hết**.", [
     ["Thu một spec: số node scenario giảm", afterOne < before, `${before} → ${afterOne}`],
     ["Thu hết: không còn node scenario, nút tròn ghi số scenario", (await page.locator(".node.scenario").count()) === 0 && /\d/.test(await page.locator(".fold text").first().textContent()), ""],
@@ -431,14 +431,14 @@ async function mindmap(browser) {
   scenario("M5", "Dự án lớn (120 spec, 480 scenario)", "Vẫn mở được, vẫn tìm ra thứ cần tìm trong vài giây.");
   const counts = await text(v, ".counts");
   await step(v, "Mở mindmap của dự án 120 spec (giao diện tối).", [
-    ["Đếm đủ 120 spec / 480 scenario", counts.includes("120/120") && counts.includes("480/480"), counts],
+    ["Đếm đủ 120 spec / 480 scenario", counts.includes("120 of 120") && counts.includes("480 of 480"), counts],
     ["Scenario được thu gọn sẵn để bản đồ không quá dày", (await v.page.locator(".node.scenario").count()) === 0, String(await v.page.locator(".node.scenario").count())],
   ], "du-an-lon");
   await v.page.fill(".search", "kho 8");
   await v.page.locator(".search").press("Enter");
   const found = await text(v, ".counts");
   await step(v, "Gõ `kho 8`, Enter.", [
-    ["Còn vài spec khớp, scenario của chúng tự mở ra", /^\d\/120/.test(found) && (await v.page.locator(".node.scenario").count()) > 0, found],
+    ["Còn vài spec khớp, scenario của chúng tự mở ra", /^\d of 120/.test(found) && (await v.page.locator(".node.scenario").count()) > 0, found],
     ["Chữ đọc được (tỉ lệ ≥ 0.85)", (await v.page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("svg.map > g").getAttribute("transform"))[1]))) >= 0.85, ""],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "du-an-lon-tim");
