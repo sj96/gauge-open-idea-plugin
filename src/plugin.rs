@@ -38,6 +38,8 @@ pub const PREVIEW_VIEW: &str = "preview";
 pub const PANEL_VIEW: &str = "preview-panel";
 /// The mind map of the specifications: a page of the package (`web/mindmap`).
 pub const MINDMAP_VIEW: &str = "mindmap";
+/// The run options: the profiles of `gauge run` arguments and the one in use.
+pub const RUN_VIEW: &str = "run-options";
 const OUTPUT: &str = "Gauge";
 
 /// Time an editor request gives to reading the project on.
@@ -69,7 +71,7 @@ fn failed(en: &str, vi: &str) -> Error {
 /// What the views show changed: the tree is rendered again, the pages ask for their data again.
 fn views_changed() {
     host::refresh_view(SPECS_VIEW);
-    for view in [PREVIEW_VIEW, PANEL_VIEW, MINDMAP_VIEW] {
+    for view in [PREVIEW_VIEW, PANEL_VIEW, MINDMAP_VIEW, RUN_VIEW] {
         // Not an error when the page is not open.
         let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
     }
@@ -227,7 +229,18 @@ impl Gauge {
             );
             host::notify(NotificationLevel::Info, "Gauge", &body);
         }
-        self.results.started(&id);
+        // The options of the active profile go first; what this run asks for itself wins.
+        let purpose = match base {
+            run::RUN => Some(run::Purpose::Run),
+            run::PARALLEL => Some(run::Purpose::Parallel),
+            run::DEBUG => Some(run::Purpose::Debug),
+            _ => None,
+        };
+        let options = purpose
+            .map(|purpose| run::Options::load(&gauge.root()).active().arguments(purpose, &args))
+            .unwrap_or_default();
+        let args: Vec<String> = options.iter().cloned().chain(args).collect();
+        self.results.started(&id, options);
         host::start_run(&id, &args, debug)?;
         Ok(None)
     }
@@ -456,6 +469,13 @@ impl Gauge {
             Some(ctx) if ctx.kind == FileKind::Spec => {
                 let mut model = preview::model(&ctx);
                 model["reading"] = json!(ctx.gauge.is_some_and(|g| !g.is_complete()));
+                // What the run buttons of the page add to a run: the active profile.
+                if let Some(gauge) = ctx.gauge {
+                    let options = run::Options::load(&gauge.root());
+                    let args = options.active().arguments(run::Purpose::Run, &[]);
+                    let args: Vec<String> = args.iter().map(|a| run::quoted(a)).collect();
+                    model["profile"] = json!({ "name": options.active().name, "arguments": args.join(" ") });
+                }
                 model
             }
             _ if panel => json!({ "idle": true }),
@@ -514,6 +534,42 @@ impl Gauge {
         Ok(json!({ "projects": projects, "reading": reading }))
     }
 
+    /// What the run options page shows: the profiles of the Gauge project, what it can
+    /// choose from, and the command the active profile makes of a run of everything.
+    fn run_options_model(&mut self, save: Option<&Value>, ctx: &Invocation) -> Result<Value, Error> {
+        let project = ctx.project().ok_or_else(|| failed("Open a project first.", "Hãy mở một dự án trước."))?;
+        let Some(gauge) = self.projects_of(&project)?.into_iter().next() else {
+            let none = "No Gauge project here. Run 'Gauge: Initialize Project' to create one.";
+            return Ok(json!({ "error": none }));
+        };
+        // The tags to choose from: what was read of the project so far.
+        let reading = !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
+        let root = gauge.root();
+        let options = match save.and_then(|v| serde_json::from_value::<run::Options>(v.clone()).ok()) {
+            Some(options) => options.save(&root),
+            None => run::Options::load(&root),
+        };
+        let line = |purpose| {
+            let args = options.active().arguments(purpose, &[]);
+            let all = [run::PROGRAM.to_owned(), "run".to_owned()].into_iter().chain(args);
+            all.map(|a| run::quoted(&a)).collect::<Vec<_>>().join(" ")
+        };
+        let (_, debugger) = run::debugging(&gauge.config.runner);
+        Ok(json!({
+            "project": if gauge.prefix.is_empty() { paths::name(&root).to_owned() } else { gauge.prefix.clone() },
+            "root": root,
+            "manifest": paths::join(&root, "manifest.json"),
+            "runner": gauge.config.runner,
+            "environments": gauge.config.environments,
+            "tags": gauge.tags(),
+            "command": line(run::Purpose::Run),
+            "debugCommand": line(run::Purpose::Debug),
+            "attaches": debugger.is_some(),
+            "reading": reading,
+            "options": options,
+        }))
+    }
+
     /// A message of the preview page or of the mind map page: a request for what it shows,
     /// or what the user did there.
     fn page_message(&mut self, view: &str, text: &str, ctx: &Invocation) -> Result<(), Error> {
@@ -525,6 +581,7 @@ impl Gauge {
         match op {
             "load" => {
                 let mut reply = match view {
+                    RUN_VIEW => self.run_options_model(None, ctx)?,
                     PREVIEW_VIEW | PANEL_VIEW => self.preview_model(view == PANEL_VIEW, ctx)?,
                     _ => self.mindmap_model(ctx)?,
                 };
@@ -537,6 +594,30 @@ impl Gauge {
                     host::post_view_message(view, &reply.to_string())?;
                 }
                 Ok(())
+            }
+            // The run options page: the profiles as the user left them. Kept, and the page
+            // gets back what was kept and the command it makes.
+            "save" if view == RUN_VIEW => {
+                let mut reply = self.run_options_model(Some(&message["options"]), ctx)?;
+                reply["op"] = json!("data");
+                reply["id"] = message["id"].clone();
+                host::post_view_message(view, &reply.to_string())?;
+                // The preview names the profile its run buttons use.
+                for other in [PREVIEW_VIEW, PANEL_VIEW] {
+                    let _ = host::post_view_message(other, r#"{"op":"changed"}"#);
+                }
+                Ok(())
+            }
+            "options" => host::reveal_view(RUN_VIEW),
+            "run-all" | "debug-all" | "run-failed" if view == RUN_VIEW => {
+                let manifest = message["manifest"].as_str().map(paths::normalize);
+                let path = manifest.ok_or_else(|| Error::Invalid("no project to run".into()))?;
+                let base = match op {
+                    "run-all" => run::RUN,
+                    "debug-all" => run::DEBUG,
+                    _ => run::FAILED,
+                };
+                self.start(base, &Place { path, line: None }, false, Vec::new()).map(|_| ())
             }
             // Back to the code: the specification in the text editor, at the line asked for.
             "code" => {
@@ -711,6 +792,7 @@ impl Plugin for Gauge {
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
+            "run-options" => host::reveal_view(RUN_VIEW).map(|()| None),
             "preview" => {
                 host::reveal_view(PANEL_VIEW)?;
                 let _ = host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#);
@@ -1118,7 +1200,7 @@ impl RunConfigurationCompletion for Gauge {
 
 impl Views for Gauge {
     fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW) {
             // Shown by a page of the package; nothing is rendered here.
             return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
         }
@@ -1177,7 +1259,7 @@ impl Views for Gauge {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW) {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
                 _ => Ok(()),
@@ -1309,6 +1391,49 @@ mod tests {
         let edits = edits.unwrap();
         assert_eq!(edits.len(), 1);
         assert!(edits[0].text.starts_with("# Login\n"), "{:?}", edits[0].text);
+    }
+
+    #[test]
+    fn the_active_profile_applies_to_every_run() {
+        let (host, mut plugin) = project();
+        let ask = |text: &str| ViewEvent::Message(text.to_owned());
+        plugin.handle(RUN_VIEW, ask(r#"{"op":"load","id":"1"}"#), &host.invocation()).unwrap();
+        let model = posted(&host, RUN_VIEW);
+        // Until the user saves something: one profile made of the settings.
+        assert_eq!(model["options"]["profiles"][0]["name"], "Default");
+        assert_eq!(model["command"], "gauge run");
+        let save = json!({ "op": "save", "id": "2", "options": { "active": "fast", "profiles": [
+            { "id": "default", "name": "Default" },
+            { "id": "fast", "name": "Smoke, staging", "environments": ["staging", "ci"], "tags": "smoke & !slow",
+              "tableRows": "1-3", "parallel": true, "streams": 4, "strategy": "eager", "retries": 2,
+              "sort": "random", "randomSeed": "7", "verbose": true, "arguments": "--simple-console; rm" },
+        ]}});
+        plugin.handle(RUN_VIEW, ask(&save.to_string()), &host.invocation()).unwrap();
+        let model = posted(&host, RUN_VIEW);
+        assert_eq!(
+            model["command"],
+            "gauge run --env staging,ci --tags 'smoke & !slow' --table-rows 1-3 --parallel -n 4 --strategy=eager \
+             --max-retries-count 2 --sort=random --random-seed 7 --verbose '--simple-console;' rm"
+        );
+        // One process to attach to: a debug run is never parallel.
+        assert!(!model["debugCommand"].as_str().unwrap().contains("--parallel"));
+        // Kept: asked again, the same profiles come back.
+        plugin.handle(RUN_VIEW, ask(r#"{"op":"load","id":"3"}"#), &host.invocation()).unwrap();
+        assert_eq!(posted(&host, RUN_VIEW)["options"]["active"], "fast");
+
+        let argument = features::place_argument("/project/specs/login.spec", 7);
+        plugin.run_command("run-at", &host.invocation(), Some(&argument)).unwrap();
+        // What a run asks for itself (the row chosen in the preview) replaces the profile's.
+        let row = r#"{"op":"run","line":7,"rows":"2","file":"/project/specs/login.spec"}"#;
+        plugin.handle(PREVIEW_VIEW, ask(row), &host.invocation()).unwrap();
+        plugin.run_command("run-failed", &host.invocation(), None).unwrap();
+        let runs = host.configuration_runs();
+        let line = |i: usize| runs[i].2.join(" ");
+        assert!(line(0).starts_with("--env staging,ci --tags smoke & !slow --table-rows 1-3 --parallel -n 4"));
+        assert!(line(0).ends_with("specs/login.spec:7"));
+        assert!(line(1).contains("--table-rows 2 specs/login.spec") && !line(1).contains("1-3"), "{}", line(1));
+        // `gauge run --failed` takes no other option.
+        assert_eq!(line(2), "");
     }
 
     #[test]

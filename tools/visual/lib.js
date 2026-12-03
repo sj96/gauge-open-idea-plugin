@@ -50,7 +50,7 @@ async function openPage(browser, { view, project, editor, locale = "en", theme =
     window.__fromPlugin = (m) => listeners.forEach((l) => l(m));
   }, theme);
   // The preview tool window (`preview-panel`) and the preview tab are the same page.
-  const url = "file://" + path.join(ROOT, "web", view.replace("-panel", ""), "index.html");
+  const url = "file://" + path.join(ROOT, "web", view === "run-options" ? "run" : view.replace("-panel", ""), "index.html");
   // On a work screen: the page inside a stand-in for the IDE window (tools/visual/frame.html).
   let inner = page;
   if (frame) {

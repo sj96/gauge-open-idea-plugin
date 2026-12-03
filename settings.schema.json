@@ -3,68 +3,83 @@
     "environment": {
       "type": "string",
       "title": "Environments",
-      "description": "Environments every run uses (gauge run --env), separated by commas. Empty: default.",
+      "description": "Environments every run uses (gauge run --env), separated by commas. Empty: default. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": ""
     },
     "tags": {
       "type": "string",
       "title": "Tag expression",
-      "description": "Only specifications and scenarios matching this run (gauge run --tags), e.g. smoke & !slow. Empty: everything.",
+      "description": "Only specifications and scenarios matching this run (gauge run --tags), e.g. smoke & !slow. Empty: everything. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": ""
     },
     "parallelStreams": {
       "type": "integer",
       "title": "Parallel streams",
-      "description": "Number of streams of a parallel run (gauge run -n). 0: one per CPU core.",
+      "description": "Number of streams of a parallel run (gauge run -n). 0: one per CPU core. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": 0
     },
     "parallelStrategy": {
       "type": "string",
       "title": "Parallel strategy",
-      "description": "lazy gives specifications to streams as they become free; eager divides them before the run.",
-      "enum": ["lazy", "eager"],
+      "description": "lazy gives specifications to streams as they become free; eager divides them before the run. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
+      "enum": [
+        "lazy",
+        "eager"
+      ],
       "default": "lazy"
     },
     "parallelOnlyTags": {
       "type": "string",
       "title": "Tags run in parallel (experimental)",
-      "description": "Only scenarios with these tags run in parallel, the rest serially (gauge run --only). Needs allow_filtered_parallel_execution = true in the environment.",
+      "description": "Only scenarios with these tags run in parallel, the rest serially (gauge run --only). Needs allow_filtered_parallel_execution = true in the environment. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": ""
     },
     "maxRetries": {
       "type": "integer",
       "title": "Runs of a failing scenario",
-      "description": "How often a scenario is run until it passes (gauge run --max-retries-count). 1: no retry.",
+      "description": "How often a scenario is run until it passes (gauge run --max-retries-count). 1: no retry. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": 1
     },
     "retryOnlyTags": {
       "type": "string",
       "title": "Tags that are retried",
-      "description": "Only scenarios with these tags are retried (gauge run --retry-only). Used when retries are on.",
+      "description": "Only scenarios with these tags are retried (gauge run --retry-only). Used when retries are on. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": ""
     },
     "sort": {
       "type": "string",
       "title": "Order of specifications",
-      "description": "default keeps Gauge's order; alpha sorts by file name; random shuffles.",
-      "enum": ["default", "alpha", "random"],
+      "description": "default keeps Gauge's order; alpha sorts by file name; random shuffles. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
+      "enum": [
+        "default",
+        "alpha",
+        "random"
+      ],
       "default": "default"
     },
     "logLevel": {
       "type": "string",
       "title": "Log level",
-      "enum": ["debug", "info", "warning", "error", "critical"],
-      "default": "info"
+      "enum": [
+        "debug",
+        "info",
+        "warning",
+        "error",
+        "critical"
+      ],
+      "default": "info",
+      "description": "Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead."
     },
     "installPlugins": {
       "type": "boolean",
       "title": "Install missing plugins before a run",
-      "default": false
+      "default": false,
+      "description": "Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead."
     },
     "arguments": {
       "type": "string",
       "title": "More arguments",
-      "description": "Added to every gauge run, e.g. --verbose --table-rows 1-3.",
+      "description": "Added to every gauge run, e.g. --verbose --table-rows 1-3. Starting value of the Default profile in Gauge Run Options; once profiles are saved there, they are used instead.",
       "default": ""
     },
     "debugPort": {

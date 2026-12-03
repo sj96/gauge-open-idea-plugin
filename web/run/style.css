@@ -1,0 +1,374 @@
+:root {
+  --bg: var(--openidea-bg, #ffffff);
+  --bg-elevated: var(--openidea-bg-elevated, #f5f6f8);
+  --bg-hover: var(--openidea-bg-hover, #eceef2);
+  --bg-selected: var(--openidea-bg-selected, #dbe7ff);
+  --bg-input: var(--openidea-bg-input, #ffffff);
+  --fg: var(--openidea-fg, #25282d);
+  --fg-strong: var(--openidea-fg-strong, #0d0f12);
+  --fg-muted: var(--openidea-fg-muted, #747a85);
+  --border: var(--openidea-border, #d9dce2);
+  --accent: var(--openidea-accent, #3574f0);
+  --on-accent: var(--openidea-fg-on-accent, #ffffff);
+  --link: var(--openidea-link, #2f6fe4);
+  --danger: var(--openidea-danger, #d64545);
+  --warning: var(--openidea-warning, #b7791f);
+  --success: var(--openidea-success, #2f9e5b);
+  --info: var(--openidea-info, #3574f0);
+  --font-ui: var(--openidea-font-ui, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --font-mono: var(--openidea-font-mono, ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace);
+  --font-size: var(--openidea-font-size, 13px);
+}
+:root[data-theme="dark"] {
+  --bg: var(--openidea-bg, #1e1f22);
+  --bg-elevated: var(--openidea-bg-elevated, #2b2d30);
+  --bg-hover: var(--openidea-bg-hover, #33363b);
+  --bg-selected: var(--openidea-bg-selected, #2e436e);
+  --bg-input: var(--openidea-bg-input, #2b2d30);
+  --fg: var(--openidea-fg, #ced0d6);
+  --fg-strong: var(--openidea-fg-strong, #f0f1f4);
+  --fg-muted: var(--openidea-fg-muted, #8c919b);
+  --border: var(--openidea-border, #3c3f45);
+  --link: var(--openidea-link, #6b9bfa);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--font-size) / 1.5 var(--font-ui);
+  overflow: hidden;
+}
+#root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+code {
+  font-family: var(--font-mono);
+}
+.empty {
+  margin: auto;
+  padding: 24px;
+  color: var(--fg-muted);
+  text-align: center;
+}
+.spacer {
+  flex: 1;
+}
+
+/* On top: the project, its profiles, and the runs. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  flex-wrap: wrap;
+}
+.title {
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab:hover {
+  background: var(--bg-hover);
+}
+.tab.on {
+  border-color: var(--accent);
+  background: var(--bg-selected);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+.tab .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.tab.add {
+  color: var(--fg-muted);
+  padding: 3px 9px;
+}
+.status {
+  color: var(--fg-muted);
+  font-size: 12px;
+  min-width: 48px;
+  text-align: right;
+}
+.btn {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--bg-hover);
+}
+.btn.run {
+  color: var(--success);
+  border-color: var(--success);
+  font-weight: 600;
+}
+.btn.small {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.btn.danger {
+  color: var(--on-accent);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 12px 16px;
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.profile .label {
+  color: var(--fg-muted);
+}
+.profile .name {
+  width: 220px;
+  font-weight: 600;
+}
+.applies {
+  color: var(--fg-muted);
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+/* The command the profile makes: what the user would type in a terminal. */
+.command {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 5px;
+  background: var(--bg-elevated);
+}
+.command .prompt {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+}
+.command .line {
+  color: var(--fg-strong);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+.command .target {
+  flex: 1;
+  color: var(--fg-muted);
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.group {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.group h2 {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-strong);
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.group h2 .hint {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.field .label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.flag {
+  color: var(--fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hint {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.note {
+  color: var(--warning);
+  font-size: 12px;
+}
+input[type="text"],
+input[type="number"],
+textarea {
+  width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  outline: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+textarea {
+  resize: vertical;
+  min-height: 44px;
+}
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+input:disabled {
+  opacity: 0.5;
+}
+input.num {
+  width: 110px;
+}
+.field.bad input,
+.field.bad textarea {
+  border-color: var(--warning);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.check .flag {
+  margin-left: auto;
+}
+.check input {
+  margin: 0;
+}
+.sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+.sub.off {
+  opacity: 0.55;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 12px;
+}
+.chip:hover {
+  background: var(--bg-hover);
+}
+.chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.chip b {
+  font-size: 10px;
+  opacity: 0.85;
+}
+.chips.small .chip {
+  font-size: 11px;
+  padding: 0 7px;
+  color: var(--fg-muted);
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+.seg button {
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  padding: 2px 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.seg button:last-child {
+  border-right: 0;
+}
+.seg button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}

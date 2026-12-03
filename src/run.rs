@@ -8,7 +8,7 @@ use openidea_plugin::{
     Debugger, Location, OutputMode, PluginExecutionConfiguration, PluginLaunchConfiguration, PluginRunConfiguration,
     PluginTestEvent, Position, Range, TestFailed, TestOutput, TestPassed, TestSkipped, TestStart, host,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub const PROGRAM: &str = "gauge";
@@ -35,51 +35,241 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
 
-/// The arguments the settings add to every run.
-pub fn options() -> Vec<String> {
-    let mut out = Vec::new();
-    let text = |key: &str| host::setting_string(key).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
-    let number = |key: &str| host::setting_number(key).filter(|n| *n >= 1.0).map(|n| n as u32);
-    if let Some(environment) = text("environment") {
-        out.extend(["--env".to_owned(), environment]);
-    }
-    if let Some(tags) = text("tags") {
-        out.extend(["--tags".to_owned(), tags]);
-    }
-    if let Some(retries) = number("maxRetries").filter(|n| *n > 1) {
-        out.extend(["--max-retries-count".to_owned(), retries.to_string()]);
-        if let Some(only) = text("retryOnlyTags") {
-            out.extend(["--retry-only".to_owned(), only]);
-        }
-    }
-    if let Some(sort) = text("sort").filter(|s| s == "alpha" || s == "random") {
-        out.push(format!("--sort={sort}"));
-    }
-    if let Some(level) = text("logLevel").filter(|l| l != "info") {
-        out.extend(["--log-level".to_owned(), level]);
-    }
-    if host::setting_bool("installPlugins").unwrap_or(false) {
-        out.push("--install-plugins".to_owned());
-    }
-    out.extend(text("arguments").map(|a| words(&a)).unwrap_or_default());
-    out
+/// One set of `gauge run` options the user keeps under a name: "local, rows 1-3",
+/// "smoke on staging, 4 streams". The active one applies to every run started from the IDE.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    /// `--env`, in order: the first wins where two define the same property.
+    pub environments: Vec<String>,
+    /// `--tags`: an expression such as `smoke & !slow`.
+    pub tags: String,
+    /// `--table-rows`: `1-3` or `1,4`.
+    pub table_rows: String,
+    /// `--scenario`, one per line.
+    pub scenarios: String,
+    pub parallel: bool,
+    /// `-n`; 0 leaves it to Gauge (one stream per CPU core).
+    pub streams: u32,
+    /// `--strategy`: `lazy` (Gauge's default) or `eager`.
+    pub strategy: String,
+    /// `--group`, with `-n`: only this group of the specifications; 0 for all.
+    pub group: u32,
+    /// `--only` (experimental): only these tags run in parallel.
+    pub parallel_only_tags: String,
+    /// `--max-retries-count`; 0 and 1 mean no retry.
+    pub retries: u32,
+    pub retry_only_tags: String,
+    /// `--sort`: empty, `alpha` or `random`.
+    pub sort: String,
+    /// `--random-seed`, with `--sort=random`; empty for a new order every run.
+    pub random_seed: String,
+    pub verbose: bool,
+    pub fail_safe: bool,
+    pub install_plugins: bool,
+    /// `--log-level`; empty for Gauge's `info`.
+    pub log_level: String,
+    /// Anything else, as typed on a command line.
+    pub arguments: String,
 }
 
-/// The arguments of a parallel run.
-pub fn parallel_options() -> Vec<String> {
-    let mut out = vec!["--parallel".to_owned()];
-    if let Some(streams) = host::setting_number("parallelStreams").filter(|n| *n >= 1.0) {
-        out.extend(["-n".to_owned(), (streams as u32).to_string()]);
+/// The profiles of a Gauge project and the one in use.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub active: String,
+    pub profiles: Vec<Profile>,
+}
+
+/// What a run is started for: decides which options of the profile apply.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Purpose {
+    Run,
+    /// "Run in Parallel": parallel whatever the profile says.
+    Parallel,
+    /// One process to attach to: never parallel.
+    Debug,
+}
+
+const LIMIT: usize = 20;
+
+fn clean(text: &str, max: usize) -> String {
+    text.chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect::<String>().trim().to_owned()
+}
+
+/// `1-3`, `2,4`: what `--table-rows` takes.
+pub fn valid_rows(rows: &str) -> bool {
+    !rows.is_empty() && rows.len() <= 64 && rows.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '-'))
+}
+
+impl Profile {
+    /// The profile the settings describe: what every run used before profiles existed.
+    fn from_settings() -> Self {
+        let text = |key: &str| host::setting_string(key).map(|v| v.trim().to_owned()).unwrap_or_default();
+        let number = |key: &str| host::setting_number(key).filter(|n| *n >= 1.0).map_or(0, |n| n as u32);
+        let environment = text("environment");
+        let environments = environment.split(',').map(str::trim).filter(|e| !e.is_empty());
+        Profile {
+            id: "default".to_owned(),
+            name: "Default".to_owned(),
+            environments: environments.map(str::to_owned).collect(),
+            tags: text("tags"),
+            streams: number("parallelStreams"),
+            strategy: Some(text("parallelStrategy")).filter(|s| s == "eager").unwrap_or_default(),
+            parallel_only_tags: text("parallelOnlyTags"),
+            retries: number("maxRetries"),
+            retry_only_tags: text("retryOnlyTags"),
+            sort: Some(text("sort")).filter(|s| s == "alpha" || s == "random").unwrap_or_default(),
+            log_level: Some(text("logLevel")).filter(|l| l != "info").unwrap_or_default(),
+            install_plugins: host::setting_bool("installPlugins").unwrap_or(false),
+            arguments: text("arguments"),
+            ..Profile::default()
+        }
     }
-    if let Some(strategy) = host::setting_string("parallelStrategy").filter(|s| s == "eager") {
-        out.push(format!("--strategy={strategy}"));
+
+    /// What came from the page, made safe to put on a command line.
+    fn tidy(mut self) -> Self {
+        self.id = clean(&self.id, 40);
+        self.name = clean(&self.name.replace('\n', " "), 60);
+        self.environments = self.environments.iter().map(|e| clean(e, 80)).filter(|e| !e.is_empty()).collect();
+        self.environments.truncate(LIMIT);
+        self.tags = clean(&self.tags.replace('\n', " "), 512);
+        self.table_rows = clean(&self.table_rows, 64).replace(' ', "");
+        self.scenarios = clean(&self.scenarios, 2000);
+        self.strategy = Some(clean(&self.strategy, 8)).filter(|s| s == "eager").unwrap_or_default();
+        self.parallel_only_tags = clean(&self.parallel_only_tags.replace('\n', " "), 512);
+        self.retry_only_tags = clean(&self.retry_only_tags.replace('\n', " "), 512);
+        self.sort = Some(clean(&self.sort, 8)).filter(|s| s == "alpha" || s == "random").unwrap_or_default();
+        self.random_seed = clean(&self.random_seed, 20);
+        let levels = ["debug", "warning", "error", "critical"];
+        self.log_level = Some(clean(&self.log_level, 10)).filter(|l| levels.contains(&l.as_str())).unwrap_or_default();
+        self.arguments = clean(&self.arguments.replace('\n', " "), 1000);
+        self.streams = self.streams.min(256);
+        self.group = self.group.min(256);
+        self.retries = self.retries.min(100);
+        self
     }
-    // Experimental (`allow_filtered_parallel_execution`): only these tags run in parallel.
-    if let Some(only) = host::setting_string("parallelOnlyTags").map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
-    {
-        out.extend(["--only".to_owned(), only]);
+
+    /// The arguments of this profile for a run, each flag with its value. A flag the run
+    /// itself gives (`given`: the rows chosen in the preview, the tags of the mind map)
+    /// replaces the profile's.
+    pub fn arguments(&self, purpose: Purpose, given: &[String]) -> Vec<String> {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        let mut flag = |name: &str, value: Option<String>| {
+            out.push(std::iter::once(name.to_owned()).chain(value).collect());
+        };
+        if !self.environments.is_empty() {
+            flag("--env", Some(self.environments.join(",")));
+        }
+        if !self.tags.is_empty() {
+            flag("--tags", Some(self.tags.clone()));
+        }
+        if valid_rows(&self.table_rows) {
+            flag("--table-rows", Some(self.table_rows.clone()));
+        }
+        for scenario in self.scenarios.lines().map(str::trim).filter(|s| !s.is_empty()).take(LIMIT) {
+            flag("--scenario", Some(scenario.to_owned()));
+        }
+        if purpose == Purpose::Parallel || (self.parallel && purpose == Purpose::Run) {
+            flag("--parallel", None);
+            if self.streams >= 1 {
+                flag("-n", Some(self.streams.to_string()));
+                if self.group >= 1 && self.group <= self.streams {
+                    flag("--group", Some(self.group.to_string()));
+                }
+            }
+            if self.strategy == "eager" {
+                flag("--strategy=eager", None);
+            }
+            if !self.parallel_only_tags.is_empty() {
+                flag("--only", Some(self.parallel_only_tags.clone()));
+            }
+        }
+        if self.retries > 1 {
+            flag("--max-retries-count", Some(self.retries.to_string()));
+            if !self.retry_only_tags.is_empty() {
+                flag("--retry-only", Some(self.retry_only_tags.clone()));
+            }
+        }
+        if !self.sort.is_empty() {
+            flag(&format!("--sort={}", self.sort), None);
+            if self.sort == "random" && self.random_seed.parse::<i64>().is_ok() {
+                flag("--random-seed", Some(self.random_seed.clone()));
+            }
+        }
+        if self.verbose {
+            flag("--verbose", None);
+        }
+        if self.fail_safe {
+            flag("--fail-safe", None);
+        }
+        if self.install_plugins {
+            flag("--install-plugins", None);
+        }
+        if !self.log_level.is_empty() {
+            flag("--log-level", Some(self.log_level.clone()));
+        }
+        let mut args: Vec<String> = out.into_iter().filter(|f| !given.iter().any(|g| g == &f[0])).flatten().collect();
+        args.extend(words(&self.arguments));
+        args
     }
-    out
+}
+
+impl Options {
+    fn key(root: &str) -> String {
+        format!("run-options:{root}")
+    }
+
+    /// The options kept for the Gauge project at `root`; until the user saves some, one
+    /// profile made of the settings.
+    pub fn load(root: &str) -> Self {
+        let stored = host::storage::get(&Self::key(root)).ok().flatten();
+        let options: Option<Options> = stored.and_then(|json| serde_json::from_str(&json).ok());
+        options.unwrap_or_default().tidy()
+    }
+
+    pub fn save(self, root: &str) -> Self {
+        let options = self.tidy();
+        if let Ok(json) = serde_json::to_string(&options) {
+            let _ = host::storage::set(&Self::key(root), &json);
+        }
+        options
+    }
+
+    /// Always at least one profile, unique ids, and an active one that exists.
+    fn tidy(mut self) -> Self {
+        self.profiles.truncate(LIMIT);
+        self.profiles = self.profiles.into_iter().map(Profile::tidy).collect();
+        if self.profiles.is_empty() {
+            self.profiles.push(Profile::from_settings());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (i, profile) in self.profiles.iter_mut().enumerate() {
+            if profile.id.is_empty() || !seen.insert(profile.id.clone()) {
+                profile.id = format!("profile-{i}");
+                seen.insert(profile.id.clone());
+            }
+            if profile.name.is_empty() {
+                profile.name = format!("Profile {}", i + 1);
+            }
+        }
+        if !self.profiles.iter().any(|p| p.id == self.active) {
+            self.active = self.profiles[0].id.clone();
+        }
+        self
+    }
+
+    pub fn active(&self) -> &Profile {
+        self.profiles.iter().find(|p| p.id == self.active).unwrap_or(&self.profiles[0])
+    }
+}
+
+/// How a command line shows `arg`: quoted when a shell would split or expand it.
+pub fn quoted(arg: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "-_=.,:/@+".contains(c);
+    if !arg.is_empty() && arg.chars().all(plain) { arg.to_owned() } else { format!("'{}'", arg.replace('\'', "'\\''")) }
 }
 
 /// What a runner needs in its environment to wait for a debugger, and how the IDE attaches.
@@ -151,15 +341,16 @@ fn configuration(
 /// The configurations of every Gauge project in the IDE project at `root`.
 pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecutionConfiguration> {
     let mut out = Vec::new();
-    let options = options();
-    let with = |extra: Vec<String>| base().into_iter().chain(options.iter().cloned()).chain(extra).collect::<Vec<_>>();
+    // Only what every run needs: the options of the active profile are added when a run
+    // starts, so that a change of profile applies at once.
+    let with = |extra: Vec<String>| base().into_iter().chain(extra).collect::<Vec<_>>();
     for gauge in workspace.all_in(&paths::join(&paths::normalize(root), "manifest.json")) {
         let gauge = &*gauge;
         let (env, debugger) = debugging(&gauge.config.runner);
         let run = tr("Gauge: Specifications", "Gauge: Chạy specification");
         out.push(configuration(gauge, RUN, run, with(Vec::new()), true, Vec::new(), None));
         let parallel = tr("Gauge: Specifications in Parallel", "Gauge: Chạy song song");
-        out.push(configuration(gauge, PARALLEL, parallel, with(parallel_options()), true, Vec::new(), None));
+        out.push(configuration(gauge, PARALLEL, parallel, with(Vec::new()), true, Vec::new(), None));
         let failed = tr("Gauge: Failed Scenarios", "Gauge: Chạy lại scenario lỗi");
         out.push(configuration(
             gauge,
@@ -239,6 +430,8 @@ struct Line {
 
 #[derive(Default)]
 struct Run {
+    /// The options the run was started with.
+    options: Vec<String>,
     /// Output that did not end with a line break yet.
     pending: String,
     /// The scenario that is running, which the runner's output belongs to.
@@ -278,8 +471,9 @@ fn describe(failure: &Failure) -> String {
 
 impl Results {
     /// A run of `config` starts: what the last one said is forgotten.
-    pub fn started(&mut self, config: &str) {
-        self.runs.remove(config);
+    /// `options`: what the profile added, used again when some of its tests are rerun.
+    pub fn started(&mut self, config: &str, options: Vec<String>) {
+        self.runs.insert(config.to_owned(), Run { options, ..Run::default() });
     }
 
     pub fn parse(&mut self, config: &str, chunk: &str) -> Vec<PluginTestEvent> {
@@ -310,7 +504,7 @@ impl Results {
         if targets.is_empty() {
             return None;
         }
-        Some(base().into_iter().chain(options()).chain(targets).collect())
+        Some(base().into_iter().chain(run.options.iter().cloned()).chain(targets).collect())
     }
 }
 
@@ -483,10 +677,15 @@ mod tests {
         let all = configurations(&mut workspace, "/project");
         let find = |id: &str| all.iter().find(|c| c.launch.config.id == id).unwrap();
         let run = find("gauge.run");
-        assert_eq!(run.launch.config.args, ["run", "--machine-readable", "--hide-suggestion", "--env", "ci"]);
+        // The options are not part of a configuration: the active profile adds them when a
+        // run starts. Until the user saves profiles, the settings are the profile.
+        assert_eq!(run.launch.config.args, ["run", "--machine-readable", "--hide-suggestion"]);
+        let options = Options::load("/project");
+        assert_eq!(options.active().arguments(Purpose::Run, &[]), ["--env", "ci"]);
+        assert_eq!(options.active().arguments(Purpose::Parallel, &[]), ["--env", "ci", "--parallel", "-n", "4"]);
+        assert_eq!(options.active().arguments(Purpose::Run, &["--env".to_owned()]), [] as [&str; 0]);
         assert_eq!(run.launch.config.cwd, None);
         assert!(run.launch.config.test && run.launch.config.framework.as_deref() == Some("plugin"));
-        assert!(find("gauge.parallel").launch.config.args.ends_with(&["--parallel".into(), "-n".into(), "4".into()]));
         assert_eq!(find("gauge.failed").launch.config.args, ["run", "--failed", "--machine-readable"]);
         assert!(
             matches!(&find("gauge.debug").launch.debugger, Some(Debugger::AttachChild { kind, .. }) if kind == "node")

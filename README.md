@@ -41,6 +41,26 @@ trong sandbox của IDE; không cần Gauge language server.
 - Debug: runner .NET, JavaScript/TypeScript, Python, Go được IDE tự attach debugger; với
   Java, Kotlin, Ruby runner chờ remote debugger ở cổng cấu hình (mặc định 5005).
 
+### Run Options — đối số của `gauge run` theo profile
+
+Tool window **Gauge Run Options** (menu Tools › *Gauge: Run Options…*, hoặc nút ⚙ trên preview):
+
+- Mỗi **profile** là một bộ đối số có tên, ví dụ "Local, rows 1-3" hay "Smoke on staging".
+  Profile đang chọn (chấm xanh) được dùng cho **mọi lần chạy**: nút ▶ ở lề, cây Gauge,
+  preview, mind map, các lệnh Run. Đổi profile bằng một cú bấm.
+- Các nhóm tuỳ chọn, mỗi ô ghi rõ cờ của Gauge CLI:
+  - *What runs*: `--env` (nhiều môi trường, theo thứ tự bấm), `--tags`, `--table-rows`, `--scenario`.
+  - *Speed*: `--parallel`, `-n`, `--strategy`, `--group`, `--only`.
+  - *Failures*: `--max-retries-count`, `--retry-only`, `--fail-safe`.
+  - *Order and output*: `--sort`, `--random-seed`, `--log-level`, `--verbose`,
+    `--install-plugins`, và ô *More arguments* cho mọi cờ khác.
+- **Dòng lệnh** `gauge run …` cập nhật theo từng phím gõ và có nút Copy.
+- Giá trị sai (ví dụ rows `1..3`) được báo ngay tại ô và không đưa vào lệnh.
+- Thứ mà một lần chạy tự chọn (dòng dữ liệu bấm ở preview, tag lọc ở mind map) thay cho giá
+  trị cùng cờ của profile. Debug không bao giờ chạy song song. `--failed` / `--repeat` không
+  nhận thêm tuỳ chọn (Gauge không cho phép).
+- Profile lưu theo từng dự án trong bộ nhớ của plugin. Ảnh từng bước: `docs/run-options/`.
+
 ### Preview theo dữ liệu (data driven)
 
 File `.spec` có hai chế độ: **code** (mặc định — mở file là vào trình soạn thảo) và
@@ -123,8 +143,9 @@ Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `event
 
 ## Cài đặt (Settings › Gauge)
 
-Môi trường, biểu thức tag, số luồng và chiến lược chạy song song, số lần chạy lại, thứ tự
-chạy, mức log, tham số bổ sung, cổng debug, bật/tắt code lens, kiểu format.
+Cổng debug, bật/tắt code lens, kiểu format. Các mục về chạy (môi trường, tag, song song, chạy
+lại, thứ tự, mức log, tham số bổ sung) chỉ là giá trị khởi đầu của profile *Default*; sau khi
+đã lưu profile trong **Gauge Run Options** thì profile được dùng thay.
 
 ## Phát triển
 
@@ -145,6 +166,9 @@ cargo clippy --all-targets
 
 ## Giới hạn đã biết
 
+- Run Options chỉ áp dụng cho các lần chạy bắt đầu từ plugin. Chạy cấu hình "Gauge: …" trực
+  tiếp từ danh sách Run Configuration của IDE thì không có đối số của profile (host lưu cache
+  cấu hình nên plugin không thể đổi đối số ở đó ngay lập tức).
 - Chưa được kiểm thử trong OpenIDEA thật và với `gauge` thật: mã được kiểm bằng unit test
   với mock host của SDK và đối chiếu với mã nguồn OpenIDEA 0.1.57 và Gauge 1.6.
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);

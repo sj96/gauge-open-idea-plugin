@@ -1,11 +1,11 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.3.3"
+version = "0.4.0"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
+change-notes = "0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"
@@ -18,6 +18,7 @@ activation = [
   "on-view:mindmap",
   "on-view:preview",
   "on-view:preview-panel",
+  "on-view:run-options",
   "on-command:*",
 ]
 
@@ -118,6 +119,14 @@ web = "web/mindmap/index.html"
 # - "Gauge: Preview" (the icon in the editor's tab bar, the editor menu, Ctrl+Alt+P) shows it
 #   beside the code, following the specification in the focused editor;
 # - Open With > Gauge Preview shows it alone in a tab; its Code button goes back to the code.
+# The options of `gauge run`, kept as named profiles; the active one applies to every run.
+[[contributes.views]]
+id = "run-options"
+title = "Gauge Run Options"
+icon = "icons/options.svg"
+location = "bottom"
+web = "web/run/index.html"
+
 [[contributes.views]]
 id = "preview-panel"
 title = "Gauge Preview"
@@ -314,6 +323,12 @@ title = "Gauge: Debug"
 category = "Gauge"
 
 [[contributes.commands]]
+id = "run-options"
+title = "Gauge: Run Options…"
+category = "Gauge"
+icon = "icons/options.svg"
+
+[[contributes.commands]]
 id = "preview"
 title = "Gauge: Preview Specification"
 category = "Gauge"
@@ -394,6 +409,10 @@ when = "workspaceContains:manifest.json"
 [[contributes.menus]]
 menu = "tools"
 command = "run-all"
+
+[[contributes.menus]]
+menu = "tools"
+command = "run-options"
 
 [[contributes.menus]]
 menu = "tools"
