@@ -46,6 +46,10 @@
     "Show the table": "Hiện bảng",
     "Filter rows…": "Lọc dòng…",
     "More columns": "Còn cột khác",
+    "filter: {0}": "lọc: {0} dòng",
+    "The arrows go through the rows that match the filter.": "Mũi tên đi qua các dòng khớp bộ lọc.",
+    "Row {0}, which the steps show, does not match the filter.": "Dòng {0} (đang hiện trong step) không khớp bộ lọc.",
+    "Go to row {0}": "Tới dòng {0}",
     "Open the file": "Mở file",
     "The table has no rows, so nothing runs on it.": "Bảng không có dòng nào nên không có gì để chạy.",
     "No row matches the filter.": "Không có dòng nào khớp bộ lọc.",
@@ -214,6 +218,23 @@
     return name ? dynamic(name, scope) : cell;
   };
 
+  /** The rows a data table's filter leaves, as indexes; `null` without a filter. */
+  const matching = (data, id) => {
+    const needle = (state.filters.get(id) ?? "").trim().toLowerCase();
+    if (!needle) return null;
+    const found = [];
+    rowsOf(data).forEach((cells, index) => {
+      if (cells.some((c) => String(c).toLowerCase().includes(needle))) found.push(index);
+    });
+    return found;
+  };
+  /** The row before (-1) or after (1) `row`, among the rows the filter leaves; `null` at the end. */
+  const neighbour = (data, id, row, by) => {
+    const kept = matching(data, id) ?? rowsOf(data).map((_, i) => i);
+    const next = by < 0 ? kept.filter((i) => i < row).pop() : kept.find((i) => i > row);
+    return next ?? null;
+  };
+
   const tableEl = (data, options = {}) => {
     const { id, selected, onPick, scope, filter, special } = options;
     const rows = rowsOf(data);
@@ -234,7 +255,8 @@
             h(
               "td",
               { class: onPick ? `c${column % 6}` : null, title: cells[column] ?? "", dataset: id ? { col: `${id}:${column}` } : null },
-              cellContent(cells[column] ?? "", scope, special),
+              // An empty cell of a data table is said, as in the record and the steps.
+              onPick && (cells[column] ?? "") === "" ? h("span", { class: "blankcell" }, t("empty")) : cellContent(cells[column] ?? "", scope, special),
             ),
           ),
         ),
@@ -283,13 +305,15 @@
   const count = (data) => `${data.total ?? rowsOf(data).length} ${t("rows")} × ${(data.headers ?? []).length} ${t("columns")}`;
 
   /** ‹ Row n / N › — chevrons, so that nothing here looks like the green "run" triangle. */
-  const rowNav = (data, row, setRow) => {
+  const rowNav = (data, row, setRow, id) => {
     const rows = rowsOf(data);
     const go = (to) => setRow(clampRow(data, to));
+    const [before, after] = [neighbour(data, id, row, -1), neighbour(data, id, row, 1)];
+    const kept = matching(data, id);
     return h(
       "span",
       { class: "nav" },
-      h("button", { class: "btn step", title: t("Previous row (←)"), disabled: row <= 0, onclick: () => go(row - 1) }, "‹"),
+      h("button", { class: "btn step", title: t("Previous row (←)"), disabled: before == null, onclick: () => go(before) }, "‹"),
       h("label", { class: "at" },
         h("span", { class: "of" }, t("Row")),
         h("input", {
@@ -300,7 +324,9 @@
         }),
         h("span", { class: "of" }, `/ ${rows.length}`),
       ),
-      h("button", { class: "btn step", title: t("Next row (→)"), disabled: row >= rows.length - 1, onclick: () => go(row + 1) }, "›"),
+      h("button", { class: "btn step", title: t("Next row (→)"), disabled: after == null, onclick: () => go(after) }, "›"),
+      // With a filter the arrows go through the rows it leaves; say so where the arrows are.
+      kept ? h("span", { class: "filtered", title: t("The arrows go through the rows that match the filter.") }, t("filter: {0}", kept.length)) : null,
     );
   };
 
@@ -331,7 +357,7 @@
       h(
         "div",
         { class: "line" },
-        rowNav(data, row, setRow),
+        rowNav(data, row, setRow, "spec"),
         h("span", { class: "spacer" }),
         h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
         h("button", { class: "btn run all", title: t("Run the specification on every row"), onclick: runAll }, `▶ ${t("All rows")}`),
@@ -360,15 +386,19 @@
             type: "search",
             placeholder: t("Filter rows…"),
             value: state.filters.get(id) ?? "",
+            dataset: { filter: id },
             oninput: (e) => {
               state.filters.set(id, e.target.value);
-              const panel = e.target.closest(".data");
-              panel.querySelector(".tablebox").replaceWith(table());
-              edges(panel.querySelector(".tablebox"));
+              const at = e.target.selectionStart;
+              render();
+              // Drawn again so that the arrows and the count follow: typing goes on.
+              const again = root.querySelector(`input[data-filter="${id}"]`);
+              again?.focus();
+              again?.setSelectionRange(at, at);
             },
           })
         : null,
-      local && rows.length ? rowNav(data, row, setRow) : null,
+      local && rows.length ? rowNav(data, row, setRow, id) : null,
       h(
         "button",
         {
@@ -383,10 +413,22 @@
       ),
     );
     const table = () => tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) });
+    const kept = matching(data, id);
+    const outside =
+      kept && kept.length && !kept.includes(row) && !closed
+        ? h(
+            "div",
+            { class: "more outside" },
+            t("Row {0}, which the steps show, does not match the filter.", row + 1),
+            " ",
+            h("button", { class: "btnlink", onclick: () => setRow(kept[0]) }, t("Go to row {0}", kept[0] + 1)),
+          )
+        : null;
     return h(
       "div",
       { class: `data${closed ? " closed" : ""}` },
       head,
+      outside,
       data.error ? h("div", { class: "more", style: "color: var(--danger)" }, data.error) : null,
       !data.error && !rows.length ? h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")) : null,
       // A scenario's table that is hidden still says which row its steps are filled with.
@@ -604,7 +646,7 @@
       // With a data table the run buttons are beside the row: this row, or all of them.
       model.error || rowsOf(model.data).length
         ? null
-        : h("button", { class: "btn run", title: t("Run the specification"), onclick: () => send({ op: "run" }) }, `▶ ${t("Run")}`),
+        : h("button", { class: "btn run icon", title: t("Run the specification"), onclick: () => send({ op: "run" }) }, "▶"),
     );
 
   const render = () => {
@@ -724,7 +766,13 @@
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const data = state.model?.data;
     if (!rowsOf(data).length) return;
-    const to = { ArrowLeft: state.row - 1, ArrowRight: state.row + 1, Home: 0, End: rowsOf(data).length - 1 }[e.key];
+    const kept = matching(data, "spec") ?? rowsOf(data).map((_, i) => i);
+    const to = {
+      ArrowLeft: neighbour(data, "spec", state.row, -1),
+      ArrowRight: neighbour(data, "spec", state.row, 1),
+      Home: kept[0],
+      End: kept[kept.length - 1],
+    }[e.key];
     if (to == null || clampRow(data, to) === state.row) return;
     e.preventDefault();
     setRow(clampRow(data, to));

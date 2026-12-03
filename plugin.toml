@@ -1,6 +1,6 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.3.0"
+version = "0.3.1"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"

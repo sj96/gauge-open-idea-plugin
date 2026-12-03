@@ -20,11 +20,13 @@ const tryDo = async (f) => { try { await f(); } catch (e) { console.log("  (skip
     await shot("2-row5-empty-value");
     await tryDo(() => p.locator(".scroll").evaluate((el) => el.scrollTo(0, 420)));
     await shot("3-scrolled-steps");
-    await tryDo(() => p.locator(".scroll .chip, .scroll .val").first().hover({ timeout: 2000 }));
+    await tryDo(() => p.locator(".step .value").first().hover({ timeout: 2000 }));
     await shot("4-hover-value");
     await tryDo(() => p.locator(".scroll").evaluate((el) => el.scrollTo(0, 0)));
     await tryDo(() => p.locator(".data input").first().fill("gold", { timeout: 2000 }));
     await shot("5-filter");
+    await tryDo(() => p.locator(".rowbar .btn.step").last().click({ timeout: 2000 }));
+    await shot("5b-filter-next");
     await tryDo(() => p.locator(".data input").first().fill("", { timeout: 2000 }));
     await tryDo(() => p.keyboard.press("End"));
     await shot("6-last-row");

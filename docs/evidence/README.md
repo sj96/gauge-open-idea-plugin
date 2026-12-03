@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 84/84 điều kiểm tra đạt.
+**Kết quả:** 100/100 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -214,6 +214,46 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Không có lỗi script
 
    ![P10 bước 1](P10-1-bang-scenario.png)
+
+## P11. Đọc dòng dữ liệu trong khung hẹp (440px)
+
+*Kỳ vọng của người dùng:* Biết đang ở dòng nào, dòng đó có những giá trị gì (đủ mọi cột), và mỗi giá trị trong step đến từ cột nào — không cần rê chuột, không bị cắt.
+
+1. **Thao tác:** Mở `checkout.spec` trong tool window, bấm → 4 lần tới dòng 5 (dòng có ô trống).
+   - ✅ Bản ghi của dòng hiện đủ 5 cột kèm giá trị
+   - ✅ Ô trống `cart_total` được ghi rõ là 'rỗng'
+   - ✅ Giá trị trong step mang tên tham số (`tier`)
+   - ✅ Giá trị trong step cùng màu với cột của nó trong bản ghi
+   - ✅ Thanh trên và thanh dòng không bị cắt
+   - ✅ Nút đổi dòng là ‹ ›, không dùng ▶ (dễ nhầm với nút chạy)
+
+   ![P11 bước 1](P11-1-ban-ghi-day-du.png)
+
+2. **Thao tác:** Bảng rộng hơn khung: bấm mép **›** bên phải bảng.
+   - ✅ Bảng báo còn cột bị khuất bên phải
+   - ✅ Sau khi bấm, cột cuối `cart_total` nằm trong khung
+   - ✅ Cột số dòng vẫn đứng yên bên trái
+
+   ![P11 bước 2](P11-2-cot-bi-khuat.png)
+
+## P12. Lọc rồi đi qua các dòng khớp
+
+*Kỳ vọng của người dùng:* Lọc xong thì mũi tên phải đi qua đúng các dòng còn lại; nếu dòng đang xem không khớp bộ lọc thì phải được báo.
+
+1. **Thao tác:** Đang ở dòng 5 (member), gõ `gold` vào ô lọc.
+   - ✅ Cạnh mũi tên ghi 'lọc: 4 dòng'
+   - ✅ Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên
+   - ✅ Ô lọc vẫn giữ con trỏ để gõ tiếp
+
+   ![P12 bước 1](P12-1-loc-khong-khop.png)
+
+2. **Thao tác:** Bấm ›, rồi ‹.
+   - ✅ › từ dòng 5 tới dòng 7 (dòng gold kế tiếp), không phải dòng 6
+   - ✅ ‹ từ dòng 7 về dòng 4 (dòng gold trước đó)
+   - ✅ Step dùng dữ liệu dòng 4
+   - ✅ Không có lỗi script
+
+   ![P12 bước 2](P12-2-di-qua-dong-khop.png)
 
 ## M1. Nhìn tổng quan dự án
 

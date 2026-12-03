@@ -106,12 +106,12 @@ async function preview(browser) {
     ["Cột nguồn được tô sáng (trong bảng và trên thanh dòng)", hot >= 2, String(hot)],
     ["Tooltip ghi tên tham số", (await page.locator(".step .value").first().getAttribute("title")) === "<email>", await page.locator(".step .value").first().getAttribute("title")],
   ], "cot-nguon");
-  await page.click(".seg:not(.mode) button:nth-child(2)");
+  await page.click('.seg button[data-show="names"]');
   all = await stepsText(v);
   await step(v, "Bấm **Tham số**.", [
     ["Step hiện lại tên tham số", all.includes("Đăng nhập với email <email>") && all.includes("Kiểm tra hạng <tier> của khách <name>"), all],
   ], "tham-so");
-  await page.click(".seg:not(.mode) button:nth-child(1)");
+  await page.click('.seg button[data-show="both"]');
 
   scenario("P5", "Xem concept chạy những step nào với dữ liệu này", "Mở concept tại chỗ; step bên trong nhận đúng đối số và giá trị của dòng đang chọn.");
   await page.locator(".scenario").first().locator(".mark.fold").first().click();
@@ -195,6 +195,55 @@ async function preview(browser) {
     ["Không có thanh dòng của spec (spec không có bảng)", (await v.page.locator(".rowbar").count()) === 0, ""],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "bang-scenario");
+  await v.close();
+
+  // The pane the preview usually has: the tool window beside the code.
+  v = await openPage(browser, { view: "preview-panel", project: SHOP, editor: "specs/orders/checkout.spec", width: 440, height: 760 });
+  const p = v.page;
+  await p.waitForSelector(".scenario");
+  scenario("P11", "Đọc dòng dữ liệu trong khung hẹp (440px)", "Biết đang ở dòng nào, dòng đó có những giá trị gì (đủ mọi cột), và mỗi giá trị trong step đến từ cột nào — không cần rê chuột, không bị cắt.");
+  for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowRight");
+  const pairs = await p.locator(".rowbar .record .pair").allInnerTexts();
+  const fits = (sel) => p.locator(sel).evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+  const chip = p.locator(".step .value[data-k='tier']").first();
+  const sameColour = (await chip.evaluate((el) => getComputedStyle(el).borderBottomColor)) === (await p.locator(".rowbar .pair.c2 .k").evaluate((el) => getComputedStyle(el).color));
+  await step(v, "Mở `checkout.spec` trong tool window, bấm → 4 lần tới dòng 5 (dòng có ô trống).", [
+    ["Bản ghi của dòng hiện đủ 5 cột kèm giá trị", pairs.length === 5 && pairs[1].includes("giang@example.com"), pairs.join(" | ")],
+    ["Ô trống `cart_total` được ghi rõ là 'rỗng'", pairs[4].includes("cart_total") && pairs[4].includes("rỗng"), pairs[4]],
+    ["Giá trị trong step mang tên tham số (`tier`)", (await chip.getAttribute("data-k")) === "tier" && (await chip.innerText()) === "member", await chip.innerText()],
+    ["Giá trị trong step cùng màu với cột của nó trong bản ghi", sameColour, ""],
+    ["Thanh trên và thanh dòng không bị cắt", (await fits(".bar")) && (await fits(".rowbar")), ""],
+    ["Nút đổi dòng là ‹ ›, không dùng ▶ (dễ nhầm với nút chạy)", (await p.locator(".rowbar .nav").innerText()).includes("›") && !(await p.locator(".rowbar .nav").innerText()).includes("▶"), await p.locator(".rowbar .nav").innerText()],
+  ], "ban-ghi-day-du");
+  const box = p.locator(".data .tablebox").first();
+  const hidden = await box.evaluate((el) => el.classList.contains("more-right"));
+  await box.locator(".edge.right").click();
+  await p.waitForTimeout(600);
+  const lastShown = await box.locator("th").last().evaluate((th) => { const r = th.getBoundingClientRect(), w = th.closest(".tablewrap").getBoundingClientRect(); return r.right <= w.right + 1; });
+  await step(v, "Bảng rộng hơn khung: bấm mép **›** bên phải bảng.", [
+    ["Bảng báo còn cột bị khuất bên phải", hidden, ""],
+    ["Sau khi bấm, cột cuối `cart_total` nằm trong khung", lastShown, ""],
+    ["Cột số dòng vẫn đứng yên bên trái", await box.locator("td.idx").first().evaluate((td) => td.getBoundingClientRect().left - td.closest(".tablewrap").getBoundingClientRect().left < 2), ""],
+  ], "cot-bi-khuat");
+  scenario("P12", "Lọc rồi đi qua các dòng khớp", "Lọc xong thì mũi tên phải đi qua đúng các dòng còn lại; nếu dòng đang xem không khớp bộ lọc thì phải được báo.");
+  await p.fill(".data .filter", "gold");
+  await p.waitForSelector(".nav .filtered");
+  const note = await text(v, ".more.outside");
+  await step(v, "Đang ở dòng 5 (member), gõ `gold` vào ô lọc.", [
+    ["Cạnh mũi tên ghi 'lọc: 4 dòng'", (await text(v, ".nav .filtered")).includes("4"), await text(v, ".nav .filtered")],
+    ["Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên", note.includes("5") && note.includes("Tới dòng 1"), note],
+    ["Ô lọc vẫn giữ con trỏ để gõ tiếp", await p.evaluate(() => document.activeElement?.classList.contains("filter")), ""],
+  ], "loc-khong-khop");
+  await p.click('.rowbar button[title^="Dòng sau"]');
+  const at7 = await p.inputValue(".rowbar input");
+  await p.click('.rowbar button[title^="Dòng trước"]');
+  const at4 = await p.inputValue(".rowbar input");
+  await step(v, "Bấm ›, rồi ‹.", [
+    ["› từ dòng 5 tới dòng 7 (dòng gold kế tiếp), không phải dòng 6", at7 === "7", at7],
+    ["‹ từ dòng 7 về dòng 4 (dòng gold trước đó)", at4 === "4", at4],
+    ["Step dùng dữ liệu dòng 4", (await stepsText(v)).includes("Dũng Phạm"), ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "di-qua-dong-khop");
   await v.close();
 }
 
@@ -360,6 +409,7 @@ async function mindmap(browser) {
   const runSpec = last(v);
   await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).hover();
   await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).locator(".run").click();
+  await page.waitForTimeout(150);
   const runScenario = last(v);
   await step(v, "Chọn spec `Mã giảm giá` → **▶ Chạy**; rê lên scenario `Sai mật khẩu` → ▶.", [
     ["Chạy cả spec", runSpec.includes("gauge run specs/orders/discount.spec"), runSpec],

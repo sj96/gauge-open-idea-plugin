@@ -53,15 +53,17 @@ File `.spec` có hai chế độ: **code** (mặc định — mở file là vào
 | Preview riêng một tab (toàn màn hình) | Chuột phải file hoặc tab › **Open With › Gauge Preview**. Công tắc **Code \| Preview** ở góc trái đưa về lại code. |
 
 - **Chuyển qua lại giữa các dòng dữ liệu**: bảng dữ liệu của specification (bảng viết trong
-  file hoặc `table: file.csv`) hiện kèm thanh điều hướng ⏮ ◀ *Dòng n trên N* ▶ ⏭ luôn nằm trên cùng dù đã cuộn xuống; bấm vào một
-  dòng của bảng, gõ số dòng, hoặc dùng phím ← → / Home / End. Giá trị của dòng đang chọn được
+  file hoặc `table: file.csv`) hiện kèm thanh `‹ Dòng n / N ›` và **bản ghi của dòng đang chọn** (mọi cột kèm giá trị, ô
+  trống ghi *rỗng*) luôn nằm trên cùng dù đã cuộn xuống; bấm vào một dòng của bảng, gõ số
+  dòng, hoặc dùng phím ← → / Home / End. Cạnh đó là **▶ Dòng n** và **▶ Tất cả**. Giá trị của dòng đang chọn được
   điền vào các tham số `<động>` trong context step, step của scenario và tear down. Scenario
   có bảng riêng thì có thanh chọn dòng riêng; giá trị của bảng scenario được ưu tiên trước
   bảng của specification.
-- **Giá trị / Tham số**: chuyển giữa giá trị thật và tên tham số như viết trong file. Rê chuột
-  lên một giá trị để thấy nó đến từ cột nào; tham số không khớp cột nào được gạch chân cảnh báo.
-- **Bảng và file**: bảng CSV lớn có lọc dòng, header cố định, cuộn riêng, thẻ tóm tắt dòng
-  đang chọn. Bảng của `<table:file.csv>` và nội dung của `<file:path>` hiện sẵn ngay dưới step
+- **Cả hai / Giá trị / Tham số**: mặc định mỗi giá trị trong step kèm tên tham số và mang
+  màu của cột nó đến từ (cùng màu ở bản ghi và đầu bảng); có thể chỉ xem giá trị, hoặc tên
+  tham số như viết trong file. Rê chuột lên một giá trị thì cột nguồn sáng lên; tham số không khớp cột nào được gạch chân cảnh báo.
+- **Bảng và file**: bảng CSV lớn có lọc dòng (mũi tên đi qua đúng các dòng khớp), header và cột
+  số dòng cố định, mép **›** báo còn cột bị khuất. Bảng của `<table:file.csv>` và nội dung của `<file:path>` hiện sẵn ngay dưới step
   (kể cả khi nằm trong ô của bảng viết kèm step); bấm vào tham số để gập lại; bảng viết kèm step và khối `"""` hiện ngay dưới step, ô `<tên>` trong
   bảng cũng được điền giá trị. CSV đọc theo `csv_delimiter` và `gauge_data_dir`.
 - **Concept**: bấm ▸ để mở concept ra các step bên trong, tham số của concept được thay bằng

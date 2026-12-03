@@ -777,3 +777,37 @@ td.hot {
 .btn.toggle {
   white-space: nowrap;
 }
+
+/* A filter narrows what the arrows go through. */
+.nav .filtered {
+  font-size: 0.88em;
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent);
+  border-radius: 999px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+.more.outside {
+  color: var(--warning);
+}
+.btnlink {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--link);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.rowbar .line {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+
+.blankcell {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+.bar .seg button {
+  padding-left: 7px;
+  padding-right: 7px;
+}

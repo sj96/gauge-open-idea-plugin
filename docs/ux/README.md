@@ -72,9 +72,14 @@ người chỉ muốn sửa file, và mặc định đó không đổi được.
   kiểm ở mức khai báo `plugin.toml` đối chiếu mã nguồn OpenIDEA v0.1.57, chưa thấy tận mắt
   trong IDE.
 
-## 4. Đánh giá lại sau khi sửa
+## 4. Dòng dữ liệu: đánh giá lại từ ảnh chụp
 
-84/84 điều kiểm tra trong [`docs/evidence`](../evidence/README.md) đạt, và từng ảnh đã được
+Phần chọn và đọc dòng dữ liệu được chụp lại ở từng trạng thái, đánh giá và sửa từng lỗi:
+xem [`row-data/README.md`](row-data/README.md).
+
+## 5. Đánh giá lại sau khi sửa
+
+100/100 điều kiểm tra trong [`docs/evidence`](../evidence/README.md) đạt, và từng ảnh đã được
 xem lại bằng mắt. Những kỳ vọng **chưa** đáp ứng:
 
 - **P2**: đặt con trỏ vào một dòng của bảng trong trình soạn thảo chưa làm preview nhảy theo
