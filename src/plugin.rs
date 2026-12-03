@@ -618,7 +618,7 @@ impl Providers for Gauge {
     fn completion_list(&mut self, doc: &Document, at: Position, _trigger: Option<&str>) -> CompletionList {
         if paths::extension(&doc.path) == "properties" {
             let offered = self.is_environment_file(&doc.path);
-            return offered.then(|| completion::properties(&doc.text, at)).unwrap_or_default().into();
+            return if offered { completion::properties(&doc.text, at) } else { Vec::new() }.into();
         }
         self.ctx(doc, SLICE).map(|ctx| completion::complete(&ctx, at)).unwrap_or_default()
     }
@@ -1092,7 +1092,8 @@ mod tests {
     const SPEC: &str = "# Login\ntags: smoke\n\n## Good\n* Open \"home\" page\n\n## Bad\n* Missing step\n";
 
     fn project() -> (MockHost, Gauge) {
-        let granted = ["project.read", "project.write", "editor.read", "editor.write", "storage", "events", "process:gauge"];
+        let granted =
+            ["project.read", "project.write", "editor.read", "editor.write", "storage", "events", "process:gauge"];
         let host = MockHost::install().with_capabilities(&granted);
         host.add_file("manifest.json", "{\"Language\": \"java\"}");
         host.add_file("env/default/default.properties", "gauge_reports_dir = reports\n");

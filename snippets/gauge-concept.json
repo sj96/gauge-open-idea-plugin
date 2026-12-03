@@ -1,0 +1,12 @@
+{
+  "Concept": {
+    "prefix": ["concept", "cpt", "#"],
+    "body": ["# ${1:Concept name} <${2:parameter}>", "", "* $0"],
+    "description": "A concept: a named group of steps"
+  },
+  "Step": {
+    "prefix": ["step", "*"],
+    "body": "* $0",
+    "description": "A step"
+  }
+}

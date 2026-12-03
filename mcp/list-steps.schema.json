@@ -1,0 +1,7 @@
+{
+  "type": "object",
+  "properties": {
+    "query": { "type": "string", "description": "Only steps whose text contains this (case-insensitive)." }
+  },
+  "additionalProperties": false
+}

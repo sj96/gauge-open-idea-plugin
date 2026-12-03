@@ -1,0 +1,52 @@
+{
+  "Specification": {
+    "prefix": ["spec", "#"],
+    "body": ["# ${1:Specification name}", "", "## ${2:Scenario name}", "", "* $0"],
+    "description": "A specification with a first scenario"
+  },
+  "Scenario": {
+    "prefix": ["sce", "scenario", "##"],
+    "body": ["## ${1:Scenario name}", "", "* $0"],
+    "description": "A scenario"
+  },
+  "Step": {
+    "prefix": ["step", "*"],
+    "body": "* $0",
+    "description": "A step"
+  },
+  "Tags": {
+    "prefix": ["tags"],
+    "body": "tags: ${1:tag1}, ${2:tag2}$0",
+    "description": "Tags of the specification or scenario above"
+  },
+  "Data table": {
+    "prefix": ["table", "datatable"],
+    "body": ["   |${1:column1}|${2:column2}|", "   |---------|---------|", "   |${3:value}|${4:value}|$0"],
+    "description": "A data table: the scenarios run once per row"
+  },
+  "External data table": {
+    "prefix": ["tablecsv", "table:"],
+    "body": "table: ${1:data/file.csv}$0",
+    "description": "A data table read from a CSV file"
+  },
+  "Tear down": {
+    "prefix": ["teardown", "___"],
+    "body": ["___", "", "* $0"],
+    "description": "Tear down steps, run after every scenario"
+  },
+  "File parameter": {
+    "prefix": ["file:"],
+    "body": "<file:${1:path/to/file.txt}>$0",
+    "description": "The text of a file as a step argument"
+  },
+  "Table parameter": {
+    "prefix": ["table:csv"],
+    "body": "<table:${1:path/to/file.csv}>$0",
+    "description": "A CSV file as a table argument of a step"
+  },
+  "Multiline string": {
+    "prefix": ["multiline", "\"\"\""],
+    "body": ["\"\"\"", "$0", "\"\"\""],
+    "description": "A multiline string argument for the step above"
+  }
+}

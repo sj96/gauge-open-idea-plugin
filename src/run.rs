@@ -27,7 +27,7 @@ pub fn config_id(base: &str, prefix: &str) -> String {
         return base.to_owned();
     }
     let safe: String =
-        prefix.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        prefix.chars().take(40).map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     format!("{base}--{safe}")
 }
 
@@ -86,21 +86,29 @@ pub fn parallel_options() -> Vec<String> {
 pub fn debugging(runner: &str) -> (Vec<(String, String)>, Option<Debugger>) {
     let port = host::setting_number("debugPort").filter(|p| *p >= 1.0 && *p <= 65535.0).map_or(5005, |p| p as u32);
     let attach = |kind: &str| Some(Debugger::AttachChild { kind: kind.to_owned(), command_contains: None });
-    let mut env = vec![("use_nested_specs".to_owned(), "false".to_owned())];
+    // Only what a runner needs: a variable the IDE's own environment already has would make
+    // the IDE refuse the configurations.
+    let mut env = Vec::new();
+    let mut set = |name: &str, value: &str| env.push((name.to_owned(), value.to_owned()));
     let debugger = match runner {
         "dotnet" | "csharp" => {
-            env.push(("GAUGE_CSHARP_PROJECT_CONFIG".to_owned(), "Debug".to_owned()));
-            env.push(("SHOULD_BUILD_PROJECT".to_owned(), "true".to_owned()));
+            set("GAUGE_CSHARP_PROJECT_CONFIG", "Debug");
+            set("SHOULD_BUILD_PROJECT", "true");
+            set("use_nested_specs", "false");
             attach("dotnet")
         }
         "js" | "ts" | "javascript" | "typescript" => attach("node"),
         "python" => attach("python"),
         "go" => attach("go"),
+        "ruby" => {
+            // The runner listens on a port for a debugger to attach to.
+            set("DEBUGGING", "true");
+            set("DEBUG_PORT", &port.to_string());
+            None
+        }
         _ => {
-            // Java, Kotlin, Ruby: the runner listens on a port for a debugger to attach to.
-            env.push(("DEBUGGING".to_owned(), "true".to_owned()));
-            env.push(("GAUGE_DEBUG_OPTS".to_owned(), port.to_string()));
-            env.push(("DEBUG_PORT".to_owned(), port.to_string()));
+            // Java and Kotlin: the JVM of the runner waits for a remote debugger on the port.
+            set("GAUGE_DEBUG_OPTS", &port.to_string());
             None
         }
     };
@@ -128,7 +136,8 @@ fn configuration(
                 name,
                 program: PROGRAM.to_owned(),
                 args,
-                cwd: Some(gauge.root()),
+                // Relative to the IDE project; none for the project itself.
+                cwd: (!gauge.prefix.is_empty()).then(|| gauge.prefix.clone()),
                 test,
                 framework: test.then(|| "plugin".to_owned()),
             },
@@ -475,7 +484,7 @@ mod tests {
         let find = |id: &str| all.iter().find(|c| c.launch.config.id == id).unwrap();
         let run = find("gauge.run");
         assert_eq!(run.launch.config.args, ["run", "--machine-readable", "--hide-suggestion", "--env", "ci"]);
-        assert_eq!(run.launch.config.cwd.as_deref(), Some("/project"));
+        assert_eq!(run.launch.config.cwd, None);
         assert!(run.launch.config.test && run.launch.config.framework.as_deref() == Some("plugin"));
         assert!(find("gauge.parallel").launch.config.args.ends_with(&["--parallel".into(), "-n".into(), "4".into()]));
         assert_eq!(find("gauge.failed").launch.config.args, ["run", "--failed", "--machine-readable"]);
@@ -483,7 +492,7 @@ mod tests {
             matches!(&find("gauge.debug").launch.debugger, Some(Debugger::AttachChild { kind, .. }) if kind == "node")
         );
         let nested = find("gauge.debug--sub");
-        assert_eq!(nested.launch.config.cwd.as_deref(), Some("/project/sub"));
+        assert_eq!(nested.launch.config.cwd.as_deref(), Some("sub"));
         assert!(nested.launch.debugger.is_none());
         assert!(nested.launch.env.contains(&("GAUGE_DEBUG_OPTS".to_owned(), "5005".to_owned())));
         assert!(!find("gauge.validate").launch.config.test);

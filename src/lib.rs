@@ -7,3 +7,20 @@ pub mod paths;
 pub mod plugin;
 pub mod project;
 pub mod run;
+
+openidea_plugin::register_plugin!(
+    plugin::Gauge,
+    syntax,
+    providers,
+    completion_list,
+    hover,
+    diagnostics,
+    language_features,
+    indexing,
+    views,
+    execution_configurations,
+    test_results,
+    run_anything,
+    run_configuration_completion,
+    mcp,
+);

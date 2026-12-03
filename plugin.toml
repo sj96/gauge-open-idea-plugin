@@ -1,0 +1,383 @@
+id = "sj96.gauge"
+name = "Gauge"
+version = "0.1.0"
+description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, and running or debugging specifications with results in the test tree."
+authors = ["sj96"]
+homepage = "https://github.com/sj96/gauge-open-idea-plugin"
+license = "Apache-2.0"
+change-notes = "0.1.0 — first release."
+categories = ["frameworks", "languages", "tools"]
+icon = "icons/gauge.svg"
+icon-dark = "icons/gauge_dark.svg"
+engines.openidea = "^1.20"
+wasm = "dist/plugin.wasm"
+activation = ["on-language:gauge", "on-language:gauge-concept", "on-view:specs", "on-command:*"]
+
+[capabilities]
+# project.read: specifications, concepts and step implementations are read for completion,
+# navigation and problems. editor.*: Format and the quick fixes change the open file.
+# events + storage: the step catalog follows file changes and is kept between sessions.
+# process:gauge: running, validating, formatting and refactoring call the gauge CLI.
+required = ["project.read", "editor.read", "editor.write", "events", "storage", "process:gauge"]
+# New Specification / New Concept create a file.
+optional = ["project.write"]
+
+[[contributes.languages]]
+path = "languages/gauge.toml"
+
+[[contributes.languages]]
+path = "languages/gauge-concept.toml"
+
+[[contributes.providers]]
+kinds = [
+    "completion", "definition", "line-markers", "code-actions", "hover", "diagnostics",
+    "formatting", "document-highlights", "document-links", "code-lenses", "implementation",
+    "gutter-actions",
+]
+languages = ["gauge", "gauge-concept", "markdown"]
+
+# Environment files (env/<name>/*.properties): the properties Gauge reads.
+[[contributes.providers]]
+kinds = ["completion", "hover"]
+languages = ["properties"]
+
+[[contributes.documentIndexers]]
+extensions = ["spec", "cpt", "md", "java", "kt", "cs", "js", "mjs", "cjs", "ts", "py", "rb", "go"]
+
+[[contributes.markerIcons]]
+id = "usages"
+icon = "icons/usages.svg"
+markers = ["use:"]
+tooltip = "Usages of this step"
+
+[[contributes.fileIcons]]
+id = "spec"
+patterns = ["*.spec"]
+icon = "icons/spec.svg"
+
+[[contributes.fileIcons]]
+id = "concept"
+patterns = ["*.cpt"]
+icon = "icons/concept.svg"
+
+[[contributes.fileTemplates]]
+id = "specification"
+name = "Gauge Specification"
+extension = "spec"
+path = "templates/specification.spec"
+
+[[contributes.fileTemplates]]
+id = "concept"
+name = "Gauge Concept"
+extension = "cpt"
+path = "templates/concept.cpt"
+
+[[contributes.snippets]]
+language = "gauge"
+path = "snippets/gauge.json"
+
+[[contributes.snippets]]
+language = "gauge-concept"
+path = "snippets/gauge-concept.json"
+
+[contributes.settings]
+title = "Gauge"
+schema = "settings.schema.json"
+
+[[contributes.runConfigurations]]
+files = ["manifest.json"]
+
+[[contributes.runAnything]]
+prefix = "gauge"
+title = "Gauge"
+
+[[contributes.views]]
+id = "specs"
+title = "Gauge"
+icon = "icons/gauge.svg"
+location = "left"
+
+# --- Running -----------------------------------------------------------------------------
+
+[[contributes.commands]]
+id = "run-scenario"
+title = "Gauge: Run Scenario at Caret"
+category = "Gauge"
+icon = "run"
+
+[[contributes.commands]]
+id = "debug-scenario"
+title = "Gauge: Debug Scenario at Caret"
+category = "Gauge"
+icon = "debug"
+
+[[contributes.commands]]
+id = "run-file"
+title = "Gauge: Run Specification"
+category = "Gauge"
+icon = "run"
+
+[[contributes.commands]]
+id = "debug-file"
+title = "Gauge: Debug Specification"
+category = "Gauge"
+icon = "debug"
+
+[[contributes.commands]]
+id = "run-folder"
+title = "Gauge: Run Specifications Here"
+category = "Gauge"
+icon = "run"
+
+[[contributes.commands]]
+id = "run-all"
+title = "Gauge: Run All Specifications"
+category = "Gauge"
+icon = "run"
+
+[[contributes.commands]]
+id = "debug-all"
+title = "Gauge: Debug All Specifications"
+category = "Gauge"
+icon = "debug"
+
+[[contributes.commands]]
+id = "run-parallel"
+title = "Gauge: Run All Specifications in Parallel"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "run-failed"
+title = "Gauge: Rerun Failed Scenarios"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "run-repeat"
+title = "Gauge: Repeat Last Run"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "run-tags"
+title = "Gauge: Run Specifications by Tags…"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "run-env"
+title = "Gauge: Run with Environment…"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "validate"
+title = "Gauge: Validate Project"
+category = "Gauge"
+
+# --- Editing -----------------------------------------------------------------------------
+
+[[contributes.commands]]
+id = "format"
+title = "Gauge: Format Specification"
+category = "Gauge"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "format-project"
+title = "Gauge: Format All Specifications"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "find-usages"
+title = "Gauge: Find Step Usages"
+category = "Gauge"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "rename-step"
+title = "Gauge: Rename Step…"
+category = "Gauge"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "new-spec"
+title = "Gauge: New Specification…"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "new-concept"
+title = "Gauge: New Concept File…"
+category = "Gauge"
+
+# --- Project -----------------------------------------------------------------------------
+
+[[contributes.commands]]
+id = "init"
+title = "Gauge: Initialize Project…"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "install-plugins"
+title = "Gauge: Install Missing Plugins"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "open-report"
+title = "Gauge: Open HTML Report"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "rebuild-index"
+title = "Gauge: Rebuild Step Index"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "version"
+title = "Gauge: Show Version"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "refresh"
+title = "Gauge: Refresh Specifications View"
+category = "Gauge"
+icon = "refresh"
+
+# Run by gutter buttons, code lenses and the specifications view; they take the place as
+# their argument.
+[[contributes.commands]]
+id = "run-at"
+title = "Gauge: Run Here"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "debug-at"
+title = "Gauge: Debug Here"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "usages-at"
+title = "Gauge: Show Usages"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "run-item"
+title = "Gauge: Run"
+category = "Gauge"
+
+[[contributes.commands]]
+id = "debug-item"
+title = "Gauge: Debug"
+category = "Gauge"
+
+# --- Menus -------------------------------------------------------------------------------
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "run-scenario"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == markdown"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "debug-scenario"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == markdown"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "run-file"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == markdown"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "find-usages"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == gauge-concept"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "rename-step"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == gauge-concept"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "format"
+submenu = "Gauge"
+when = "editorLangId == gauge || editorLangId == gauge-concept"
+
+[[contributes.menus]]
+menu = "editorTab.context"
+command = "run-file"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "run-folder"
+submenu = "Gauge"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "new-spec"
+submenu = "Gauge"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "new-concept"
+submenu = "Gauge"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "tools"
+command = "run-all"
+
+[[contributes.menus]]
+menu = "tools"
+command = "run-parallel"
+
+[[contributes.menus]]
+menu = "tools"
+command = "run-failed"
+
+[[contributes.menus]]
+menu = "tools"
+command = "validate"
+
+[[contributes.menus]]
+menu = "tools"
+command = "init"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "specs"
+command = "run-item"
+when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "specs"
+command = "debug-item"
+when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project"
+
+# --- MCP tools for AI agents -------------------------------------------------------------
+
+[[contributes.mcpTools]]
+name = "gauge_list_specs"
+description = "List the Gauge specifications of the project with their scenarios, tags and parse error counts."
+inputSchema = "mcp/none.schema.json"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "gauge_list_steps"
+description = "List the Gauge steps that are implemented (by code or by a concept) and the steps specifications use that have no implementation yet. Optionally filtered by a text."
+inputSchema = "mcp/list-steps.schema.json"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "gauge_validate"
+description = "Run gauge validate on the project and return what it reports: parse errors and steps without an implementation. Nothing is executed or changed."
+inputSchema = "mcp/none.schema.json"
+readOnly = true
+destructive = false
