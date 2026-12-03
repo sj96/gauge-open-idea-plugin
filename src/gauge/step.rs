@@ -69,6 +69,36 @@ impl StepText {
         self.params().count()
     }
 
+    /// The step with every parameter as a named placeholder (`Say <greeting> to <name>`): how
+    /// Gauge lists steps, and what an implementation binds to.
+    pub fn signature(&self) -> String {
+        let mut out = String::new();
+        for part in &self.parts {
+            if part.is_param() {
+                out.push('<');
+                out.push_str(&part.value);
+                out.push('>');
+            } else {
+                out.push_str(&part.value);
+            }
+        }
+        out.trim().to_owned()
+    }
+
+    /// The pieces of literal text between the parameters, trimmed and without the empty ones, as
+    /// ranges of `source` (the text the parts index into). Two steps with the same value have
+    /// the same pieces in the same order.
+    pub fn fragments(&self, source: &str) -> Vec<Range<usize>> {
+        let texts = self.parts.iter().filter(|p| !p.is_param());
+        texts
+            .filter_map(|part| {
+                let raw = source.get(part.span.clone())?;
+                let start = part.span.start + (raw.len() - raw.trim_start().len());
+                (!raw.trim().is_empty()).then(|| start..start + raw.trim().len())
+            })
+            .collect()
+    }
+
     /// The step as it is written in a specification, with canonical delimiters.
     pub fn display(&self) -> String {
         let mut out = String::new();
@@ -354,6 +384,21 @@ mod tests {
         let step = parse("Path ends with \\");
         assert_eq!(step.value, "Path ends with");
         assert!(step.error.is_none());
+    }
+
+    #[test]
+    fn signature_and_fragments() {
+        let text = "  Say \"hello\" to <name>  <x>now ";
+        let step = parse(text);
+        assert_eq!(step.value, "Say {} to {}  {}now");
+        assert_eq!(step.signature(), "Say <hello> to <name>  <x>now");
+        let fragments: Vec<&str> = step.fragments(text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(fragments, ["Say", "to", "now"]);
+        // The same value written with other spacing around it has the same pieces.
+        let other = "Say <a> to <b>  <c>now";
+        let pieces: Vec<&str> = parse(other).fragments(other).into_iter().map(|r| &other[r]).collect();
+        assert_eq!(pieces, fragments);
+        assert!(parse("<a> <b>").fragments("<a> <b>").is_empty());
     }
 
     #[test]

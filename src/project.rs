@@ -1,0 +1,1299 @@
+//! Gauge projects among the IDE's projects, and what the plugin knows of their files: the steps
+//! the specifications use, the concepts and the step implementations.
+//!
+//! Reading a project takes many host calls, and editor requests have to answer within
+//! milliseconds. So the catalog of a project is filled a few files at a time ([`GaugeProject::pump`]),
+//! kept in the plugin's storage between sessions, and checked against the files' size and
+//! modification time when a new instance starts.
+
+use crate::gauge::impls::{self, Lang};
+use crate::gauge::parse::{self, Document, FileKind, NoFiles, Options, Resolved, Resolver, Severity};
+use crate::gauge::text::LineIndex;
+use crate::gauge::{props, step};
+use crate::paths;
+use openidea_plugin::{FilesChanged, Project, host};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::{Duration, Instant};
+
+/// Files larger than this are not read for steps.
+const MAX_FILE_BYTES: u64 = 2 << 20;
+/// Most files of one kind a project is searched for.
+const MAX_FILES: u32 = 10_000;
+/// `manifest.json` files looked at when searching an IDE project for Gauge projects.
+const MAX_MANIFESTS: u32 = 64;
+const STORAGE_VERSION: u32 = 1;
+
+/// What a file is to Gauge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Spec,
+    Concept,
+    Impl(Lang),
+}
+
+/// What `manifest.json` and the default environment say about a project.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Config {
+    /// The language runner (`Language` of the manifest).
+    pub runner: String,
+    pub plugins: Vec<String>,
+    /// Directory of the environments, relative to the project (`env`).
+    pub env_dir: String,
+    pub environments: Vec<String>,
+    pub specs_dirs: Vec<String>,
+    /// Empty: concepts are read from the whole project.
+    pub concepts_dirs: Vec<String>,
+    /// Without the dot, lower case.
+    pub spec_extensions: Vec<String>,
+    /// Empty: the project root.
+    pub data_dir: String,
+    /// Empty: implementations are looked for in the whole project.
+    pub impl_dirs: Vec<String>,
+    pub multiline_steps: bool,
+    pub csv_delimiter: String,
+    /// The properties of the default environment, in the order Gauge loads them.
+    pub properties: Vec<props::Property>,
+}
+
+impl Config {
+    /// The configuration of the Gauge project in directory `prefix` of `project`, or `None`
+    /// when the directory has no Gauge manifest.
+    pub fn load(project: &Project, prefix: &str) -> Option<Self> {
+        let manifest = project.read_file(&paths::join(prefix, "manifest.json")).ok()?;
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).ok()?;
+        let runner = manifest.get("Language")?.as_str()?.trim().to_owned();
+        if runner.is_empty() {
+            return None;
+        }
+        let plugins = manifest
+            .get("Plugins")
+            .and_then(|p| p.as_array())
+            .map(|p| p.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        let env_dir = manifest
+            .get("EnvironmentDir")
+            .and_then(|v| v.as_str())
+            .and_then(paths::clean)
+            .filter(|dir| !dir.is_empty())
+            .unwrap_or_else(|| "env".to_owned());
+
+        let env_root = paths::join(prefix, &env_dir);
+        let mut files = project.find_files(&format!("{env_root}/**/*.properties"), 500).unwrap_or_default();
+        files.sort();
+        let root = project.root().map(|r| paths::normalize(&r)).unwrap_or_default();
+        let mut environments = BTreeSet::new();
+        let mut properties = Vec::new();
+        for file in &files {
+            let file = paths::normalize(file);
+            let Some(inside) = paths::relative(&root, &file).and_then(|rel| paths::relative(&env_root, rel)) else {
+                continue;
+            };
+            let Some((environment, _)) = inside.split_once('/') else { continue };
+            environments.insert(environment.to_owned());
+            if environment == "default"
+                && let Ok(text) = project.read_file(&file)
+            {
+                properties.extend(props::parse(&text));
+            }
+        }
+        Some(Self::from_parts(runner, plugins, env_dir, environments.into_iter().collect(), properties))
+    }
+
+    fn from_parts(
+        runner: String,
+        plugins: Vec<String>,
+        env_dir: String,
+        environments: Vec<String>,
+        properties: Vec<props::Property>,
+    ) -> Self {
+        let list = |key: &str| -> Vec<String> {
+            let value = props::value(&properties, key).unwrap_or_default();
+            let mut dirs: Vec<String> = value.split(',').filter_map(paths::clean).collect();
+            dirs.retain(|dir| !value.trim().is_empty() && (!dir.is_empty() || value.split(',').count() == 1));
+            dirs.dedup();
+            dirs
+        };
+        let mut specs_dirs = list(props::SPECS_DIR);
+        if specs_dirs.is_empty() {
+            specs_dirs.push("specs".to_owned());
+        }
+        let mut spec_extensions: Vec<String> = props::value(&properties, props::SPEC_EXTENSIONS)
+            .unwrap_or(".spec, .md")
+            .split(',')
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        if spec_extensions.is_empty() {
+            spec_extensions = vec!["spec".to_owned(), "md".to_owned()];
+        }
+        let data_dir = props::value(&properties, props::DATA_DIR).and_then(paths::clean).unwrap_or_default();
+        let multiline_steps = props::value(&properties, props::MULTILINE_STEP).and_then(props::boolean) == Some(true);
+        let csv_delimiter =
+            props::value(&properties, "csv_delimiter").filter(|d| !d.is_empty()).unwrap_or(",").to_owned();
+        Self {
+            concepts_dirs: list(props::CONCEPTS_DIR),
+            impl_dirs: list(props::STEP_IMPL_DIR),
+            specs_dirs,
+            spec_extensions,
+            data_dir,
+            multiline_steps,
+            csv_delimiter,
+            runner,
+            plugins,
+            env_dir,
+            environments,
+            properties,
+        }
+    }
+
+    /// What the facts kept about the project's files depend on: when it changes they are read again.
+    fn key(&self) -> String {
+        format!(
+            "{}|{}|{}|{}|{}|{}",
+            self.runner,
+            self.specs_dirs.join(","),
+            self.concepts_dirs.join(","),
+            self.spec_extensions.join(","),
+            self.impl_dirs.join(","),
+            self.multiline_steps
+        )
+    }
+
+    pub fn options(&self) -> Options {
+        Options { multiline_steps: self.multiline_steps }
+    }
+
+    /// What the file at `rel` (relative to the Gauge project) is, if anything.
+    pub fn kind_of(&self, rel: &str) -> Option<Kind> {
+        let extension = paths::extension(rel);
+        let lower = extension.to_ascii_lowercase();
+        if lower == "cpt" {
+            return Some(Kind::Concept);
+        }
+        if lower == "spec" {
+            return Some(Kind::Spec);
+        }
+        if self.spec_extensions.contains(&lower) {
+            return self.specs_dirs.iter().any(|dir| paths::is_within(dir, rel)).then_some(Kind::Spec);
+        }
+        let lang = Lang::of_extension(extension)?;
+        let runs = Lang::extensions_of_runner(&self.runner).contains(&extension);
+        let placed = self.impl_dirs.is_empty() || self.impl_dirs.iter().any(|dir| paths::is_within(dir, rel));
+        (runs && placed).then_some(Kind::Impl(lang))
+    }
+
+    /// Whether the concepts of the file at `rel` are part of the project.
+    fn reads_concepts_of(&self, rel: &str) -> bool {
+        self.concepts_dirs.is_empty()
+            || self.concepts_dirs.iter().chain(&self.specs_dirs).any(|dir| paths::is_within(dir, rel))
+    }
+}
+
+/// A step a file uses: its value and how it reads with named parameters.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Used {
+    pub value: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScenarioFact {
+    pub heading: String,
+    /// 0-based.
+    pub line: u32,
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecFacts {
+    pub heading: String,
+    pub line: u32,
+    pub tags: Vec<String>,
+    pub scenarios: Vec<ScenarioFact>,
+    pub steps: Vec<Used>,
+    /// Parse errors: Gauge does not run such a specification.
+    pub errors: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConceptFact {
+    pub value: String,
+    pub text: String,
+    pub params: Vec<String>,
+    pub line: u32,
+    /// UTF-16 columns of the heading text.
+    pub start: u32,
+    pub end: u32,
+    pub steps: Vec<Used>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImplFact {
+    pub value: String,
+    pub text: String,
+    pub params: Vec<String>,
+    pub name: Option<String>,
+    pub line: u32,
+    /// UTF-16 columns of the step text in the source.
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Facts {
+    Spec(SpecFacts),
+    Concepts(Vec<ConceptFact>),
+    Impls(Vec<ImplFact>),
+}
+
+/// The step with named parameters, the way an implementation would declare it.
+pub fn signature(step: &parse::Step) -> String {
+    let mut text = step.text.signature();
+    if step.tables > 0 {
+        text.push_str(" <table>");
+    }
+    text
+}
+
+fn used(steps: &[&parse::Step]) -> Vec<Used> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for step in steps {
+        if !step.is_valid() {
+            continue;
+        }
+        let value = step.value();
+        if !value.is_empty() && seen.insert(value.clone()) {
+            out.push(Used { value, text: signature(step) });
+        }
+    }
+    out
+}
+
+/// What the catalog keeps about a file with this text.
+pub fn facts(kind: Kind, text: &str, options: Options) -> Facts {
+    match kind {
+        Kind::Spec => Facts::Spec(spec_facts(&Document::parse(FileKind::Spec, text, options, &NoFiles))),
+        Kind::Concept => {
+            Facts::Concepts(concept_facts(&Document::parse(FileKind::Concept, text, options, &NoFiles), text))
+        }
+        Kind::Impl(lang) => Facts::Impls(impl_facts(lang, text)),
+    }
+}
+
+pub fn spec_facts(doc: &Document) -> SpecFacts {
+    let names = |tags: &[parse::Tag]| tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+    SpecFacts {
+        heading: doc.spec.heading.as_ref().map(|h| h.text.clone()).unwrap_or_default(),
+        line: doc.spec.heading.as_ref().map_or(0, |h| h.line as u32),
+        tags: names(&doc.spec.tags),
+        scenarios: doc
+            .spec
+            .scenarios
+            .iter()
+            .map(|s| ScenarioFact {
+                heading: s.heading.text.clone(),
+                line: s.heading.line as u32,
+                tags: names(&s.tags),
+            })
+            .collect(),
+        steps: used(&doc.steps()),
+        errors: doc.issues.iter().filter(|i| i.severity == Severity::Error).count() as u32,
+    }
+}
+
+pub fn concept_facts(doc: &Document, text: &str) -> Vec<ConceptFact> {
+    let index = LineIndex::new(text);
+    let valid = doc.concepts.iter().filter(|c| c.is_valid());
+    valid
+        .map(|concept| {
+            let range = index.range(concept.heading.span.clone());
+            ConceptFact {
+                value: concept.text.value.clone(),
+                text: concept.text.signature(),
+                params: concept.params().map(str::to_owned).collect(),
+                line: concept.heading.line as u32,
+                start: range.start.character,
+                end: range.end.character,
+                steps: used(&concept.steps.iter().collect::<Vec<_>>()),
+            }
+        })
+        .collect()
+}
+
+pub fn impl_facts(lang: Lang, text: &str) -> Vec<ImplFact> {
+    let found = impls::scan(lang, text);
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let index = LineIndex::new(text);
+    let mut out = Vec::new();
+    for binding in found {
+        for literal in &binding.texts {
+            let parsed = step::parse(&literal.text);
+            if parsed.error.is_some() || parsed.value.is_empty() {
+                continue;
+            }
+            let range = index.range(literal.span.clone());
+            out.push(ImplFact {
+                value: parsed.value.clone(),
+                text: literal.text.trim().to_owned(),
+                params: parsed.params().map(|p| p.value.clone()).collect(),
+                name: binding.name.clone(),
+                line: range.start.line,
+                start: range.start.character,
+                // A literal over several lines: only its first line is marked.
+                end: if range.end.line == range.start.line { range.end.character } else { range.start.character },
+            });
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Entry {
+    size: u64,
+    modified: Option<u64>,
+    facts: Facts,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    version: u32,
+    key: String,
+    files: BTreeMap<String, Entry>,
+}
+
+/// Where a step is defined.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Definition {
+    /// Relative to the Gauge project.
+    pub file: String,
+    pub line: u32,
+    pub start: u32,
+    pub end: u32,
+    /// The step with named parameters.
+    pub text: String,
+    pub params: Vec<String>,
+    pub concept: bool,
+    /// The method or function of an implementation.
+    pub name: Option<String>,
+}
+
+/// The lookups made from the files' facts.
+#[derive(Default)]
+struct Index {
+    /// Step value → its definitions (concepts first).
+    defined: HashMap<String, Vec<Definition>>,
+    /// Step value → how one of the files that use it writes it.
+    used: BTreeMap<String, String>,
+    tags: BTreeSet<String>,
+}
+
+/// One Gauge project: a directory with a `manifest.json`.
+pub struct GaugeProject {
+    /// Root of the IDE project the Gauge project is in.
+    pub ide_root: String,
+    /// Directory of the Gauge project in it (`""`: the same directory).
+    pub prefix: String,
+    pub config: Config,
+    files: BTreeMap<String, Entry>,
+    /// Files still to look at.
+    queue: Vec<String>,
+    listed: bool,
+    complete: bool,
+    /// The facts differ from what storage holds.
+    modified: bool,
+    index: RefCell<Option<Index>>,
+    /// Column names of CSV data files, with the size and time they were read at.
+    csv: HashMap<String, (u64, Option<u64>, Vec<String>)>,
+    /// The project generation the files were last listed at, when no file events arrive.
+    generation: u64,
+    checked: Option<Instant>,
+}
+
+impl GaugeProject {
+    fn new(ide_root: &str, prefix: &str, config: Config) -> Self {
+        let mut project = Self {
+            ide_root: ide_root.to_owned(),
+            prefix: prefix.to_owned(),
+            config,
+            files: BTreeMap::new(),
+            queue: Vec::new(),
+            listed: false,
+            complete: false,
+            modified: false,
+            index: RefCell::new(None),
+            csv: HashMap::new(),
+            generation: 0,
+            checked: None,
+        };
+        project.restore();
+        project
+    }
+
+    /// Absolute path of the Gauge project.
+    pub fn root(&self) -> String {
+        paths::join(&self.ide_root, &self.prefix)
+    }
+
+    /// Absolute path of a file given relative to the Gauge project.
+    pub fn absolute(&self, rel: &str) -> String {
+        paths::join(&self.root(), rel)
+    }
+
+    /// `path` (absolute) relative to the Gauge project, when it is inside it.
+    pub fn relative<'a>(&self, path: &'a str) -> Option<&'a str> {
+        paths::relative(&self.prefix, paths::relative(&self.ide_root, path)?)
+    }
+
+    /// The path the host's project calls take for a file of the Gauge project.
+    fn host_path(&self, rel: &str) -> String {
+        paths::join(&self.prefix, rel)
+    }
+
+    /// Every file has been looked at least once, so a step that is not in the catalog is not
+    /// defined anywhere.
+    pub fn is_complete(&self) -> bool {
+        self.complete
+    }
+
+    /// Nothing is left to read: the catalog is as current as the plugin can make it.
+    pub fn is_settled(&self) -> bool {
+        self.listed && self.queue.is_empty()
+    }
+
+    fn storage_key(&self) -> String {
+        format!("catalog:{}", self.root())
+    }
+
+    fn restore(&mut self) {
+        let Ok(Some(stored)) = host::storage::get(&self.storage_key()) else { return };
+        let Ok(stored) = serde_json::from_str::<Stored>(&stored) else { return };
+        if stored.version == STORAGE_VERSION && stored.key == self.config.key() {
+            self.files = stored.files;
+            self.complete = true;
+        }
+    }
+
+    fn save(&mut self) {
+        let stored =
+            Stored { version: STORAGE_VERSION, key: self.config.key(), files: std::mem::take(&mut self.files) };
+        if let Ok(json) = serde_json::to_string(&stored) {
+            let _ = host::storage::set(&self.storage_key(), &json);
+        }
+        self.files = stored.files;
+        self.modified = false;
+    }
+
+    /// Forgets everything and reads the project again.
+    pub fn reset(&mut self) {
+        self.files.clear();
+        self.queue.clear();
+        self.csv.clear();
+        self.listed = false;
+        self.complete = false;
+        self.modified = true;
+        self.index.replace(None);
+    }
+
+    /// Replaces the configuration; a change that moves or reinterprets files reads them again.
+    pub fn configure(&mut self, config: Config) {
+        let reread = config.key() != self.config.key();
+        self.config = config;
+        self.csv.clear();
+        if reread {
+            self.reset();
+        }
+    }
+
+    /// Looks at the project again for files that changed without the plugin being told.
+    pub fn recheck(&mut self) {
+        self.listed = false;
+    }
+
+    /// Reads files until `deadline` (always at least one step, so the catalog fills even when
+    /// every call is short of time). Returns whether nothing is left to read.
+    pub fn pump(&mut self, project: &Project, deadline: Instant) -> bool {
+        if !self.listed {
+            self.list(project);
+            if Instant::now() >= deadline {
+                return self.finish();
+            }
+        }
+        while let Some(rel) = self.queue.pop() {
+            self.refresh(project, &rel, false);
+            if Instant::now() >= deadline {
+                break;
+            }
+        }
+        self.finish()
+    }
+
+    fn finish(&mut self) -> bool {
+        if !self.queue.is_empty() {
+            return false;
+        }
+        self.complete = true;
+        if self.modified {
+            self.save();
+        }
+        true
+    }
+
+    /// Finds the files to look at; files that are gone leave the catalog.
+    fn list(&mut self, project: &Project) {
+        self.listed = true;
+        self.generation = project.generation().unwrap_or(0);
+        let base = if self.prefix.is_empty() { String::new() } else { format!("{}/", self.prefix) };
+        let mut globs = vec![format!("{base}**/*.spec"), format!("{base}**/*.cpt")];
+        for extension in self.config.spec_extensions.iter().filter(|e| *e != "spec") {
+            for dir in &self.config.specs_dirs {
+                let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+                globs.push(format!("{base}{dir}**/*.{extension}"));
+            }
+        }
+        for extension in Lang::extensions_of_runner(&self.config.runner) {
+            if self.config.impl_dirs.is_empty() {
+                globs.push(format!("{base}**/*.{extension}"));
+            }
+            for dir in &self.config.impl_dirs {
+                let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+                globs.push(format!("{base}{dir}**/*.{extension}"));
+            }
+        }
+        let mut listed = BTreeSet::new();
+        for glob in globs {
+            // Without access to the project nothing can be listed: the catalog stays empty.
+            for path in project.find_files(&glob, MAX_FILES).unwrap_or_default() {
+                let path = paths::normalize(&path);
+                if let Some(rel) = self.relative(&path)
+                    && self.config.kind_of(rel).is_some()
+                {
+                    listed.insert(rel.to_owned());
+                }
+            }
+        }
+        let before = self.files.len();
+        self.files.retain(|rel, _| listed.contains(rel));
+        if self.files.len() != before {
+            self.modified = true;
+            self.index.replace(None);
+        }
+        self.queue = listed.into_iter().rev().collect();
+    }
+
+    /// Brings the facts of one file up to date. Unless `force`d, a file whose size and
+    /// modification time are the known ones is not read.
+    pub fn refresh(&mut self, project: &Project, rel: &str, force: bool) {
+        let Some(kind) = self.config.kind_of(rel) else {
+            self.forget(rel);
+            return;
+        };
+        let path = self.host_path(rel);
+        let Ok(stat) = project.stat(&path) else {
+            self.forget(rel);
+            return;
+        };
+        if let Some(entry) = self.files.get(rel)
+            && !force
+            && entry.size == stat.size
+            && entry.modified == stat.modified
+            && stat.modified.is_some()
+        {
+            return;
+        }
+        if stat.size > MAX_FILE_BYTES {
+            self.forget(rel);
+            return;
+        }
+        match project.read_file(&path) {
+            Ok(text) => {
+                let facts = facts(kind, &text, self.config.options());
+                self.store(rel, Entry { size: stat.size, modified: stat.modified, facts });
+            }
+            Err(_) => self.forget(rel),
+        }
+    }
+
+    /// Takes the facts of a file from the text an editor shows, which may not be saved yet.
+    pub fn note_text(&mut self, rel: &str, text: &str) {
+        let Some(kind) = self.config.kind_of(rel) else { return };
+        let facts = facts(kind, text, self.config.options());
+        match self.files.get_mut(rel) {
+            Some(entry) if entry.facts == facts => {}
+            Some(entry) => {
+                entry.facts = facts;
+                self.index.replace(None);
+            }
+            None => {
+                self.files.insert(rel.to_owned(), Entry { size: 0, modified: None, facts });
+                self.index.replace(None);
+            }
+        }
+    }
+
+    fn store(&mut self, rel: &str, entry: Entry) {
+        if self.files.get(rel) == Some(&entry) {
+            return;
+        }
+        if self.files.get(rel).map(|e| &e.facts) != Some(&entry.facts) {
+            self.index.replace(None);
+        }
+        self.files.insert(rel.to_owned(), entry);
+        self.modified = true;
+    }
+
+    pub fn forget(&mut self, rel: &str) {
+        if self.files.remove(rel).is_some() {
+            self.modified = true;
+            self.index.replace(None);
+        }
+        self.csv.remove(rel);
+    }
+
+    fn with_index<R>(&self, read: impl FnOnce(&Index) -> R) -> R {
+        let mut slot = self.index.borrow_mut();
+        let index = slot.get_or_insert_with(|| {
+            let mut index = Index::default();
+            for (file, entry) in &self.files {
+                match &entry.facts {
+                    Facts::Spec(spec) => {
+                        index.tags.extend(spec.tags.iter().cloned());
+                        for scenario in &spec.scenarios {
+                            index.tags.extend(scenario.tags.iter().cloned());
+                        }
+                        for step in &spec.steps {
+                            index.used.entry(step.value.clone()).or_insert_with(|| step.text.clone());
+                        }
+                    }
+                    Facts::Concepts(concepts) => {
+                        for concept in concepts {
+                            for step in &concept.steps {
+                                index.used.entry(step.value.clone()).or_insert_with(|| step.text.clone());
+                            }
+                            if !self.config.reads_concepts_of(file) {
+                                continue;
+                            }
+                            let definition = Definition {
+                                file: file.clone(),
+                                line: concept.line,
+                                start: concept.start,
+                                end: concept.end,
+                                text: concept.text.clone(),
+                                params: concept.params.clone(),
+                                concept: true,
+                                name: None,
+                            };
+                            // Concepts go first: a concept wins over an implementation.
+                            let list = index.defined.entry(concept.value.clone()).or_default();
+                            let at = list.iter().position(|d| !d.concept).unwrap_or(list.len());
+                            list.insert(at, definition);
+                        }
+                    }
+                    Facts::Impls(impls) => {
+                        for step in impls {
+                            index.defined.entry(step.value.clone()).or_default().push(Definition {
+                                file: file.clone(),
+                                line: step.line,
+                                start: step.start,
+                                end: step.end,
+                                text: step.text.clone(),
+                                params: step.params.clone(),
+                                concept: false,
+                                name: step.name.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            index
+        });
+        read(index)
+    }
+
+    /// The concepts and implementations of the step with this value, concepts first.
+    pub fn definitions(&self, value: &str) -> Vec<Definition> {
+        self.with_index(|index| index.defined.get(value).cloned().unwrap_or_default())
+    }
+
+    pub fn is_defined(&self, value: &str) -> bool {
+        self.with_index(|index| index.defined.contains_key(value))
+    }
+
+    /// Whether a specification or a concept uses the step with this value.
+    pub fn is_used(&self, value: &str) -> bool {
+        self.with_index(|index| index.used.contains_key(value))
+    }
+
+    /// Every step that is defined, by value, with its first definition.
+    pub fn defined_steps(&self) -> Vec<(String, Definition)> {
+        self.with_index(|index| {
+            let mut steps: Vec<_> =
+                index.defined.iter().filter_map(|(v, d)| Some((v.clone(), d.first()?.clone()))).collect();
+            steps.sort_by(|a, b| a.0.cmp(&b.0));
+            steps
+        })
+    }
+
+    /// Steps that are used but defined nowhere, by value, with how they are written.
+    pub fn undefined_steps(&self) -> Vec<(String, String)> {
+        self.with_index(|index| {
+            let missing = index.used.iter().filter(|(value, _)| !index.defined.contains_key(*value));
+            missing.map(|(value, text)| (value.clone(), text.clone())).collect()
+        })
+    }
+
+    pub fn tags(&self) -> Vec<String> {
+        self.with_index(|index| index.tags.iter().cloned().collect())
+    }
+
+    /// The specifications, by path relative to the Gauge project.
+    pub fn specs(&self) -> impl Iterator<Item = (&str, &SpecFacts)> {
+        self.files.iter().filter_map(|(file, entry)| match &entry.facts {
+            Facts::Spec(spec) => Some((file.as_str(), spec)),
+            _ => None,
+        })
+    }
+
+    /// The concepts, by file.
+    pub fn concepts(&self) -> impl Iterator<Item = (&str, &ConceptFact)> {
+        self.files
+            .iter()
+            .filter_map(|(file, entry)| match &entry.facts {
+                Facts::Concepts(concepts) => Some(concepts.iter().map(move |c| (file.as_str(), c))),
+                _ => None,
+            })
+            .flatten()
+    }
+
+    /// The step implementations, by file.
+    pub fn implementations(&self) -> impl Iterator<Item = (&str, &ImplFact)> {
+        self.files
+            .iter()
+            .filter_map(|(file, entry)| match &entry.facts {
+                Facts::Impls(impls) => Some(impls.iter().map(move |i| (file.as_str(), i))),
+                _ => None,
+            })
+            .flatten()
+    }
+
+    /// The source files that hold step implementations, most implementations first.
+    pub fn implementation_files(&self) -> Vec<(String, usize)> {
+        let mut files: Vec<(String, usize)> = self
+            .files
+            .iter()
+            .filter_map(|(file, entry)| match &entry.facts {
+                Facts::Impls(impls) if !impls.is_empty() => Some((file.clone(), impls.len())),
+                _ => None,
+            })
+            .collect();
+        files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        files
+    }
+
+    pub fn file_count(&self) -> usize {
+        self.files.len()
+    }
+
+    /// The path of a data file as a specification names it, relative to the Gauge project.
+    pub fn data_path(&self, path: &str) -> Option<String> {
+        paths::clean(&paths::join(&self.config.data_dir, path.trim()))
+    }
+
+    /// A resolver for the data files the specifications of this project name.
+    pub fn files<'a>(&'a mut self, project: &'a Project) -> DataFiles<'a> {
+        DataFiles { gauge: RefCell::new(self), project }
+    }
+
+    fn csv_headers(&mut self, project: &Project, path: &str) -> Resolved<Vec<String>> {
+        let Some(rel) = self.data_path(path) else { return Resolved::Unknown };
+        let host_path = self.host_path(&rel);
+        let stat = match project.stat(&host_path) {
+            Ok(stat) => stat,
+            Err(openidea_plugin::Error::NotFound(_)) => {
+                return Resolved::Missing(format!("File {} doesn't exist.", self.absolute(&rel)));
+            }
+            Err(_) => return Resolved::Unknown,
+        };
+        if let Some((size, modified, headers)) = self.csv.get(&rel)
+            && *size == stat.size
+            && *modified == stat.modified
+            && modified.is_some()
+        {
+            return Resolved::Known(headers.clone());
+        }
+        if stat.size > MAX_FILE_BYTES {
+            return Resolved::Unknown;
+        }
+        let Ok(text) = project.read_file(&host_path) else { return Resolved::Unknown };
+        let headers = csv_header(&text, &self.config.csv_delimiter);
+        self.csv.insert(rel, (stat.size, stat.modified, headers.clone()));
+        Resolved::Known(headers)
+    }
+
+    fn file_exists(&self, project: &Project, path: &str) -> Resolved<()> {
+        let Some(rel) = self.data_path(path) else { return Resolved::Unknown };
+        match project.exists(&self.host_path(&rel)) {
+            Ok(true) => Resolved::Known(()),
+            Ok(false) => Resolved::Missing(format!("File {} doesn't exist.", self.absolute(&rel))),
+            Err(_) => Resolved::Unknown,
+        }
+    }
+}
+
+/// The column names in the first record of a CSV file.
+fn csv_header(text: &str, delimiter: &str) -> Vec<String> {
+    let line = text.trim_start_matches('\u{feff}').lines().next().unwrap_or_default();
+    let delimiter = delimiter.chars().next().unwrap_or(',');
+    let mut headers = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                field.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            c if c == delimiter && !quoted => headers.push(std::mem::take(&mut field)),
+            c => field.push(c),
+        }
+    }
+    headers.push(field);
+    headers.into_iter().map(|h| h.trim().to_owned()).collect()
+}
+
+/// The data files of a Gauge project, as the parser asks for them.
+pub struct DataFiles<'a> {
+    gauge: RefCell<&'a mut GaugeProject>,
+    project: &'a Project,
+}
+
+impl Resolver for DataFiles<'_> {
+    fn csv_headers(&self, path: &str) -> Resolved<Vec<String>> {
+        self.gauge.borrow_mut().csv_headers(self.project, path)
+    }
+
+    fn file(&self, path: &str) -> Resolved<()> {
+        self.gauge.borrow().file_exists(self.project, path)
+    }
+}
+
+/// An IDE project and the Gauge projects found in it.
+struct IdeProject {
+    root: String,
+    gauge: Vec<GaugeProject>,
+    /// The project generation the Gauge projects were looked for at.
+    generation: u64,
+}
+
+/// A file of a Gauge project.
+pub struct Located<'a> {
+    /// The IDE project, for host calls.
+    pub host: Project,
+    pub gauge: &'a mut GaugeProject,
+    /// The file, relative to the Gauge project.
+    pub rel: String,
+}
+
+/// Every Gauge project of the open IDE projects.
+#[derive(Default)]
+pub struct Workspace {
+    projects: Vec<IdeProject>,
+    /// File events were asked for: `Some(false)` when the plugin may not have them.
+    events: Option<bool>,
+}
+
+impl Workspace {
+    /// Whether `path` can be a file of a Gauge project, as far as is known without asking the
+    /// host: `Some(false)` lets a caller skip a file of a project that has no Gauge in it.
+    pub fn knows(&self, path: &str) -> Option<bool> {
+        let project = self.projects.iter().filter(|p| paths::is_within(&p.root, path)).max_by_key(|p| p.root.len())?;
+        if project.gauge.iter().any(|g| g.relative(path).is_some()) {
+            return Some(true);
+        }
+        // A specification or a concept may be the first file of a project created just now.
+        (!matches!(paths::extension(path), "spec" | "cpt" | "json")).then_some(false)
+    }
+
+    /// The Gauge project `path` (absolute) is in, looking for it when the IDE project is new.
+    pub fn locate(&mut self, path: &str) -> Option<Located<'_>> {
+        let path = paths::normalize(path);
+        let host = host::project_of(&path)?;
+        let root = paths::normalize(&host.root().ok()?);
+        let at = match self.projects.iter().position(|p| p.root == root) {
+            Some(at) => at,
+            None => {
+                self.projects.push(IdeProject { root: root.clone(), gauge: Vec::new(), generation: 0 });
+                let at = self.projects.len() - 1;
+                self.discover(at, &host);
+                at
+            }
+        };
+        let inside = |p: &IdeProject| p.gauge.iter().position(|g| g.relative(&path).is_some());
+        let mut found = inside(&self.projects[at]);
+        if found.is_none() && matches!(paths::extension(&path), "spec" | "cpt") {
+            // Gauge may have been set up in the project since it was looked at.
+            let generation = host.generation().unwrap_or(0);
+            if generation != self.projects[at].generation {
+                self.discover(at, &host);
+                found = inside(&self.projects[at]);
+            }
+        }
+        let index = found?;
+        self.watch();
+        let events = self.events == Some(true);
+        let gauge = &mut self.projects[at].gauge[index];
+        if !events {
+            gauge.poll(&host);
+        }
+        let rel = gauge.relative(&path)?.to_owned();
+        Some(Located { host, gauge, rel })
+    }
+
+    /// The Gauge project at the root of the IDE project `root`, if it is one.
+    pub fn at_root(&mut self, root: &str) -> Option<Located<'_>> {
+        let located = self.locate(&paths::join(&paths::normalize(root), "manifest.json"))?;
+        located.gauge.prefix.is_empty().then_some(located)
+    }
+
+    /// Every Gauge project of the IDE project that holds `path`.
+    pub fn all_in(&mut self, path: &str) -> Vec<&mut GaugeProject> {
+        let path = paths::normalize(path);
+        let Some(host) = host::project_of(&path) else { return Vec::new() };
+        let Ok(root) = host.root() else { return Vec::new() };
+        let root = paths::normalize(&root);
+        if !self.projects.iter().any(|p| p.root == root) {
+            self.projects.push(IdeProject { root: root.clone(), gauge: Vec::new(), generation: 0 });
+            let at = self.projects.len() - 1;
+            self.discover(at, &host);
+        }
+        if self.projects.iter().any(|p| p.root == root && !p.gauge.is_empty()) {
+            self.watch();
+        }
+        self.projects.iter_mut().filter(|p| p.root == root).flat_map(|p| p.gauge.iter_mut()).collect()
+    }
+
+    /// Looks for the Gauge projects of an IDE project, keeping what is known about the ones
+    /// that are still there.
+    fn discover(&mut self, at: usize, host: &Project) {
+        let root = self.projects[at].root.clone();
+        let mut known = std::mem::take(&mut self.projects[at].gauge);
+        let mut found = Vec::new();
+        let mut manifests = host.find_files("**/manifest.json", MAX_MANIFESTS).unwrap_or_default();
+        manifests.sort();
+        for manifest in manifests {
+            let manifest = paths::normalize(&manifest);
+            let Some(rel) = paths::relative(&root, &manifest) else { continue };
+            let prefix = paths::parent(rel);
+            let Some(config) = Config::load(host, prefix) else { continue };
+            match known.iter().position(|g| g.prefix == prefix) {
+                Some(existing) => {
+                    let mut gauge = known.swap_remove(existing);
+                    gauge.configure(config);
+                    found.push(gauge);
+                }
+                None => found.push(GaugeProject::new(&root, prefix, config)),
+            }
+        }
+        // The innermost project a file is in comes first.
+        found.sort_by(|a, b| b.prefix.len().cmp(&a.prefix.len()).then_with(|| a.prefix.cmp(&b.prefix)));
+        self.projects[at].gauge = found;
+        self.projects[at].generation = host.generation().unwrap_or(0);
+    }
+
+    /// Asks for the file events that keep the catalogs current, once a Gauge project is known.
+    fn watch(&mut self) {
+        if self.events.is_some() {
+            return;
+        }
+        let mut globs: Vec<String> =
+            ["spec", "cpt", "md", "properties", "csv"].iter().map(|e| format!("**/*.{e}")).collect();
+        globs.extend(Lang::EXTENSIONS.iter().map(|e| format!("**/*.{e}")));
+        globs.push("**/manifest.json".to_owned());
+        let globs: Vec<&str> = globs.iter().map(String::as_str).collect();
+        self.events = Some(host::subscribe_paths("files-changed", &globs).is_ok());
+    }
+
+    /// Applies a batch of file changes to the catalogs.
+    pub fn files_changed(&mut self, batch: &FilesChanged) {
+        let changed = batch.created.iter().chain(&batch.modified).map(|p| (paths::normalize(p), true));
+        let removed = batch.removed.iter().map(|p| (paths::normalize(p), false));
+        let changes: Vec<(String, bool)> = changed.chain(removed).collect();
+        let Some(first) = changes.first() else { return };
+        let root = batch.project.as_deref().map(paths::normalize);
+        let Some(at) = self.projects.iter().position(|p| match &root {
+            Some(root) => p.root == *root,
+            None => paths::is_within(&p.root, &first.0),
+        }) else {
+            return;
+        };
+        let Some(host) = host::project_of(&paths::join(&self.projects[at].root, "manifest.json")) else { return };
+        if changes.iter().any(|(path, _)| paths::name(path) == "manifest.json") {
+            self.discover(at, &host);
+        }
+        for gauge in &mut self.projects[at].gauge {
+            let mut reconfigure = false;
+            let mut touched = 0usize;
+            for (path, exists) in &changes {
+                let Some(rel) = gauge.relative(path) else { continue };
+                if paths::extension(rel) == "properties" && paths::is_within(&gauge.config.env_dir, rel) {
+                    reconfigure = true;
+                } else if gauge.config.kind_of(rel).is_some() {
+                    touched += 1;
+                    if touched > 500 {
+                        // Too much to read in one go (a branch switch): look at everything again.
+                        gauge.recheck();
+                    } else if *exists {
+                        gauge.refresh(&host, rel, true);
+                    } else {
+                        gauge.forget(rel);
+                    }
+                } else {
+                    gauge.csv.remove(rel);
+                }
+            }
+            if reconfigure && let Some(config) = Config::load(&host, &gauge.prefix) {
+                gauge.configure(config);
+            }
+            if gauge.is_settled() && gauge.modified {
+                gauge.save();
+            }
+        }
+    }
+
+    pub fn project_closed(&mut self, root: &str) {
+        let root = paths::normalize(root);
+        self.projects.retain(|p| p.root != root);
+    }
+
+    /// Looks at every known project again, as after a change of settings.
+    pub fn reload(&mut self) {
+        self.projects.clear();
+    }
+}
+
+impl GaugeProject {
+    /// Without file events: looks at the files again when the project changed, at most every
+    /// two seconds.
+    fn poll(&mut self, host: &Project) {
+        if !self.listed || self.checked.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        if host.generation().unwrap_or(0) != self.generation {
+            if let Some(config) = Config::load(host, &self.prefix) {
+                self.configure(config);
+            }
+            self.recheck();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openidea_plugin::mock::MockHost;
+
+    const SPEC: &str = "# Search\ntags: web, smoke\n\n## Find a word\ntags: fast\n* Open \"https://example.org\"\n* Search for \"gauge\" in <site>\n* Undefined step\n\n## Another\n* Login as \"admin\"\n";
+    const CONCEPT: &str = "# Login as <user>\n* Open \"https://example.org/login\"\n* Type <user>\n";
+    const JAVA: &str = "class Steps {\n    @Step(\"Open <url>\")\n    public void open(String url) {}\n\n    @Step({\"Search for <query> in <site>\", \"Find <query> on <site>\"})\n    public void search(String query, String site) {}\n\n    @Step(\"Type <text>\")\n    public void type(String text) {}\n}\n";
+
+    fn project(mock: &MockHost) {
+        mock.add_file("manifest.json", r#"{"Language": "java", "Plugins": ["html-report"]}"#);
+        mock.add_file("env/default/default.properties", "gauge_reports_dir = reports\noverwrite_reports = true\n");
+        mock.add_file("env/ci/ci.properties", "x = y\n");
+        mock.add_file("specs/search.spec", SPEC);
+        mock.add_file("specs/concepts/login.cpt", CONCEPT);
+        mock.add_file("src/test/java/Steps.java", JAVA);
+        mock.add_file("README.md", "# Not a specification\n* nor a step\n");
+    }
+
+    fn far() -> Instant {
+        Instant::now() + Duration::from_secs(60)
+    }
+
+    #[test]
+    fn reads_the_configuration() {
+        let mock = MockHost::install();
+        project(&mock);
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").expect("a Gauge project");
+        assert_eq!(located.rel, "specs/search.spec");
+        let config = &located.gauge.config;
+        assert_eq!(config.runner, "java");
+        assert_eq!(config.plugins, ["html-report"]);
+        assert_eq!(config.environments, ["ci", "default"]);
+        assert_eq!(config.specs_dirs, ["specs"]);
+        assert_eq!(config.spec_extensions, ["spec", "md"]);
+        assert!(!config.multiline_steps);
+        assert_eq!(config.kind_of("specs/a.spec"), Some(Kind::Spec));
+        assert_eq!(config.kind_of("elsewhere/a.spec"), Some(Kind::Spec));
+        assert_eq!(config.kind_of("specs/a.md"), Some(Kind::Spec));
+        assert_eq!(config.kind_of("README.md"), None);
+        assert_eq!(config.kind_of("a/b.cpt"), Some(Kind::Concept));
+        assert_eq!(config.kind_of("src/A.java"), Some(Kind::Impl(Lang::Java)));
+        assert_eq!(config.kind_of("src/a.py"), None);
+        assert_eq!(located.gauge.root(), "/project");
+    }
+
+    #[test]
+    fn settings_of_the_default_environment() {
+        let properties = props::parse(
+            "gauge_specs_dir = ./specs/, more/specs\ngauge_concepts_dir = concepts\ngauge_spec_file_extensions = .spec\n\
+             gauge_data_dir = data\nallow_multiline_step = true\nSTEP_IMPL_DIR = tests, lib/steps\ncsv_delimiter = ;\n",
+        );
+        let config = Config::from_parts("js".into(), vec![], "env".into(), vec![], properties);
+        assert_eq!(config.specs_dirs, ["specs", "more/specs"]);
+        assert_eq!(config.concepts_dirs, ["concepts"]);
+        assert_eq!(config.spec_extensions, ["spec"]);
+        assert_eq!(config.data_dir, "data");
+        assert_eq!(config.impl_dirs, ["tests", "lib/steps"]);
+        assert_eq!(config.csv_delimiter, ";");
+        assert!(config.multiline_steps);
+        assert_eq!(config.kind_of("specs/a.md"), None);
+        assert_eq!(config.kind_of("tests/a.js"), Some(Kind::Impl(Lang::JavaScript)));
+        assert_eq!(config.kind_of("src/a.js"), None);
+        assert!(config.reads_concepts_of("concepts/a.cpt") && config.reads_concepts_of("specs/a.cpt"));
+        assert!(!config.reads_concepts_of("other/a.cpt"));
+    }
+
+    #[test]
+    fn builds_the_catalog() {
+        let mock = MockHost::install();
+        project(&mock);
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        assert!(!gauge.is_complete());
+        assert!(gauge.pump(&host, far()));
+        assert!(gauge.is_complete() && gauge.is_settled());
+        assert_eq!(gauge.file_count(), 3);
+
+        let open = gauge.definitions("Open {}");
+        assert_eq!(open.len(), 1);
+        assert_eq!((open[0].file.as_str(), open[0].line, open[0].concept), ("src/test/java/Steps.java", 1, false));
+        assert_eq!((open[0].start, open[0].end), (11, 21));
+        assert_eq!(open[0].name.as_deref(), Some("open"));
+        assert_eq!(open[0].params, ["url"]);
+
+        let login = gauge.definitions("Login as {}");
+        assert!(login[0].concept);
+        assert_eq!(
+            (login[0].file.as_str(), login[0].line, login[0].start, login[0].end),
+            ("specs/concepts/login.cpt", 0, 2, 17)
+        );
+        assert!(gauge.is_defined("Find {} on {}"), "an alias is a step of its own");
+        assert!(!gauge.is_defined("Undefined step"));
+        assert!(gauge.is_used("Type {}"), "a step used by a concept is used");
+        assert!(!gauge.is_used("Find {} on {}"));
+        assert_eq!(gauge.undefined_steps(), [("Undefined step".to_owned(), "Undefined step".to_owned())]);
+        assert_eq!(gauge.tags(), ["fast", "smoke", "web"]);
+        let specs: Vec<_> =
+            gauge.specs().map(|(file, spec)| (file, spec.heading.as_str(), spec.scenarios.len())).collect();
+        assert_eq!(specs, [("specs/search.spec", "Search", 2)]);
+        assert_eq!(gauge.implementation_files(), [("src/test/java/Steps.java".to_owned(), 4)]);
+        assert_eq!(gauge.concepts().count(), 1);
+        assert_eq!(gauge.implementations().count(), 4);
+    }
+
+    #[test]
+    fn the_catalog_survives_a_new_instance() {
+        let mock = MockHost::install();
+        project(&mock);
+        {
+            let mut workspace = Workspace::default();
+            let located = workspace.locate("/project/specs/search.spec").unwrap();
+            located.gauge.pump(&located.host, far());
+        }
+        assert!(mock.storage().contains_key("catalog:/project"));
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        assert!(located.gauge.is_complete(), "what was stored is usable at once");
+        assert!(!located.gauge.is_settled(), "but the files are checked again");
+        assert!(located.gauge.is_defined("Open {}"));
+    }
+
+    #[test]
+    fn follows_file_changes() {
+        let mock = MockHost::install();
+        project(&mock);
+        let mut workspace = Workspace::default();
+        {
+            let located = workspace.locate("/project/specs/search.spec").unwrap();
+            located.gauge.pump(&located.host, far());
+        }
+        assert!(mock.path_subscriptions().contains_key("files-changed"));
+        mock.add_file("specs/concepts/login.cpt", "# Sign in as <user>\n* Type <user>\n");
+        mock.add_file("specs/new.spec", "# New\n## S\n* Sign in as \"x\"\n");
+        workspace.files_changed(&FilesChanged {
+            project: Some("/project".into()),
+            generation: Some(2),
+            created: vec!["/project/specs/new.spec".into()],
+            modified: vec!["/project/specs/concepts/login.cpt".into()],
+            removed: vec!["/project/src/test/java/Steps.java".into()],
+        });
+        let located = workspace.locate("/project/specs/new.spec").unwrap();
+        let gauge = located.gauge;
+        assert!(gauge.is_defined("Sign in as {}") && !gauge.is_defined("Login as {}"));
+        assert!(!gauge.is_defined("Open {}"), "the implementations went with their file");
+        assert_eq!(gauge.specs().count(), 2);
+    }
+
+    #[test]
+    fn unsaved_text_counts() {
+        let mock = MockHost::install();
+        project(&mock);
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/concepts/login.cpt").unwrap();
+        located.gauge.pump(&located.host, far());
+        located.gauge.note_text(&located.rel, "# Log in as <user>\n* Type <user>\n");
+        assert!(located.gauge.is_defined("Log in as {}") && !located.gauge.is_defined("Login as {}"));
+    }
+
+    #[test]
+    fn nested_and_missing_projects() {
+        let mock = MockHost::install();
+        mock.add_file("web/manifest.json", r#"{"name": "a web app manifest"}"#);
+        mock.add_file("tests/e2e/manifest.json", r#"{"Language": "python"}"#);
+        mock.add_file("tests/e2e/specs/a.spec", "# A\n## S\n* Step one\n");
+        mock.add_file("tests/e2e/step_impl/steps.py", "@step(\"Step one\")\ndef one():\n    pass\n");
+        mock.add_file("src/app.py", "@step(\"Not in the Gauge project\")\ndef x(): pass\n");
+        let mut workspace = Workspace::default();
+        assert!(workspace.locate("/project/src/app.py").is_none());
+        assert_eq!(workspace.knows("/project/src/app.py"), Some(false));
+        assert_eq!(workspace.knows("/project/src/new.spec"), None);
+        assert_eq!(workspace.knows("/elsewhere/a.py"), None);
+        assert!(workspace.at_root("/project").is_none());
+        let located = workspace.locate("/project/tests/e2e/specs/a.spec").unwrap();
+        assert_eq!((located.gauge.prefix.as_str(), located.rel.as_str()), ("tests/e2e", "specs/a.spec"));
+        located.gauge.pump(&located.host, far());
+        assert!(located.gauge.is_defined("Step one"));
+        assert!(!located.gauge.is_defined("Not in the Gauge project"));
+        assert_eq!(located.gauge.absolute("specs/a.spec"), "/project/tests/e2e/specs/a.spec");
+    }
+
+    #[test]
+    fn data_files() {
+        let mock = MockHost::install();
+        project(&mock);
+        mock.add_file("data/users.csv", "\u{feff}name, \"full, name\" ,age\nalice,Alice A,3\n");
+        mock.add_file("data/notes.txt", "hello");
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let host = located.host;
+        let files = located.gauge.files(&host);
+        assert_eq!(
+            files.csv_headers("data/users.csv"),
+            Resolved::Known(vec!["name".to_owned(), "full, name".to_owned(), "age".to_owned()])
+        );
+        assert_eq!(files.file("data/notes.txt"), Resolved::Known(()));
+        assert_eq!(files.file("data/none.txt"), Resolved::Missing("File /project/data/none.txt doesn't exist.".into()));
+        assert!(matches!(files.csv_headers("none.csv"), Resolved::Missing(_)));
+        assert_eq!(files.file("../outside.txt"), Resolved::Unknown);
+    }
+}
