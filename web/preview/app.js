@@ -56,6 +56,8 @@
     "The scenario runs once for each row.": "Scenario chạy một lần cho mỗi dòng.",
     "Not every step is shown: the specification is very long.": "Không hiển thị hết các step: specification quá dài.",
     "inline table": "bảng trong file",
+    "Hide the content": "Ẩn nội dung",
+    "Show the content": "Hiện nội dung",
     "no column": "không có cột",
     "text": "văn bản",
   };
@@ -71,7 +73,8 @@
     row: 0,
     scenarioRows: new Map(), // scenario name → row
     values: true,
-    open: new Set(), // expanded concepts and special parameters, by step path
+    open: new Set(), // expanded concepts, by step path
+    shut: new Set(), // special parameters whose content is folded, by step path
     concepts: false,
     closed: new Set(), // data panels whose table is hidden
     filters: new Map(), // data panel → filter text
@@ -179,13 +182,15 @@
   };
 
   /** A cell of a table: `<name>` in a step's table is a dynamic parameter. */
-  const cellContent = (cell, scope) => {
-    const name = scope && /^<([^<>:]+)>$/.exec(cell)?.[1]?.trim();
+  const cellContent = (cell, scope, special) => {
+    const inner = /^<([^<>]+)>$/.exec(cell)?.[1]?.trim();
+    if (inner && special && state.model.files?.[inner]) return special(inner);
+    const name = scope && inner && !inner.includes(":") ? inner : null;
     return name ? dynamic(name, scope) : cell;
   };
 
   const tableEl = (data, options = {}) => {
-    const { id, selected, onPick, scope, filter } = options;
+    const { id, selected, onPick, scope, filter, special } = options;
     const rows = rowsOf(data);
     const needle = (filter ?? "").trim().toLowerCase();
     const body = [];
@@ -204,7 +209,7 @@
             h(
               "td",
               { title: cells[column] ?? "", dataset: id ? { col: `${id}:${column}` } : null },
-              cellContent(cells[column] ?? "", scope),
+              cellContent(cells[column] ?? "", scope, special),
             ),
           ),
         ),
@@ -387,6 +392,24 @@
     // Every concept is open or closed with the bar's switch; one click flips a single one.
     const expanded = Boolean(steps) && state.concepts !== state.open.has(conceptKey);
     const under = [];
+    // What a `<table:…>` or `<file:…>` names is shown under the step; a click on it folds it.
+    const specialChip = (value, key) => {
+      const entry = state.model.files?.[value];
+      const shown = !state.shut.has(key);
+      if (shown) under.push(specialPanel(value));
+      return h(
+        "button",
+        {
+          class: `special${entry?.error ? " bad" : ""}${shown ? " on" : ""}`,
+          title: entry?.error ?? (shown ? t("Hide the content") : t("Show the content")),
+          onclick: () => {
+            shown ? state.shut.add(key) : state.shut.delete(key);
+            render();
+          },
+        },
+        `${shown ? "▾" : "▸"} <${value}>`,
+      );
+    };
     const text = step.parts.map((part, index) => {
       switch (part.k) {
         case "t":
@@ -395,26 +418,22 @@
           return h("span", { class: "static", title: part.p ? `<${part.p}>` : null }, `"${part.v}"`);
         case "d":
           return dynamic(part.v, scope, part.p);
-        case "x": {
-          const key = `${path}:x${index}`;
-          const entry = state.model.files?.[part.v];
-          if (state.open.has(key)) under.push(specialPanel(part.v));
-          return h(
-            "button",
-            {
-              class: `special${entry?.error ? " bad" : ""}${state.open.has(key) ? " on" : ""}`,
-              title: entry?.error ?? (entry?.kind === "table" ? count(entry) : entry?.path),
-              onclick: () => toggle(key),
-            },
-            `<${part.v}>`,
-          );
-        }
+        case "x":
+          return specialChip(part.v, `${path}:x${index}`);
         default:
           return h("span", { class: "dynamic" }, `<${part.v}>`);
       }
     });
     if (step.table) {
-      under.push(h("div", { class: "data" }, tableEl(step.table, { scope: state.values ? scope : null }), truncated(step.table)));
+      // The table first, then what its cells name.
+      const before = under.length;
+      const inTable = h(
+        "div",
+        { class: "data" },
+        tableEl(step.table, { scope: state.values ? scope : null, special: (value) => specialChip(value, `${path}:t:${value}`) }),
+        truncated(step.table),
+      );
+      under.push(inTable, ...under.splice(before));
     }
     if (step.block != null) under.push(h("pre", { class: "block" }, step.block));
     const mark = steps

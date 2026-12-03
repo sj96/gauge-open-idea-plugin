@@ -122,18 +122,23 @@ async function preview(browser) {
   ], "concept");
 
   scenario("P6", "Xem dữ liệu của `<table:…>` và `<file:…>`, bảng trong step", "Không rời spec vẫn đọc được bảng CSV và nội dung file mà step nhận.");
-  await page.locator(".special").nth(0).click();
-  await page.locator(".special").nth(1).click();
   await page.locator(".scenario").nth(1).scrollIntoViewIfNeeded();
   const under = (await page.locator(".scenario").nth(1).locator(".under").allInnerTexts()).join(" | ");
-  await step(v, "Bấm `<table:shipping_fees.csv>` rồi `<file:invoice_note.txt>`.", [
+  await step(v, "Cuộn tới scenario `Tính phí giao hàng` — không bấm gì.", [
     ["Bảng phí hiện 4 dòng × 3 cột, có dữ liệu", under.includes("4 dòng × 3 cột") && under.includes("Đà Nẵng") && under.includes("25000"), under.slice(0, 200)],
     ["Nội dung file text hiện ngay dưới step", under.includes("Hoá đơn điện tử sẽ được gửi qua email") && under.includes("3 dòng"), under.slice(-200)],
   ], "table-file");
+  await page.locator(".scenario").nth(1).locator(".special").first().click();
+  const folded = (await page.locator(".scenario").nth(1).locator(".under").allInnerTexts()).join(" | ");
+  await step(v, "Bấm vào `<table:shipping_fees.csv>` để gập lại.", [
+    ["Bảng phí được gập, nội dung file text vẫn hiện", !folded.includes("25000") && folded.includes("Hoá đơn điện tử"), folded.slice(0, 200)],
+  ], "gap-lai");
   await page.locator(".scenario").first().scrollIntoViewIfNeeded();
-  const inline = await page.locator(".scenario").first().locator(".under table").innerText();
+  const inline = await page.locator(".scenario").first().locator(".under table").first().innerText();
+  const cellFile = await page.locator(".scenario").first().locator(".under").innerText();
   await step(v, "Xem bảng viết kèm step `Hoá đơn hiển thị các dòng`.", [
     ["Ô `<name>`, `<city>`, `<tier>` trong bảng cũng được điền theo dòng đang chọn", inline.includes("Giang Võ") && inline.includes("Cần Thơ") && inline.includes("member") && inline.includes("website"), inline],
+    ["Ô `<file:invoice_note.txt>` trong bảng hiện nội dung file ngay dưới bảng", inline.includes("<file:invoice_note.txt>") && cellFile.includes("Cảm ơn quý khách đã mua hàng"), cellFile.slice(-200)],
   ], "bang-trong-step");
 
   scenario("P7", "Phát hiện chỗ sai trước khi chạy", "Tham số không khớp cột nào và step chưa cài đặt phải nổi bật ngay trong preview.");
@@ -152,7 +157,7 @@ async function preview(browser) {
   const runScenario = last(v);
   await step(v, "Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.", [
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
-    ["Plugin chạy đúng scenario (dòng 23 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:23"), runScenario],
+    ["Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:24"), runScenario],
   ]);
   await page.locator(".scenario").nth(1).locator("h2").click();
   const openScenario = last(v);
@@ -162,7 +167,7 @@ async function preview(browser) {
   await page.locator(".data .src").first().click();
   const openCsv = last(v);
   await step(v, "Bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.", [
-    ["Mở spec tại dòng của scenario", openScenario.includes("specs/orders/checkout.spec:23"), openScenario],
+    ["Mở spec tại dòng của scenario", openScenario.includes("specs/orders/checkout.spec:24"), openScenario],
     ["Mở file concept tại định nghĩa", openConcept.includes("specs/concepts/shop.cpt:1"), openConcept],
     ["Mở file CSV", openCsv.includes("data/customers.csv:1"), openCsv],
   ]);

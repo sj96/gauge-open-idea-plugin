@@ -251,6 +251,20 @@ impl Builder<'_> {
             }
             Value::Object(map)
         });
+        // A cell may name a file as well: `<file:note.txt>`, `<table:fees.csv>`.
+        let named: Vec<String> = table
+            .iter()
+            .filter_map(|t| t["rows"].as_array())
+            .flatten()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter_map(|cell| cell.as_str()?.strip_prefix('<')?.strip_suffix('>'))
+            .filter(|inner| step::special(inner).is_some_and(|(kind, _)| step::is_known_special(kind)))
+            .map(str::to_owned)
+            .collect();
+        for inner in named {
+            self.special(&inner);
+        }
         for part in &step.text.parts {
             let piece = match part.kind {
                 PartKind::Text => json!({ "k": "t", "v": part.value }),
@@ -481,6 +495,9 @@ mod tests {
         assert!(model["files"]["table:missing.csv"]["error"].as_str().unwrap().contains("missing.csv"));
         let table = &model["files"]["table:users.csv"];
         assert_eq!((table["kind"].as_str(), table["headers"][1].as_str()), (Some("table"), Some("age")));
+        let spec = "# S\n## A\n* Fill\n   |k|v|\n   |-|-|\n   |note|<file:note.txt>|\n";
+        let cells = preview(spec, &[("note.txt", "hello\n")]);
+        assert_eq!(cells["files"]["file:note.txt"]["text"], "hello\n");
         let file = &model["files"]["file:note.txt"];
         assert_eq!((file["text"].as_str(), file["lines"].as_u64()), (Some("one\ntwo\n"), Some(2)));
     }

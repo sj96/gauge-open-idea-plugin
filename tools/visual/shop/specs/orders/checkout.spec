@@ -19,6 +19,7 @@ tags: smoke, payment
    |Thành phố |<city>      |
    |Hạng      |<tier>      |
    |Kênh      |website     |
+   |Ghi chú   |<file:invoice_note.txt>|
 
 ## Tính phí giao hàng
 tags: shipping

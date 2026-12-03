@@ -22,7 +22,7 @@ trong sandbox của IDE; không cần Gauge language server.
 | Gợi ý (completion) | Step đã có cài đặt, concept, step đang được dùng ở spec khác; tham số động theo cột bảng dữ liệu / tham số concept; `file:` và `table:` kèm đường dẫn file; tag; property trong `env/*/*.properties` (kèm mô tả, giá trị mặc định, đánh dấu *thử nghiệm*). Snippet cho spec, scenario, bảng, tear down… |
 | Báo lỗi | Lỗi cú pháp giống `gauge validate` (không có heading, scenario trùng tên, header bảng trùng hoặc trống, tham số động không có trong bảng, file dữ liệu không tồn tại…), step chưa có cài đặt, step có nhiều cài đặt, concept trùng, concept tham chiếu vòng, concept chưa được dùng. |
 | Quick fix | Tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go), tạo concept, **Extract concept** từ các step đang chọn. |
-| Điều hướng | Go to Definition từ step tới cài đặt / concept, từ `<tham số>` tới cột bảng hoặc tham số concept, từ `<file:…>` tới file; marker ở lề; hover xem cài đặt hoặc nội dung concept; tô sáng các chỗ dùng cùng step / tham số; link tới file dữ liệu. |
+| Điều hướng | Go to Definition từ step tới cài đặt / concept, từ `<tham số>` tới cột bảng hoặc tham số concept, từ `<file:…>` tới file; marker ở lề; hover xem cài đặt hoặc nội dung concept; hover lên `<table:…>`, `<file:…>` hoặc dòng `table: file.csv` xem ngay các dòng đầu của bảng / file; tô sáng các chỗ dùng cùng step / tham số; link tới file dữ liệu. |
 | Find Usages, Rename | Qua chỉ mục toàn dự án của IDE: hoạt động cả trong file mã nguồn cài đặt step. Đổi tên từng phần chữ của step đồng thời ở mọi nơi dùng và nơi định nghĩa; đổi tên tham số concept, cột bảng, tag. Lệnh **Gauge: Rename Step…** gọi `gauge refactor`. |
 | Format | Giống `gauge format` (căn bảng, chuẩn hoá heading, tag, dòng trống). Chọn trong *Settings › Editor › Code Style › Formatter › Plugin Formatters*, hoặc dùng lệnh **Gauge: Format Specification**. |
 
@@ -55,8 +55,8 @@ Preview / Preview Only* trên thanh tab, giống Markdown). Preview cập nhật
 - **Giá trị / Tham số**: chuyển giữa giá trị thật và tên tham số như viết trong file. Rê chuột
   lên một giá trị để thấy nó đến từ cột nào; tham số không khớp cột nào được gạch chân cảnh báo.
 - **Bảng và file**: bảng CSV lớn có lọc dòng, header cố định, cuộn riêng, thẻ tóm tắt dòng
-  đang chọn. Bấm vào `<table:file.csv>` hoặc `<file:path>` trong step để xem bảng / nội dung
-  file ngay bên dưới; bảng viết kèm step và khối `"""` hiện ngay dưới step, ô `<tên>` trong
+  đang chọn. Bảng của `<table:file.csv>` và nội dung của `<file:path>` hiện sẵn ngay dưới step
+  (kể cả khi nằm trong ô của bảng viết kèm step); bấm vào tham số để gập lại; bảng viết kèm step và khối `"""` hiện ngay dưới step, ô `<tên>` trong
   bảng cũng được điền giá trị. CSV đọc theo `csv_delimiter` và `gauge_data_dir`.
 - **Concept**: bấm ▸ để mở concept ra các step bên trong, tham số của concept được thay bằng
   đối số của step gọi nó (và tiếp tục điền theo dòng dữ liệu). Nút **Concept** mở / thu tất cả.

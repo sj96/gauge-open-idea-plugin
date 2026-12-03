@@ -137,7 +137,74 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
     out
 }
 
+/// Rows, columns and lines of a data file a hover shows.
+const HOVER_ROWS: usize = 8;
+const HOVER_COLUMNS: usize = 8;
+const HOVER_LINES: usize = 12;
+const HOVER_CELL: usize = 40;
+
+fn short(text: &str, limit: usize) -> String {
+    let text = text.replace(['\n', '\r'], " ").replace('|', "\\|");
+    match text.char_indices().nth(limit) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
+}
+
+/// The content of a data file, for a hover: the first rows of a CSV file as a table, or the
+/// first lines of a text file.
+fn data_preview(ctx: &Ctx, table: bool, path: &str) -> String {
+    let (Some(gauge), Some(host)) = (ctx.gauge, ctx.host.as_ref()) else { return String::new() };
+    let (rel, text) = match gauge.read_data(host, path) {
+        Ok(read) => read,
+        Err(why) => return format!("\n\n⚠ {why}"),
+    };
+    let mut out = format!("\n\n`{}`", gauge.absolute(&rel));
+    if !table {
+        let lines: Vec<&str> = text.lines().collect();
+        let shown: Vec<String> = lines.iter().take(HOVER_LINES).map(|l| short(l, 120).replace("\\|", "|")).collect();
+        out.push_str(&format!(" — {} {}\n\n```text\n{}\n```", lines.len(), tr("lines", "dòng"), shown.join("\n")));
+        if lines.len() > HOVER_LINES {
+            out.push_str(&format!("\n\n… {} {}", lines.len() - HOVER_LINES, tr("more lines", "dòng nữa")));
+        }
+        return out;
+    }
+    let mut records = crate::preview::csv_records(&text, &gauge.config.csv_delimiter).into_iter();
+    let headers = records.next().unwrap_or_default();
+    let rows: Vec<Vec<String>> = records.collect();
+    out.push_str(&format!(" — {} {} × {} {}\n\n", rows.len(), tr("rows", "dòng"), headers.len(), tr("columns", "cột")));
+    let line = |cells: &[String]| -> String {
+        let mut cells: Vec<String> = (0..headers.len().min(HOVER_COLUMNS))
+            .map(|i| short(cells.get(i).map_or("", String::as_str), HOVER_CELL))
+            .collect();
+        if headers.len() > HOVER_COLUMNS {
+            cells.push("…".to_owned());
+        }
+        format!("| {} |\n", cells.join(" | "))
+    };
+    out.push_str(&line(&headers));
+    let columns = headers.len().min(HOVER_COLUMNS) + usize::from(headers.len() > HOVER_COLUMNS);
+    out.push_str(&format!("|{}\n", " --- |".repeat(columns.max(1))));
+    for row in rows.iter().take(HOVER_ROWS) {
+        out.push_str(&line(row));
+    }
+    if rows.len() > HOVER_ROWS {
+        out.push_str(&format!("\n… {} {}", rows.len() - HOVER_ROWS, tr("more rows", "dòng nữa")));
+    }
+    out
+}
+
 pub fn hover(ctx: &Ctx, at: Position) -> Option<Hover> {
+    // `table: users.csv`: the rows the specification or the scenario runs on.
+    if let Some((token, crate::gauge::parse::Role::DataTable)) = ctx.doc.token_at(at.line as usize) {
+        let path = ctx.text.get(token.text.clone()).unwrap_or_default().trim();
+        let about = tr(
+            "data table: the scenarios run once for each row",
+            "bảng dữ liệu: các scenario chạy một lần cho mỗi dòng",
+        );
+        let text = format!("**table** — {about}{}", data_preview(ctx, true, path));
+        return Some(Hover::new(text).range(ctx.range(token.text.clone())));
+    }
     match target_at(ctx, at)? {
         Target::Dynamic(step, part) => {
             let text = match (source_of(ctx, step.line, &part.value), ctx.kind) {
@@ -152,9 +219,7 @@ pub fn hover(ctx: &Ctx, at: Position) -> Option<Hover> {
                 "table" => format!("**table** — {}", tr("the rows of a CSV file", "các dòng của một file CSV")),
                 _ => format!("**file** — {}", tr("the text of a file", "nội dung của một file")),
             };
-            if let Some(file) = data_file(ctx, &path) {
-                text.push_str(&format!("\n\n`{file}`"));
-            }
+            text.push_str(&data_preview(ctx, prefix == "table", &path));
             Some(Hover::new(text).range(ctx.range(part.span.clone())))
         }
         Target::Step(step) if step.is_valid() => {
@@ -338,6 +403,8 @@ mod tests {
         host.add_file("src/A.java", JAVA);
         host.add_file("specs/c.cpt", CPT);
         host.add_file("specs/a.spec", SPEC);
+        host.add_file("data/a.txt", "one\ntwo\n");
+        host.add_file("users.csv", "name,note\namy,\"a|b\"\nbob,x\n");
         let mut workspace = Workspace::default();
         let mut cache = None;
         let ctx =
@@ -356,6 +423,24 @@ mod tests {
             let column = at(8, 10);
             assert_eq!((column[0].path.as_str(), column[0].range.start.line), ("/project/specs/a.spec", 2));
             assert_eq!(at(9, 12)[0].path, "/project/data/a.txt");
+        });
+    }
+
+    #[test]
+    fn shows_the_content_of_data_files() {
+        with("specs/a.spec", SPEC, |ctx| {
+            let file = hover(ctx, Position::new(9, 12)).unwrap().markdown;
+            assert!(file.contains("`/project/data/a.txt` — 2 lines\n\n```text\none\ntwo\n```"), "{file}");
+        });
+        let spec = "# S\ntable: users.csv\n\n## A\n* Load <table:users.csv> and <table:none.csv>\n";
+        with("specs/b.spec", spec, |ctx| {
+            let rows = "| name | note |\n| --- | --- |\n| amy | a\\|b |\n| bob | x |\n";
+            let data = hover(ctx, Position::new(1, 9)).unwrap().markdown;
+            assert!(data.contains("2 rows × 2 columns") && data.contains(rows), "{data}");
+            let table = hover(ctx, Position::new(4, 12)).unwrap().markdown;
+            assert!(table.starts_with("**table**") && table.contains(rows), "{table}");
+            let missing = hover(ctx, Position::new(4, 34)).unwrap().markdown;
+            assert!(missing.contains("none.csv doesn't exist"), "{missing}");
         });
     }
 

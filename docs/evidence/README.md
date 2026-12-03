@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 65/65 điều kiểm tra đạt.
+**Kết quả:** 67/67 điều kiểm tra đạt.
 
 ## P1. Mở spec data-driven và đọc step với dữ liệu thật
 
@@ -88,16 +88,22 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 *Kỳ vọng của người dùng:* Không rời spec vẫn đọc được bảng CSV và nội dung file mà step nhận.
 
-1. **Thao tác:** Bấm `<table:shipping_fees.csv>` rồi `<file:invoice_note.txt>`.
+1. **Thao tác:** Cuộn tới scenario `Tính phí giao hàng` — không bấm gì.
    - ✅ Bảng phí hiện 4 dòng × 3 cột, có dữ liệu
    - ✅ Nội dung file text hiện ngay dưới step
 
    ![P6 bước 1](P6-1-table-file.png)
 
-2. **Thao tác:** Xem bảng viết kèm step `Hoá đơn hiển thị các dòng`.
-   - ✅ Ô `<name>`, `<city>`, `<tier>` trong bảng cũng được điền theo dòng đang chọn
+2. **Thao tác:** Bấm vào `<table:shipping_fees.csv>` để gập lại.
+   - ✅ Bảng phí được gập, nội dung file text vẫn hiện
 
-   ![P6 bước 2](P6-2-bang-trong-step.png)
+   ![P6 bước 2](P6-2-gap-lai.png)
+
+3. **Thao tác:** Xem bảng viết kèm step `Hoá đơn hiển thị các dòng`.
+   - ✅ Ô `<name>`, `<city>`, `<tier>` trong bảng cũng được điền theo dòng đang chọn
+   - ✅ Ô `<file:invoice_note.txt>` trong bảng hiện nội dung file ngay dưới bảng
+
+   ![P6 bước 3](P6-3-bang-trong-step.png)
 
 ## P7. Phát hiện chỗ sai trước khi chạy
 
@@ -116,7 +122,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 1. **Thao tác:** Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.
    - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
-   - ✅ Plugin chạy đúng scenario (dòng 23 của file) với dòng dữ liệu 5
+   - ✅ Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5
 
 2. **Thao tác:** Bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.
    - ✅ Mở spec tại dòng của scenario
