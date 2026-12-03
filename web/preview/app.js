@@ -35,10 +35,9 @@
     "columns": "cột",
     "Row": "Dòng",
     "of": "trên",
-    "First row": "Dòng đầu",
+    "Type a row number, Enter": "Gõ số dòng rồi Enter",
     "Previous row (←)": "Dòng trước (←)",
     "Next row (→)": "Dòng sau (→)",
-    "Last row": "Dòng cuối",
     "Hide the table": "Ẩn bảng",
     "Show the table": "Hiện bảng",
     "Filter rows…": "Lọc dòng…",
@@ -266,20 +265,25 @@
 
   const count = (data) => `${data.total ?? rowsOf(data).length} ${t("rows")} × ${(data.headers ?? []).length} ${t("columns")}`;
 
-  /** ⏮ ◀ Row n of N ▶ ⏭ */
+  /** ‹ Row n / N › — chevrons, so that nothing here looks like the green "run" triangle. */
   const rowNav = (data, row, setRow) => {
     const rows = rowsOf(data);
     const go = (to) => setRow(clampRow(data, to));
     return h(
       "span",
       { class: "nav" },
-      h("button", { class: "btn icon", title: t("First row"), disabled: row <= 0, onclick: () => go(0) }, "⏮"),
-      h("button", { class: "btn icon", title: t("Previous row (←)"), disabled: row <= 0, onclick: () => go(row - 1) }, "◀"),
-      h("span", { class: "of" }, t("Row")),
-      h("input", { type: "number", min: 1, max: rows.length, value: row + 1, onchange: (e) => go(Number(e.target.value) - 1) }),
-      h("span", { class: "of" }, `${t("of")} ${rows.length}`),
-      h("button", { class: "btn icon", title: t("Next row (→)"), disabled: row >= rows.length - 1, onclick: () => go(row + 1) }, "▶"),
-      h("button", { class: "btn icon", title: t("Last row"), disabled: row >= rows.length - 1, onclick: () => go(rows.length - 1) }, "⏭"),
+      h("button", { class: "btn step", title: t("Previous row (←)"), disabled: row <= 0, onclick: () => go(row - 1) }, "‹"),
+      h("label", { class: "at" },
+        h("span", { class: "of" }, t("Row")),
+        h("input", {
+          type: "number", min: 1, max: rows.length, value: row + 1,
+          title: t("Type a row number, Enter"),
+          onfocus: (e) => e.target.select(),
+          onchange: (e) => go(Number(e.target.value) - 1),
+        }),
+        h("span", { class: "of" }, `/ ${rows.length}`),
+      ),
+      h("button", { class: "btn step", title: t("Next row (→)"), disabled: row >= rows.length - 1, onclick: () => go(row + 1) }, "›"),
     );
   };
 

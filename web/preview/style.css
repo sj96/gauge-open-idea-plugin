@@ -240,21 +240,43 @@ h3 {
 .nav {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+}
+.nav .btn.step {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 1.25em;
+  line-height: 1;
+  font-weight: 600;
+}
+.nav .at {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .nav input {
-  width: 4.2em;
+  width: 3.4em;
+  height: 26px;
   font: inherit;
-  color: inherit;
-  text-align: right;
-  padding: 1px 5px;
+  font-weight: 600;
+  color: var(--fg-strong);
+  text-align: center;
+  padding: 0 2px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg-input);
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.nav input::-webkit-inner-spin-button,
+.nav input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 .nav .of {
   color: var(--fg-muted);
-  padding: 0 4px 0 2px;
   white-space: nowrap;
 }
 /* The chosen row as a record: column name and value, every column, wrapping. */
