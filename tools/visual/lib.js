@@ -56,7 +56,13 @@ async function openPage(browser, { view, project, editor, locale = "en", theme =
   if (frame) {
     const query = new URLSearchParams({ ...frame, page: url, project: path.basename(project), file: path.basename(editor ?? "") });
     await page.goto("file://" + path.join(__dirname, "frame.html") + "?" + query);
-    if (editor) await page.evaluate((code) => window.__code(code), fs.readFileSync(path.join(project, editor), "utf8"));
+    if (editor) {
+      // The colours of the code are the plugin's own answer to the editor.
+      const { spawnSync } = require("child_process");
+      const run = spawnSync(path.join(ROOT, "target/debug/examples/bridge"), [project, locale], { input: JSON.stringify({ features: { file: editor } }) + "\n", encoding: "utf8" });
+      const answer = JSON.parse(run.stdout.trim().split("\n").pop());
+      await page.evaluate(([code, tokens]) => window.__code(code, tokens), [answer.text, answer.tokens]);
+    }
     inner = page.frames().find((f) => f.url() === url) ?? (await page.waitForEvent("framenavigated", (f) => f.url() === url));
   } else await page.goto(url);
   const changed = () => page.evaluate(() => window.__fromPlugin('{"op":"changed"}'));

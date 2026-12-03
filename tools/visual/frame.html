@@ -24,6 +24,9 @@
   .work.tab .code { display: none; }
   .work.tab .tool-window { flex: 1; }
   iframe { flex: 1; border: 0; width: 100%; }
+  pre i { font-style: normal; }
+  .keyword, .tag { color: #0033b3; } .string, .string-special { color: #067d17; } .function { color: #00627a; }
+  .property { color: #871094; } .attribute { color: #9e880d; } .builtin { color: #000080; } .comment { color: #8c8c8c; }
 </style>
 <div class="chrome"><b id="project"></b><span id="where"></span><span class="note">Stand-in for the IDE window — only the framed page is the plugin's</span></div>
 <div class="work" id="work">
@@ -41,8 +44,22 @@
   document.getElementById("button").textContent = q.get("button") || "";
   if (!q.get("button")) document.getElementById("button").remove();
   document.getElementById("page").src = q.get("page");
-  window.__code = (text) => {
+  // The code with the colours the plugin gives it (its real tokens, the Light scheme's colours).
+  window.__code = (text, tokens = []) => {
     const pre = document.getElementById("code");
-    for (const line of text.split("\n")) pre.appendChild(Object.assign(document.createElement("span"), { textContent: line || " " }));
+    let at = 0;
+    for (const line of text.split("\n")) {
+      const row = document.createElement("span");
+      const end = at + line.length;
+      let from = at;
+      for (const [a, b, kind] of tokens.filter((t) => t[1] > at && t[0] < end)) {
+        if (a > from) row.append(text.slice(from, a));
+        row.append(Object.assign(document.createElement("i"), { className: kind, textContent: text.slice(Math.max(a, at), Math.min(b, end)) }));
+        from = Math.min(b, end);
+      }
+      row.append(text.slice(from, end) || (from === at ? " " : ""));
+      pre.appendChild(row);
+      at = end + 1;
+    }
   };
 </script>

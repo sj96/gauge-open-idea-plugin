@@ -159,7 +159,8 @@ fn data_preview(ctx: &Ctx, table: bool, path: &str) -> String {
         Ok(read) => read,
         Err(why) => return format!("\n\n⚠ {why}"),
     };
-    let mut out = format!("\n\n`{}`", gauge.absolute(&rel));
+    // As the specification names it from the project: not the path on this machine.
+    let mut out = format!("\n\n`{rel}`");
     if !table {
         let lines: Vec<&str> = text.lines().collect();
         let shown: Vec<String> = lines.iter().take(HOVER_LINES).map(|l| short(l, 120).replace("\\|", "|")).collect();
@@ -430,7 +431,7 @@ mod tests {
     fn shows_the_content_of_data_files() {
         with("specs/a.spec", SPEC, |ctx| {
             let file = hover(ctx, Position::new(9, 12)).unwrap().markdown;
-            assert!(file.contains("`/project/data/a.txt` — 2 lines\n\n```text\none\ntwo\n```"), "{file}");
+            assert!(file.contains("`data/a.txt` — 2 lines\n\n```text\none\ntwo\n```"), "{file}");
         });
         let spec = "# S\ntable: users.csv\n\n## A\n* Load <table:users.csv> and <table:none.csv>\n";
         with("specs/b.spec", spec, |ctx| {

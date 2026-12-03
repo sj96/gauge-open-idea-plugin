@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- A stand-in for the IDE's tool windows and popups, to look at what the plugin answers
+     outside the text: its tree, the test tree of a run, quick fixes, formatting, Run Anything.
+     The data is the plugin's real answer; the drawing is not the IDE's. -->
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; color: #25282d; background: #e9ebef; }
+  body { display: flex; flex-direction: column; }
+  .chrome { flex: none; height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: #dfe2e8; border-bottom: 1px solid #c9cdd5; color: #5b616c; font-size: 12px; }
+  .chrome b { color: #25282d; } .chrome .note { margin-left: auto; font-style: italic; }
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px; background: #c9cdd5; }
+  .pane { background: #fff; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .pane.tall { grid-row: span 2; }
+  h4 { margin: 0; padding: 7px 10px; font-size: 12px; background: #f1f2f5; border-bottom: 1px solid #d9dce2; } h4 small { font-weight: 400; color: #747a85; margin-left: 8px; }
+  .body { padding: 6px 0; overflow: hidden; flex: 1; }
+  .li { padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .li .d { color: #8a8f99; margin-left: 8px; font-size: 12px; }
+  .ok { color: #2f9e5b; } .bad { color: #d64545; } .mute { color: #8a8f99; }
+  pre { margin: 0; padding: 4px 10px; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .cols > div > b { display: block; padding: 2px 10px; font-size: 11px; color: #747a85; text-transform: uppercase; }
+  .status { padding: 4px 10px; border-top: 1px solid #d9dce2; color: #747a85; font-size: 12px; }
+</style>
+<div class="chrome"><b>shop</b><span>tool windows and popups</span><span class="note">Stand-in for the IDE — the data is the plugin's real answer, the drawing is not OpenIDEA's</span></div>
+<div class="grid">
+  <div class="pane tall"><h4>Gauge <small>tool window (left)</small></h4><div class="body" id="tree"></div><div class="status" id="status"></div></div>
+  <div class="pane"><h4>Test results <small>from a sample of `gauge run --machine-readable` output (not a real run)</small></h4><div class="body" id="tests"></div></div>
+  <div class="pane"><h4>Quick fixes <small id="fixat"></small></h4><div class="body" id="fixes"></div><h4>Run Anything <small id="anyq"></small></h4><div class="body" id="any"></div></div>
+  <div class="pane" style="grid-column: span 2"><h4>Format <small>Gauge: Format on an untidy file</small></h4><div class="body cols"><div><b>Before</b><pre id="before"></pre></div><div><b>After</b><pre id="after"></pre></div></div></div>
+</div>
+<script>
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  window.__show = (a, b, input) => {
+    const tree = document.getElementById("tree");
+    for (const i of a.tree.items ?? []) { const li = el("div", "li", (i.parent ? "▶ " : "▾ ") + i.label); li.style.paddingLeft = (i.parent ? 28 : 10) + "px"; if (!i.parent) li.style.fontWeight = 600; li.append(el("span", "d", i.detail ?? "")); tree.append(li); }
+    document.getElementById("status").textContent = a.tree.status ?? a.tree.error ?? "";
+    const tests = document.getElementById("tests"); const rows = new Map();
+    for (const e of a.events) {
+      if (e.on === "suite" || e.on === "test") { const li = el("div", "li", "… " + e.name); li.style.paddingLeft = (e.parent ? 28 : 10) + "px"; li.append(el("span", "d", e.line != null ? `:${e.line + 1}` : "")); rows.set(e.id, { li, name: e.name }); tests.append(li); }
+      else if (e.on === "passed" || e.on === "failed") { const r = rows.get(e.id); if (!r) continue; r.li.firstChild.textContent = (e.on === "passed" ? "✔ " : "✘ ") + r.name; r.li.classList.add(e.on === "passed" ? "ok" : "bad"); r.li.append(el("span", "d", `${e.ms} ms`)); if (e.message) { const m = el("pre", "bad", e.message + (e.line != null ? `   (line ${e.line + 1})` : "")); m.style.paddingLeft = "44px"; r.li.after(m); } }
+      else if (e.on === "output") { const r = rows.get(e.id); const m = el("pre", "mute", e.text.trimEnd()); m.style.paddingLeft = "44px"; (r?.li ?? tests).after(m); }
+    }
+    const unfinished = [...rows.values()].filter((r) => r.li.firstChild.textContent.startsWith("…"));
+    for (const r of unfinished) r.li.firstChild.textContent = "▣ " + r.name;
+    document.getElementById("fixat").textContent = `at line ${input.req.panels.fix[0] + 1} of ${input.req.panels.file}`;
+    const fixes = document.getElementById("fixes"); for (const f of a.fixes) fixes.append(el("div", "li", (f.preferred ? "💡 " : "   ") + f.title)); if (!a.fixes.length) fixes.append(el("div", "li mute", "none"));
+    document.getElementById("anyq").textContent = `typed: ${input.req.panels.anything}`;
+    const any = document.getElementById("any"); for (const i of a.anything) { const li = el("div", "li", i.label); li.append(el("span", "d", i.detail ?? "")); any.append(li); }
+    document.getElementById("before").textContent = input.messy;
+    // The edits applied at their exact places (line, UTF-16 column), last one first.
+    let after = input.messy;
+    const offset = ([line, column]) => input.messy.split("\n").slice(0, line).reduce((n, l) => n + l.length + 1, 0) + column;
+    if (b.format.error) after = b.format.error;
+    else for (const e of [...b.format.edits].sort((x, y) => offset(y.from) - offset(x.from))) after = after.slice(0, offset(e.from)) + e.text + after.slice(offset(e.to));
+    document.getElementById("after").textContent = after;
+  };
+</script>

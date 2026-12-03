@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- A stand-in for the IDE's text editor, to look at what the plugin answers the editor:
+     token colours (drawn with the colours of OpenIDEA's own Light and Islands Dark schemes),
+     gutter buttons, line markers, code lenses, problems, folds, structure, the completion
+     list and the hover. The data is the plugin's real answer; the drawing is not the IDE's. -->
+<meta charset="utf-8" />
+<style>
+  :root { --bg: #fff; --fg: #080808; --panel: #f7f8fa; --line: #d9dce2; --muted: #818594; --sel: #edf3ff;
+    --keyword: #0033b3; --string: #067d17; --function: #00627a; --property: #871094; --decorator: #9e880d;
+    --tag: #0033b3; --builtin: #000080; --comment: #8c8c8c; --punct: #080808; --error: #e53935; --warning: #c28a00; }
+  :root[data-theme="dark"] { --bg: #1e1f22; --fg: #bcbec4; --panel: #2b2d30; --line: #393b40; --muted: #7a7e85; --sel: #26282e;
+    --keyword: #cf8e6d; --string: #6aab73; --function: #56a8f5; --property: #c77dbb; --decorator: #b3ae60;
+    --tag: #d5b778; --builtin: #8888c6; --comment: #7a7e85; --punct: #bcbec4; --error: #f75464; --warning: #f2c55c; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .chrome { flex: none; height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .chrome b { color: var(--fg); } .chrome .note { margin-left: auto; font-style: italic; }
+  .work { flex: 1; min-height: 0; display: flex; }
+  .editor { flex: 1; min-width: 0; overflow: hidden; position: relative; font: 13px/22px ui-monospace, Menlo, Consolas, monospace; padding-top: 6px; }
+  .row { display: flex; height: 22px; white-space: pre; }
+  .row.lens { color: var(--muted); font: 11px/18px system-ui, sans-serif; height: 18px; }
+  .num { flex: none; width: 38px; text-align: right; color: var(--muted); }
+  .gut { flex: none; width: 46px; display: flex; gap: 3px; justify-content: center; align-items: center; font: 11px system-ui; }
+  .gut .run { color: #2f9e5b; } .gut .mark { color: #3574f0; } .gut .fold { color: var(--muted); }
+  .src { flex: 1; }
+  .keyword { color: var(--keyword); } .string, .string-special { color: var(--string); } .function { color: var(--function); }
+  .property { color: var(--property); } .attribute { color: var(--decorator); } .tag { color: var(--tag); }
+  .builtin { color: var(--builtin); } .comment { color: var(--comment); } .punctuation { color: var(--punct); }
+  .Error { text-decoration: underline wavy var(--error); text-underline-offset: 3px; }
+  .Warning { text-decoration: underline wavy var(--warning); text-underline-offset: 3px; }
+  .caret { border-left: 2px solid var(--fg); margin-left: -1px; }
+  .pop { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px #0003; font: 12px/1.5 system-ui, sans-serif; max-width: 620px; }
+  .pop .item { display: flex; gap: 10px; padding: 2px 10px; white-space: nowrap; } .pop .item:first-child { background: var(--sel); }
+  .pop .item .d { color: var(--muted); margin-left: auto; padding-left: 20px; } .pop .k { color: var(--function); width: 14px; }
+  .pop.hover { padding: 8px 12px; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; }
+  .side { flex: none; width: 380px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; font-size: 12px; overflow: hidden; }
+  .side h4 { margin: 0; padding: 6px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); }
+  .side h4:first-child { border-top: 0; }
+  .side .list { padding: 4px 0; } .side .li { padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side .li .d { color: var(--muted); margin-left: 8px; } .side .sev-Error { color: var(--error); } .side .sev-Warning { color: var(--warning); }
+</style>
+<div class="chrome"><b id="file"></b><span id="what"></span><span class="note">Stand-in for the IDE's editor — the data is the plugin's real answer, the drawing is not OpenIDEA's</span></div>
+<div class="work"><div class="editor" id="editor"></div>
+  <div class="side"><h4>Structure (outline)</h4><div class="list" id="outline"></div><h4>Problems</h4><div class="list" id="problems"></div><h4>Gutter, markers, lenses, folds</h4><div class="list" id="counts"></div></div></div>
+<script>
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  window.__show = (d, opt) => {
+    document.documentElement.dataset.theme = opt.theme;
+    document.getElementById("file").textContent = opt.file;
+    document.getElementById("what").textContent = opt.what;
+    const editor = document.getElementById("editor");
+    const lines = d.text.split("\n");
+    const starts = []; let at = 0; for (const l of lines) { starts.push(at); at += l.length + 1; }
+    const rows = [];
+    lines.forEach((line, n) => {
+      const lenses = d.lenses.filter((l) => l.line === n);
+      if (lenses.length) { const r = el("div", "row lens"); r.append(el("span", "num"), el("span", "gut"), el("span", "src", " ".repeat(0) + lenses.map((l) => l.title).join("  |  "))); editor.append(r); }
+      const r = el("div", "row"); const gut = el("span", "gut");
+      if (d.gutter.some((g) => g.line === n)) gut.append(el("span", "run", "▶"));
+      for (const m of d.markers.filter((m) => m.line === n)) { const s = el("span", "mark", m.icon === "implemented" ? "Ⓘ" : m.icon === "navigate" ? "↗" : "●"); s.title = m.tooltip; gut.append(s); }
+      if (d.folds.some((f) => f[0] === n)) gut.append(el("span", "fold", "⌄"));
+      const src = el("span", "src");
+      // Cut the line where a token, a problem or the caret starts or ends.
+      const cuts = new Set([0, line.length]);
+      const inLine = (o) => Math.max(0, Math.min(line.length, o - starts[n]));
+      const toks = d.tokens.filter((t) => t[1] > starts[n] && t[0] < starts[n] + line.length);
+      for (const t of toks) { cuts.add(inLine(t[0])); cuts.add(inLine(t[1])); }
+      const probs = d.problems.filter((p) => p.range[0] <= n && p.range[2] >= n).map((p) => ({ p, from: p.range[0] === n ? p.range[1] : 0, to: p.range[2] === n ? p.range[3] : line.length }));
+      for (const p of probs) { cuts.add(p.from); cuts.add(p.to); }
+      if (opt.caret && opt.caret[0] === n) cuts.add(Math.min(line.length, opt.caret[1]));
+      const points = [...cuts].sort((a, b) => a - b);
+      for (let i = 0; i + 1 < points.length || i === 0; i++) {
+        const [a, b] = [points[i], points[i + 1] ?? points[i]];
+        const tok = toks.find((t) => inLine(t[0]) <= a && inLine(t[1]) >= b && b > a);
+        const prob = probs.find((p) => p.from <= a && p.to >= b && b > a);
+        const span = el("span", [tok?.[2], prob?.p.severity, opt.caret && opt.caret[0] === n && opt.caret[1] === a ? "caret" : ""].filter(Boolean).join(" "), line.slice(a, b));
+        src.append(span);
+        if (points.length === 1) break;
+      }
+      if (opt.caret && opt.caret[0] === n && opt.caret[1] >= line.length) src.append(el("span", "caret", " "));
+      r.append(el("span", "num", n + 1), gut, src); editor.append(r); rows[n] = r;
+    });
+    const place = (pop, pos) => { const r = rows[pos[0]]; const box = r.getBoundingClientRect(), host = editor.getBoundingClientRect(); pop.style.top = box.bottom - host.top + 2 + "px"; pop.style.left = 84 + pos[1] * 7.8 + "px"; editor.append(pop); };
+    if (opt.caret && d.completion) { const pop = el("div", "pop"); for (const i of d.completion.slice(0, 12)) { const it = el("div", "item"); it.append(el("span", "k", i.kind === "Method" ? "ƒ" : i.kind === "Function" ? "c" : "·"), el("span", "", i.label), el("span", "d", [i.detail, i.doc].filter(Boolean).join("  ·  "))); pop.append(it); } if (d.completion.length > 12) pop.append(el("div", "item", `… ${d.completion.length - 12} more`)); place(pop, opt.caret); }
+    if (opt.hover && d.hover) { const pop = el("div", "pop hover", d.hover); place(pop, opt.hover); }
+    const outline = document.getElementById("outline");
+    for (const s of d.outline) { const li = el("div", "li"); li.style.paddingLeft = (s.parent == null ? 10 : 26) + "px"; li.append(el("span", "", (s.kind === "Class" ? "▣ " : "ƒ ") + s.name), el("span", "d", s.detail ?? "")); outline.append(li); }
+    const problems = document.getElementById("problems");
+    for (const p of d.problems) { const li = el("div", "li sev-" + p.severity, `${p.severity === "Error" ? "⛔" : "⚠"} ${p.message}`); li.append(el("span", "d", `:${p.range[0] + 1}`)); problems.append(li); }
+    if (!d.problems.length) problems.append(el("div", "li", "No problems"));
+    const counts = document.getElementById("counts");
+    for (const [k, v] of [["Run buttons in the gutter", d.gutter.length], ["Line markers (Ⓘ implementation, ↗ concept)", d.markers.length], ["Code lenses (Run | Debug)", d.lenses.length], ["Foldable regions", d.folds.length], ["Links (table:/file: paths)", d.links]]) counts.append(el("div", "li", `${v}  ${k}`));
+  };
+</script>

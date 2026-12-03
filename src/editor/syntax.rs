@@ -33,7 +33,7 @@ impl Painter<'_> {
             match part.kind {
                 PartKind::Text => {}
                 PartKind::Static => self.paint(part.span.clone(), Highlight::String),
-                PartKind::Dynamic => self.paint(part.span.clone(), Highlight::Variable),
+                PartKind::Dynamic => self.paint(part.span.clone(), Highlight::Property),
                 PartKind::Special => {
                     let source = self.text.get(part.span.clone()).unwrap_or_default();
                     match source.find(':') {
@@ -43,7 +43,7 @@ impl Painter<'_> {
                             self.paint(split..part.span.end - 1, Highlight::StringSpecial);
                             self.paint(part.span.end - 1..part.span.end, Highlight::Builtin);
                         }
-                        _ => self.paint(part.span.clone(), Highlight::Variable),
+                        _ => self.paint(part.span.clone(), Highlight::Property),
                     }
                 }
             }
@@ -65,6 +65,11 @@ impl Painter<'_> {
 }
 
 /// The colours of a file: sorted, never overlapping.
+///
+/// The kinds are chosen for the colours of the IDE's own schemes. There `type`, `variable`,
+/// `operator` and `punctuation` have the colour of plain text, so nothing that has to stand
+/// out is given one of them: headings and bullets are `keyword` and `function`, dynamic
+/// parameters `property`, the head of a table `attribute`.
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     let index = LineIndex::new(text);
     let mut painter = Painter { text, out: Vec::new() };
@@ -77,7 +82,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     for (token, role) in doc.tokens.iter().zip(&doc.roles) {
         match role {
             Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading => {
-                let name = if *role == Role::SpecHeading { Highlight::Type } else { Highlight::Function };
+                let name = if *role == Role::SpecHeading { Highlight::Keyword } else { Highlight::Function };
                 match token.underline {
                     Some(line) => painter.paint(trimmed_line(line), Highlight::Keyword),
                     None => painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword),
@@ -98,7 +103,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
                 }
             }
             Role::Step => {
-                painter.paint(token.start..token.start + 1, Highlight::Operator);
+                painter.paint(token.start..token.start + 1, Highlight::Keyword);
                 if let Some(step) = &token.step {
                     painter.step(step);
                 }
@@ -117,7 +122,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
             Role::TableHeader(_) => {
                 painter.pipes(token);
                 for cell in &token.cells {
-                    painter.paint(cell.span.clone(), Highlight::Property);
+                    painter.paint(cell.span.clone(), Highlight::Attribute);
                 }
             }
             Role::TableSeparator(_) => painter.paint(trimmed_line(token.line), Highlight::Punctuation),
@@ -126,7 +131,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
                 for cell in &token.cells {
                     let source = text.get(cell.span.clone()).unwrap_or_default();
                     if source.len() > 2 && source.starts_with('<') && source.ends_with('>') {
-                        painter.paint(cell.span.clone(), Highlight::Variable);
+                        painter.paint(cell.span.clone(), Highlight::Property);
                     }
                 }
             }
@@ -260,14 +265,14 @@ mod tests {
         let got = coloured("gauge", SPEC);
         let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
         assert!(has("# ", Highlight::Keyword) || has("#", Highlight::Keyword), "{got:?}");
-        assert!(has("Login", Highlight::Type));
+        assert!(has("Login", Highlight::Keyword));
         assert!(has("Signs in", Highlight::Function));
         assert!(has("smoke", Highlight::Tag) && has("auth", Highlight::Tag));
-        assert!(has("user", Highlight::Property));
-        assert!(has("<p>", Highlight::Variable));
-        assert!(has("*", Highlight::Operator));
+        assert!(has("user", Highlight::Attribute));
+        assert!(has("<p>", Highlight::Property));
+        assert!(has("*", Highlight::Keyword));
         assert!(has("\"home\"", Highlight::String));
-        assert!(has("<user>", Highlight::Variable));
+        assert!(has("<user>", Highlight::Property));
         assert!(has("<file:", Highlight::Builtin) && has("a.txt", Highlight::StringSpecial));
         assert!(has("prose", Highlight::Comment));
         assert!(has("___", Highlight::Keyword));
@@ -277,7 +282,7 @@ mod tests {
     fn colours_a_concept_heading_around_its_parameters() {
         let got = coloured("gauge-concept", "# Sign in as <user> now\n* Open \"x\"\n");
         assert!(got.contains(&("Sign in as ".to_owned(), Highlight::Function)), "{got:?}");
-        assert!(got.contains(&("<user>".to_owned(), Highlight::Variable)));
+        assert!(got.contains(&("<user>".to_owned(), Highlight::Property)));
         assert!(got.contains(&(" now".to_owned(), Highlight::Function)));
     }
 

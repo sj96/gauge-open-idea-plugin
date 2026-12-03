@@ -1,0 +1,153 @@
+[
+ {
+  "name": "1-spec-light",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": null,
+  "hover": false,
+  "problems": 2
+ },
+ {
+  "name": "2-spec-dark",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": null,
+  "hover": false,
+  "problems": 2
+ },
+ {
+  "name": "3-completion",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": 25,
+  "hover": false,
+  "problems": 3
+ },
+ {
+  "name": "4-completion-param",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": 7,
+  "hover": false,
+  "problems": 3
+ },
+ {
+  "name": "5-hover-concept",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": null,
+  "hover": true,
+  "problems": 2
+ },
+ {
+  "name": "6-hover-table-file",
+  "kinds": [
+   "attribute",
+   "builtin",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "string-special",
+   "tag"
+  ],
+  "completion": null,
+  "hover": true,
+  "problems": 2
+ },
+ {
+  "name": "7-concept-file",
+  "kinds": [
+   "function",
+   "keyword",
+   "property",
+   "string"
+  ],
+  "completion": null,
+  "hover": false,
+  "problems": 1
+ },
+ {
+  "name": "8-discount-dark",
+  "kinds": [
+   "attribute",
+   "function",
+   "keyword",
+   "property",
+   "punctuation",
+   "string",
+   "tag"
+  ],
+  "completion": null,
+  "hover": false,
+  "problems": 0
+ },
+ {
+  "name": "9-tool-windows",
+  "tree": 21,
+  "events": 8,
+  "fixes": 2,
+  "anything": 5,
+  "format": {
+   "edits": [
+    {
+     "from": [
+      1,
+      0
+     ],
+     "text": "\ntags: checkout, regression\n\n\n\n* Mở trang \"giỏ hàng\"\n## Hoá đơn\n* Hoá đơn hiển thị các dòng\n\n   |Mục       |Giá trị   |\n   |----------|----------|\n   |Khách hàng|An Nguyen |\n   |Kênh      |website   |\n",
+     "to": [
+      12,
+      0
+     ]
+    }
+   ]
+  }
+ }
+]
