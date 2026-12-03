@@ -1,0 +1,10 @@
+#!/bin/sh
+# A stand-in for the gauge CLI: the integration tests check what the IDE would run, they do
+# not run specifications. It records its arguments and answers the calls the plugin makes
+# on its own (`gauge validate`, `gauge version`).
+[ -n "$GAUGE_STUB_LOG" ] && printf '%s\n' "$*" >> "$GAUGE_STUB_LOG"
+case "$1" in
+  version) printf 'Gauge version: 1.6.9 (stub)\n' ;;
+  validate) printf 'No errors found.\n' ;;
+esac
+exit 0
