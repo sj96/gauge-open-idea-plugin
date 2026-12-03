@@ -746,6 +746,23 @@ impl GaugeProject {
         })
     }
 
+    /// The specification and concept files that use the step with this value.
+    pub fn files_using(&self, value: &str) -> Vec<String> {
+        let uses = |steps: &[Used]| steps.iter().any(|s| s.value == value);
+        let files = self.files.iter().filter(|(_, entry)| match &entry.facts {
+            Facts::Spec(spec) => uses(&spec.steps),
+            Facts::Concepts(concepts) => concepts.iter().any(|c| uses(&c.steps)),
+            Facts::Impls(_) => false,
+        });
+        files.map(|(file, _)| file.clone()).collect()
+    }
+
+    /// The steps of the concept with this value, with named parameters.
+    pub fn concept_steps(&self, value: &str) -> Vec<String> {
+        let concept = self.concepts().find(|(_, c)| c.value == value);
+        concept.map(|(_, c)| c.steps.iter().map(|s| s.text.clone()).collect()).unwrap_or_default()
+    }
+
     pub fn tags(&self) -> Vec<String> {
         self.with_index(|index| index.tags.iter().cloned().collect())
     }

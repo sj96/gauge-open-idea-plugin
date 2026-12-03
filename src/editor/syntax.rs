@@ -1,0 +1,296 @@
+//! Highlighting, structure and folding of specification and concept files.
+
+use crate::gauge::parse::{Document, FileKind, NoFiles, Options, Role, Token};
+use crate::gauge::step::{PartKind, StepText};
+use crate::gauge::text::LineIndex;
+use openidea_plugin::syntax::{Fold, FoldKind, Highlight, Symbol, SymbolKind, Token as Colored};
+use std::ops::Range;
+
+/// The file kind a language id of the plugin stands for.
+pub fn kind_of_language(language: &str) -> FileKind {
+    if language == "gauge-concept" { FileKind::Concept } else { FileKind::Spec }
+}
+
+pub fn parse(language: &str, text: &str, options: Options) -> Document {
+    Document::parse(kind_of_language(language), text, options, &NoFiles)
+}
+
+struct Painter<'a> {
+    text: &'a str,
+    out: Vec<Colored>,
+}
+
+impl Painter<'_> {
+    fn paint(&mut self, range: Range<usize>, kind: Highlight) {
+        if range.start < range.end && range.end <= self.text.len() {
+            self.out.push(Colored { range, kind });
+        }
+    }
+
+    /// The parameters of a step, and nothing for its plain text.
+    fn step(&mut self, step: &StepText) {
+        for part in &step.parts {
+            match part.kind {
+                PartKind::Text => {}
+                PartKind::Static => self.paint(part.span.clone(), Highlight::String),
+                PartKind::Dynamic => self.paint(part.span.clone(), Highlight::Variable),
+                PartKind::Special => {
+                    let source = self.text.get(part.span.clone()).unwrap_or_default();
+                    match source.find(':') {
+                        Some(colon) if part.span.len() >= 2 => {
+                            let split = part.span.start + colon + 1;
+                            self.paint(part.span.start..split, Highlight::Builtin);
+                            self.paint(split..part.span.end - 1, Highlight::StringSpecial);
+                            self.paint(part.span.end - 1..part.span.end, Highlight::Builtin);
+                        }
+                        _ => self.paint(part.span.clone(), Highlight::Variable),
+                    }
+                }
+            }
+        }
+    }
+
+    fn pipes(&mut self, token: &Token) {
+        for cell in &token.cells {
+            if cell.raw.start > 0 {
+                self.paint(cell.raw.start - 1..cell.raw.start, Highlight::Punctuation);
+            }
+        }
+        if let Some(last) = token.cells.last()
+            && self.text.as_bytes().get(last.raw.end) == Some(&b'|')
+        {
+            self.paint(last.raw.end..last.raw.end + 1, Highlight::Punctuation);
+        }
+    }
+}
+
+/// The colours of a file: sorted, never overlapping.
+pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
+    let index = LineIndex::new(text);
+    let mut painter = Painter { text, out: Vec::new() };
+    let trimmed_line = |line: usize| {
+        let span = index.line_span(line);
+        let raw = &text[span.clone()];
+        let start = span.start + (raw.len() - raw.trim_start().len());
+        start..start + raw.trim().len()
+    };
+    for (token, role) in doc.tokens.iter().zip(&doc.roles) {
+        match role {
+            Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading => {
+                let name = if *role == Role::SpecHeading { Highlight::Type } else { Highlight::Function };
+                match token.underline {
+                    Some(line) => painter.paint(trimmed_line(line), Highlight::Keyword),
+                    None => painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword),
+                }
+                let concept = doc.concepts.iter().find(|c| c.heading.line == token.line);
+                match concept.filter(|c| *role == Role::ConceptHeading && c.text.error.is_none()) {
+                    Some(concept) => {
+                        // The name in pieces, around the parameters.
+                        let mut at = token.text.start;
+                        for part in concept.text.params() {
+                            painter.paint(at..part.span.start, name);
+                            at = part.span.end;
+                        }
+                        painter.paint(at..token.text.end, name);
+                        painter.step(&concept.text);
+                    }
+                    None => painter.paint(token.text.clone(), name),
+                }
+            }
+            Role::Step => {
+                painter.paint(token.start..token.start + 1, Highlight::Operator);
+                if let Some(step) = &token.step {
+                    painter.step(step);
+                }
+                if let Some(block) = &token.block {
+                    let from = index.line_span(block.open_line).start;
+                    let to = index.line_span(block.close_line).end;
+                    painter.paint(from..to, Highlight::String);
+                }
+            }
+            Role::Tags => {
+                painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword);
+                for tag in &token.tags {
+                    painter.paint(tag.span.clone(), Highlight::Tag);
+                }
+            }
+            Role::TableHeader(_) => {
+                painter.pipes(token);
+                for cell in &token.cells {
+                    painter.paint(cell.span.clone(), Highlight::Property);
+                }
+            }
+            Role::TableSeparator(_) => painter.paint(trimmed_line(token.line), Highlight::Punctuation),
+            Role::TableRow(_) => {
+                painter.pipes(token);
+                for cell in &token.cells {
+                    let source = text.get(cell.span.clone()).unwrap_or_default();
+                    if source.len() > 2 && source.starts_with('<') && source.ends_with('>') {
+                        painter.paint(cell.span.clone(), Highlight::Variable);
+                    }
+                }
+            }
+            Role::DataTable => {
+                painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword);
+                painter.paint(token.text.clone(), Highlight::StringSpecial);
+            }
+            Role::TearDown => painter.paint(trimmed_line(token.line), Highlight::Keyword),
+            Role::Comment => {
+                for line in token.line..=token.end_line {
+                    painter.paint(trimmed_line(line), Highlight::Comment);
+                }
+            }
+            Role::Blank => {}
+        }
+    }
+    let mut out = painter.out;
+    out.sort_by_key(|t| (t.range.start, t.range.end));
+    let mut end = 0;
+    out.retain(|t| {
+        let keep = t.range.start >= end;
+        if keep {
+            end = t.range.end;
+        }
+        keep
+    });
+    out
+}
+
+/// The last line from `from` to `to` that is not blank.
+pub fn last_content_line(doc: &Document, from: usize, to: usize) -> usize {
+    let tokens = doc.tokens.iter().rev().zip(doc.roles.iter().rev());
+    let mut inside = tokens.filter(|(t, role)| t.line >= from && t.end_line <= to && **role != Role::Blank);
+    inside.next().map_or(from, |(t, _)| t.end_line.max(t.underline.unwrap_or(0)).min(to.max(from)))
+}
+
+/// The specification with its scenarios, or the concepts of a concept file.
+pub fn outline(doc: &Document, text: &str) -> Vec<Symbol> {
+    let index = LineIndex::new(text);
+    let lines = |from: usize, to: usize| index.line_span(from).start..index.line_span(to).end;
+    let mut out = Vec::new();
+    if let Some(heading) = &doc.spec.heading {
+        out.push(Symbol {
+            name: heading.text.clone(),
+            detail: Some(format!("{} scenarios", doc.spec.scenarios.len())),
+            kind: SymbolKind::Class,
+            range: index.line_span(heading.line).start..text.len(),
+            name_range: heading.span.clone(),
+            parent: None,
+        });
+    }
+    let parent = (!out.is_empty()).then_some(0);
+    for scenario in &doc.spec.scenarios {
+        let tags: Vec<&str> = scenario.tags.iter().map(|t| t.name.as_str()).collect();
+        out.push(Symbol {
+            name: scenario.heading.text.clone(),
+            detail: (!tags.is_empty()).then(|| tags.join(", ")),
+            kind: SymbolKind::Method,
+            range: lines(scenario.heading.line, last_content_line(doc, scenario.heading.line, scenario.end_line)),
+            name_range: scenario.heading.span.clone(),
+            parent,
+        });
+    }
+    for concept in &doc.concepts {
+        out.push(Symbol {
+            name: concept.heading.text.clone(),
+            detail: Some(format!("{} steps", concept.steps.len())),
+            kind: SymbolKind::Function,
+            range: lines(concept.heading.line, last_content_line(doc, concept.heading.line, concept.end_line)),
+            name_range: concept.heading.span.clone(),
+            parent: None,
+        });
+    }
+    out
+}
+
+/// Scenarios, concepts, tables and `"""` blocks.
+pub fn folds(doc: &Document) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for scenario in &doc.spec.scenarios {
+        out.push((scenario.heading.line, last_content_line(doc, scenario.heading.line, scenario.end_line)));
+    }
+    for concept in &doc.concepts {
+        out.push((concept.heading.line, last_content_line(doc, concept.heading.line, concept.end_line)));
+    }
+    for table in doc.tables() {
+        out.push((table.line, table.end_line()));
+    }
+    for step in doc.steps() {
+        if let Some(block) = &step.block {
+            out.push((block.open_line, block.close_line));
+        }
+    }
+    if let Some(line) = doc.spec.teardown_line
+        && let Some(last) = doc.spec.teardown.last()
+    {
+        out.push((line, last.end_line));
+    }
+    out.retain(|(from, to)| to > from);
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub fn folding(doc: &Document) -> Vec<Fold> {
+    folds(doc)
+        .into_iter()
+        .map(|(from, to)| Fold { start_line: from as u32, end_line: to as u32, kind: FoldKind::Region })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SPEC: &str = "# Login\n\ntags: smoke, auth\n\n   |user|pass|\n   |----|----|\n   |amy |<p>|\n\n## Signs in\n\n* Open \"home\" as <user> with <file:a.txt>\n* Done\n\nprose\n\n## Other\n* Step\n___\n* Close\n";
+
+    fn coloured(language: &str, text: &str) -> Vec<(String, Highlight)> {
+        let doc = parse(language, text, Options::default());
+        let tokens = highlights(&doc, text);
+        let mut end = 0;
+        for token in &tokens {
+            assert!(token.range.start >= end, "overlap at {:?}", token.range);
+            end = token.range.end;
+        }
+        tokens.into_iter().map(|t| (text[t.range].to_owned(), t.kind)).collect()
+    }
+
+    #[test]
+    fn colours_a_specification() {
+        let got = coloured("gauge", SPEC);
+        let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
+        assert!(has("# ", Highlight::Keyword) || has("#", Highlight::Keyword), "{got:?}");
+        assert!(has("Login", Highlight::Type));
+        assert!(has("Signs in", Highlight::Function));
+        assert!(has("smoke", Highlight::Tag) && has("auth", Highlight::Tag));
+        assert!(has("user", Highlight::Property));
+        assert!(has("<p>", Highlight::Variable));
+        assert!(has("*", Highlight::Operator));
+        assert!(has("\"home\"", Highlight::String));
+        assert!(has("<user>", Highlight::Variable));
+        assert!(has("<file:", Highlight::Builtin) && has("a.txt", Highlight::StringSpecial));
+        assert!(has("prose", Highlight::Comment));
+        assert!(has("___", Highlight::Keyword));
+    }
+
+    #[test]
+    fn colours_a_concept_heading_around_its_parameters() {
+        let got = coloured("gauge-concept", "# Sign in as <user> now\n* Open \"x\"\n");
+        assert!(got.contains(&("Sign in as ".to_owned(), Highlight::Function)), "{got:?}");
+        assert!(got.contains(&("<user>".to_owned(), Highlight::Variable)));
+        assert!(got.contains(&(" now".to_owned(), Highlight::Function)));
+    }
+
+    #[test]
+    fn outlines_and_folds() {
+        let doc = parse("gauge", SPEC, Options::default());
+        let symbols = outline(&doc, SPEC);
+        let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Login", "Signs in", "Other"]);
+        assert_eq!(symbols[1].parent, Some(0));
+        assert!(SPEC[symbols[1].range.clone()].ends_with("prose"));
+        let folds = folds(&doc);
+        assert!(folds.contains(&(4, 6)), "{folds:?}");
+        assert!(folds.contains(&(8, 13)));
+    }
+}

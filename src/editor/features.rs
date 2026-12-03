@@ -1,0 +1,379 @@
+//! Navigation, hover, occurrences, links, structure, gutter and lenses.
+
+use super::{Ctx, syntax};
+use crate::gauge::parse::{Cell, FileKind, Step, Table};
+use crate::gauge::step::{self, Part, PartKind};
+use crate::i18n::tr;
+use crate::project::Definition;
+use openidea_plugin::hover::Hover;
+use openidea_plugin::language_features::{CodeLens, DocumentLink, DocumentSymbol, GutterAction, Highlight};
+use openidea_plugin::providers::LineMarker;
+use openidea_plugin::{Location, Position, Range};
+
+pub const RUN_AT: &str = "gauge.runAt";
+pub const DEBUG_AT: &str = "gauge.debugAt";
+pub const FIND_USAGES_AT: &str = "gauge.findUsagesAt";
+
+/// The argument of the commands that act on a place of a file.
+pub fn place_argument(path: &str, line: usize) -> String {
+    serde_json::json!({ "path": path, "line": line }).to_string()
+}
+
+fn point(line: u32, start: u32, end: u32) -> Range {
+    Range { start: Position::new(line, start), end: Position::new(line, end) }
+}
+
+fn location(ctx: &Ctx, definition: &Definition) -> Option<Location> {
+    let gauge = ctx.gauge?;
+    Some(Location {
+        path: gauge.absolute(&definition.file),
+        range: point(definition.line, definition.start, definition.end),
+    })
+}
+
+/// What is at a place of a step.
+pub enum Target<'a> {
+    /// The step itself.
+    Step(&'a Step),
+    /// A `<name>` parameter.
+    Dynamic(&'a Step, &'a Part),
+    /// A `<file:…>` or `<table:…>` parameter: its prefix and path.
+    Special(&'a Part, &'static str, String),
+}
+
+pub fn target_at<'a>(ctx: &'a Ctx, at: Position) -> Option<Target<'a>> {
+    let offset = ctx.offset(at);
+    let step = ctx.doc.steps().into_iter().find(|s| s.line <= at.line as usize && at.line as usize <= s.end_line)?;
+    let part = step.text.parts.iter().find(|p| p.is_param() && p.span.start <= offset && offset <= p.span.end);
+    Some(match part {
+        Some(part) if part.kind == PartKind::Dynamic => Target::Dynamic(step, part),
+        Some(part) if part.kind == PartKind::Special => match step::special(&part.value) {
+            Some((prefix, path)) if step::is_known_special(prefix) => {
+                let prefix = if prefix.eq_ignore_ascii_case("table") { "table" } else { "file" };
+                Target::Special(part, prefix, path.to_owned())
+            }
+            _ => Target::Step(step),
+        },
+        _ => Target::Step(step),
+    })
+}
+
+/// The table column or concept parameter a dynamic parameter at `line` takes its value from.
+fn source_of(ctx: &Ctx, line: usize, name: &str) -> Option<std::ops::Range<usize>> {
+    match ctx.kind {
+        FileKind::Concept => {
+            let concept = ctx.doc.concept_at(line)?;
+            concept.text.params().find(|p| p.value == name).map(|p| p.inner())
+        }
+        FileKind::Spec => {
+            let scenario = ctx.doc.scenario_at(line);
+            let tables = [scenario.and_then(|s| s.table.as_ref()), ctx.doc.spec.table.as_ref()];
+            let cell = |table: &Table| table.headers.iter().find(|c: &&Cell| c.value == name).map(|c| c.span.clone());
+            tables.into_iter().flatten().find_map(cell)
+        }
+    }
+}
+
+/// The data file a specification names, as an absolute path.
+fn data_file(ctx: &Ctx, path: &str) -> Option<String> {
+    let gauge = ctx.gauge?;
+    Some(gauge.absolute(&gauge.data_path(path)?))
+}
+
+pub fn definition(ctx: &Ctx, at: Position) -> Vec<Location> {
+    let line = at.line as usize;
+    if let Some((token, crate::gauge::parse::Role::DataTable)) = ctx.doc.token_at(line) {
+        let path = ctx.text.get(token.text.clone()).unwrap_or_default();
+        return data_file(ctx, path).map(|path| Location { path, range: point(0, 0, 0) }).into_iter().collect();
+    }
+    match target_at(ctx, at) {
+        Some(Target::Dynamic(step, part)) => {
+            let found = source_of(ctx, step.line, &part.value);
+            found.map(|span| Location { path: ctx.path.clone(), range: ctx.range(span) }).into_iter().collect()
+        }
+        Some(Target::Special(_, _, path)) => {
+            data_file(ctx, &path).map(|path| Location { path, range: point(0, 0, 0) }).into_iter().collect()
+        }
+        Some(Target::Step(step)) if step.is_valid() => {
+            let Some(gauge) = ctx.gauge else { return Vec::new() };
+            gauge.definitions(&step.value()).iter().filter_map(|d| location(ctx, d)).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn describe(ctx: &Ctx, step: &Step) -> String {
+    let Some(gauge) = ctx.gauge else { return format!("**Step** `{}`", step.text.display()) };
+    let value = step.value();
+    let definitions = gauge.definitions(&value);
+    let mut out = String::new();
+    for definition in &definitions {
+        if !out.is_empty() {
+            out.push_str("\n\n---\n\n");
+        }
+        let place = format!("`{}:{}`", definition.file, definition.line + 1);
+        if definition.concept {
+            out.push_str(&format!("**Concept** `{}`\n\n", definition.text));
+            for inner in gauge.concept_steps(&value) {
+                out.push_str(&format!("* {inner}\n"));
+            }
+            out.push_str(&format!("\n{place}"));
+        } else {
+            out.push_str(&format!("**{}** `{}`\n\n", tr("Step implementation", "Cài đặt step"), definition.text));
+            if let Some(name) = &definition.name {
+                out.push_str(&format!("`{name}` — "));
+            }
+            out.push_str(&place);
+        }
+    }
+    if definitions.is_empty() {
+        out.push_str(&format!("**Step** `{}`\n\n", crate::project::signature(step)));
+        out.push_str(if gauge.is_complete() {
+            tr("No implementation found.", "Chưa tìm thấy cài đặt.")
+        } else {
+            tr("Still reading the project…", "Đang đọc dự án…")
+        });
+    }
+    out
+}
+
+pub fn hover(ctx: &Ctx, at: Position) -> Option<Hover> {
+    match target_at(ctx, at)? {
+        Target::Dynamic(step, part) => {
+            let text = match (source_of(ctx, step.line, &part.value), ctx.kind) {
+                (Some(_), FileKind::Concept) => tr("Parameter of the concept", "Tham số của concept"),
+                (Some(_), FileKind::Spec) => tr("Column of the data table", "Cột của bảng dữ liệu"),
+                (None, _) => tr("Dynamic parameter", "Tham số động"),
+            };
+            Some(Hover::new(format!("**<{}>** — {text}", part.value)).range(ctx.range(part.span.clone())))
+        }
+        Target::Special(part, prefix, path) => {
+            let mut text = match prefix {
+                "table" => format!("**table** — {}", tr("the rows of a CSV file", "các dòng của một file CSV")),
+                _ => format!("**file** — {}", tr("the text of a file", "nội dung của một file")),
+            };
+            if let Some(file) = data_file(ctx, &path) {
+                text.push_str(&format!("\n\n`{file}`"));
+            }
+            Some(Hover::new(text).range(ctx.range(part.span.clone())))
+        }
+        Target::Step(step) if step.is_valid() => Some(Hover::new(describe(ctx, step)).range(ctx.range(step.span.clone()))),
+        Target::Step(_) => None,
+    }
+}
+
+/// The other places of what is at `at`: the same step, or the same parameter.
+pub fn occurrences(ctx: &Ctx, at: Position) -> Vec<Highlight> {
+    let mark = |span: std::ops::Range<usize>, kind: &str| Highlight { range: ctx.range(span), kind: kind.to_owned() };
+    match target_at(ctx, at) {
+        Some(Target::Dynamic(step, part)) => {
+            let scope = |line: usize| match ctx.kind {
+                FileKind::Concept => ctx.doc.concept_at(line).map(|c| c.heading.line),
+                FileKind::Spec => Some(ctx.doc.scenario_at(line).map_or(usize::MAX, |s| s.heading.line)),
+            };
+            let source = source_of(ctx, step.line, &part.value);
+            let mut out: Vec<Highlight> = source.clone().map(|span| mark(span, "write")).into_iter().collect();
+            for other in ctx.doc.steps() {
+                let same = scope(other.line) == scope(step.line) || source_of(ctx, other.line, &part.value) == source;
+                if same {
+                    let uses = other.text.parts.iter().filter(|p| p.kind == PartKind::Dynamic && p.value == part.value);
+                    out.extend(uses.map(|p| mark(p.span.clone(), "read")));
+                }
+            }
+            out
+        }
+        Some(Target::Step(step)) if step.is_valid() => {
+            let value = step.value();
+            let mut out: Vec<Highlight> = ctx
+                .doc
+                .concepts
+                .iter()
+                .filter(|c| c.is_valid() && c.text.value == value)
+                .map(|c| mark(c.heading.span.clone(), "write"))
+                .collect();
+            let same = ctx.doc.steps().into_iter().filter(|s| s.is_valid() && s.value() == value);
+            out.extend(same.map(|s| mark(s.span.clone(), "text")));
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Data files as links.
+pub fn links(ctx: &Ctx) -> Vec<DocumentLink> {
+    let mut out = Vec::new();
+    let mut link = |span: std::ops::Range<usize>, path: &str| {
+        if let Some(target) = data_file(ctx, path)
+            && !span.is_empty()
+        {
+            out.push(DocumentLink { range: ctx.range(span), target });
+        }
+    };
+    let scenarios = ctx.doc.spec.scenarios.iter().filter_map(|s| s.data_file.as_ref());
+    for file in ctx.doc.spec.data_file.iter().chain(scenarios) {
+        link(file.span.clone(), &file.path);
+    }
+    for step in ctx.doc.steps() {
+        for part in step.text.parts.iter().filter(|p| p.kind == PartKind::Special) {
+            if let Some((prefix, path)) = step::special(&part.value)
+                && step::is_known_special(prefix)
+            {
+                let source = ctx.text.get(part.span.clone()).unwrap_or_default();
+                let start = part.span.start + source.find(':').map_or(1, |colon| colon + 1);
+                let lead = ctx.text.get(start..part.span.end).map_or(0, |rest| rest.len() - rest.trim_start().len());
+                link(start + lead..part.span.end.saturating_sub(1), path);
+            }
+        }
+    }
+    out
+}
+
+pub fn symbols(ctx: &Ctx) -> Vec<DocumentSymbol> {
+    let symbols = syntax::outline(&ctx.doc, ctx.text);
+    let symbols = symbols.into_iter().map(|symbol| DocumentSymbol {
+        name: symbol.name,
+        detail: symbol.detail.unwrap_or_default(),
+        kind: symbol.kind.name().to_owned(),
+        range: ctx.range(symbol.range),
+        selection_range: ctx.range(symbol.name_range),
+        parent: symbol.parent.map(|p| p as u32),
+    });
+    symbols.collect()
+}
+
+/// Run buttons beside the specification and its scenarios.
+pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
+    if ctx.kind != FileKind::Spec || ctx.gauge.is_none() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut run = |line: usize, tooltip: String| {
+        out.push(GutterAction {
+            line: line as u32,
+            icon: Some("run".to_owned()),
+            tooltip,
+            command: RUN_AT.to_owned(),
+            argument: Some(place_argument(&ctx.path, line)),
+        });
+    };
+    if let Some(heading) = &ctx.doc.spec.heading {
+        run(heading.line, format!("{} '{}'", tr("Run specification", "Chạy specification"), heading.text));
+    }
+    for scenario in &ctx.doc.spec.scenarios {
+        run(scenario.heading.line, format!("{} '{}'", tr("Run scenario", "Chạy scenario"), scenario.heading.text));
+    }
+    out
+}
+
+pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
+    let Some(gauge) = ctx.gauge else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut lens = |line: usize, title: String, command: &str| {
+        out.push(CodeLens {
+            range: ctx.lines(line, line),
+            title,
+            command: command.to_owned(),
+            argument: Some(place_argument(&ctx.path, line)),
+        });
+    };
+    if ctx.kind == FileKind::Spec {
+        let headings = ctx.doc.spec.heading.iter().chain(ctx.doc.spec.scenarios.iter().map(|s| &s.heading));
+        for heading in headings {
+            lens(heading.line, tr("Run", "Chạy").to_owned(), RUN_AT);
+            lens(heading.line, tr("Debug", "Gỡ lỗi").to_owned(), DEBUG_AT);
+        }
+    }
+    for concept in ctx.doc.concepts.iter().filter(|c| c.is_valid()) {
+        let files = gauge.files_using(&concept.text.value).len();
+        let title = match files {
+            0 => tr("No usages", "Chưa được dùng").to_owned(),
+            1 => tr("Used in 1 file", "Dùng trong 1 file").to_owned(),
+            n => format!("{} {n} {}", tr("Used in", "Dùng trong"), tr("files", "file")),
+        };
+        lens(concept.heading.line, title, FIND_USAGES_AT);
+    }
+    out
+}
+
+/// A marker on each step that leads to its concept or implementation.
+pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
+    let Some(gauge) = ctx.gauge else { return Vec::new() };
+    let mut out = Vec::new();
+    for step in ctx.doc.steps().into_iter().filter(|s| s.is_valid()) {
+        let definitions = gauge.definitions(&step.value());
+        let Some(first) = definitions.first() else { continue };
+        let tooltip = if first.concept {
+            format!("{}: {}", tr("Concept", "Concept"), first.text)
+        } else {
+            let name = first.name.clone().unwrap_or_else(|| first.text.clone());
+            format!("{}: {name} ({})", tr("Implementation", "Cài đặt"), first.file)
+        };
+        let icon = if first.concept { "navigate" } else { "implemented" };
+        out.push(LineMarker { line: step.line as u32, icon: Some(icon.to_owned()), tooltip, target: location(ctx, first) });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project::Workspace;
+    use openidea_plugin::mock::MockHost;
+    use std::time::Duration;
+
+    const JAVA: &str = "class A {\n @Step(\"Open <page> page\")\n void open(String p) {}\n}";
+    const CPT: &str = "# Greet <who>\n* Open <who> page\n";
+    const SPEC: &str = "# S\n\n   |name|\n   |----|\n   |amy |\n\n## A\n* Open \"home\" page\n* Greet <name>\n* Read <file:data/a.txt>\n* Open \"x\" page\n";
+
+    fn with<R>(path: &str, text: &str, check: impl FnOnce(&Ctx) -> R) -> R {
+        let host = MockHost::install();
+        host.add_file("manifest.json", "{\"Language\": \"java\"}");
+        host.add_file("src/A.java", JAVA);
+        host.add_file("specs/c.cpt", CPT);
+        host.add_file("specs/a.spec", SPEC);
+        let mut workspace = Workspace::default();
+        let mut cache = None;
+        let ctx = Ctx::open(&mut workspace, &mut cache, &format!("/project/{path}"), Some(1), text, Duration::from_secs(5));
+        check(&ctx.unwrap())
+    }
+
+    #[test]
+    fn goes_to_implementations_concepts_columns_and_files() {
+        with("specs/a.spec", SPEC, |ctx| {
+            let at = |line, character| definition(ctx, Position::new(line, character));
+            let step = at(7, 3);
+            assert_eq!(step[0].path, "/project/src/A.java");
+            assert_eq!(step[0].range.start.line, 1);
+            assert_eq!(at(8, 3)[0].path, "/project/specs/c.cpt");
+            let column = at(8, 10);
+            assert_eq!((column[0].path.as_str(), column[0].range.start.line), ("/project/specs/a.spec", 2));
+            assert_eq!(at(9, 12)[0].path, "/project/data/a.txt");
+        });
+    }
+
+    #[test]
+    fn describes_and_marks() {
+        with("specs/a.spec", SPEC, |ctx| {
+            let concept = hover(ctx, Position::new(8, 3)).unwrap();
+            assert!(concept.markdown.contains("**Concept** `Greet <who>`"), "{}", concept.markdown);
+            assert!(concept.markdown.contains("* Open <who> page"));
+            assert!(hover(ctx, Position::new(7, 3)).unwrap().markdown.contains("`open`"));
+            let same = occurrences(ctx, Position::new(7, 3));
+            assert_eq!(same.iter().map(|h| h.range.start.line).collect::<Vec<_>>(), [7, 10]);
+            let params = occurrences(ctx, Position::new(8, 10));
+            assert_eq!(params.iter().map(|h| h.range.start.line).collect::<Vec<_>>(), [2, 8]);
+            let links = links(ctx);
+            assert_eq!(links.len(), 1);
+            assert_eq!(links[0].target, "/project/data/a.txt");
+            assert_eq!(ctx.text[ctx.offset(links[0].range.start)..ctx.offset(links[0].range.end)], *"data/a.txt");
+            assert_eq!(gutter(ctx).iter().map(|g| g.line).collect::<Vec<_>>(), [0, 6]);
+            assert_eq!(markers(ctx).iter().map(|m| m.line).collect::<Vec<_>>(), [7, 8, 10]);
+            assert_eq!(symbols(ctx).len(), 2);
+        });
+        with("specs/c.cpt", CPT, |ctx| {
+            let lenses = lenses(ctx);
+            assert_eq!(lenses.len(), 1);
+            assert_eq!(lenses[0].title, "Used in 1 file");
+        });
+    }
+}
