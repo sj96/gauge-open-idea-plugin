@@ -5,6 +5,7 @@ pub mod gauge;
 pub mod i18n;
 pub mod paths;
 pub mod plugin;
+pub mod preview;
 pub mod project;
 pub mod run;
 

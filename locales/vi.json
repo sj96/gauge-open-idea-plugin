@@ -1,5 +1,4 @@
 {
-  "0.1.0 — first release.": "0.1.0 — bản phát hành đầu tiên.",
   "A CSV file as a table argument of a step": "Một file CSV làm tham số bảng của step",
   "A concept: a named group of steps": "Concept: một nhóm step có tên",
   "A data table read from a CSV file": "Bảng dữ liệu đọc từ file CSV",
@@ -15,7 +14,6 @@
   "Format without inserting empty lines": "Format không chèn dòng trống",
   "Gauge Concept": "Concept Gauge",
   "Gauge Specification": "Specification Gauge",
-  "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, and running or debugging specifications with results in the test tree.": "Hỗ trợ test framework Gauge: tô màu cú pháp, gợi ý, điều hướng và refactor cho specification và concept, báo lỗi giống gauge validate, chạy hoặc gỡ lỗi specification với kết quả hiển thị trong cây test.",
   "Gauge: Debug": "Gauge: Gỡ lỗi",
   "Gauge: Debug All Specifications": "Gauge: Gỡ lỗi tất cả specification",
   "Gauge: Debug Here": "Gauge: Gỡ lỗi tại đây",
@@ -76,5 +74,12 @@
   "default keeps Gauge's order; alpha sorts by file name; random shuffles.": "default giữ thứ tự của Gauge; alpha sắp theo tên file; random xáo trộn.",
   "lazy gives specifications to streams as they become free; eager divides them before the run.": "lazy giao specification cho luồng nào rảnh; eager chia sẵn trước khi chạy.",
   "Open a project to see its specifications.": "Hãy mở một dự án để xem các specification.",
-  "No Gauge project here. Run 'Gauge: Initialize Project' to create one.": "Chưa có dự án Gauge ở đây. Chạy lệnh 'Gauge: Initialize Project' để tạo."
+  "No Gauge project here. Run 'Gauge: Initialize Project' to create one.": "Chưa có dự án Gauge ở đây. Chạy lệnh 'Gauge: Initialize Project' để tạo.",
+  "0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release.": "0.2.0 — preview bên cạnh specification, điền giá trị của dòng dữ liệu đang chọn vào step; mindmap các specification và scenario, lọc theo tag và tìm theo tên. 0.1.0 — bản phát hành đầu tiên.",
+  "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them.": "Hỗ trợ test framework Gauge: tô màu cú pháp, gợi ý, điều hướng và refactor cho specification và concept, báo lỗi giống gauge validate, chạy hoặc gỡ lỗi specification với kết quả hiển thị trong cây test, xem trước specification theo từng dòng dữ liệu và mindmap các specification.",
+  "Gauge Mind Map": "Mindmap Gauge",
+  "Preview": "Xem trước",
+  "Gauge: Show Specifications Mind Map": "Gauge: Hiện mindmap các specification",
+  "This view is shown by the plugin's page.": "View này do trang của plugin hiển thị.",
+  "Mind Map": "Mindmap"
 }

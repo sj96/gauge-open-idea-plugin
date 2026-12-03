@@ -1,17 +1,24 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.1.0"
-description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, and running or debugging specifications with results in the test tree."
+version = "0.2.0"
+description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.1.0 — first release."
+change-notes = "0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"
 engines.openidea = "^1.20"
 wasm = "dist/plugin.wasm"
-activation = ["on-language:gauge", "on-language:gauge-concept", "on-view:specs", "on-command:*"]
+activation = [
+  "on-language:gauge",
+  "on-language:gauge-concept",
+  "on-view:specs",
+  "on-view:mindmap",
+  "on-view:preview",
+  "on-command:*",
+]
 
 [capabilities]
 # project.read: specifications, concepts and step implementations are read for completion,
@@ -96,6 +103,25 @@ id = "specs"
 title = "Gauge"
 icon = "icons/gauge.svg"
 location = "left"
+
+# The specifications as a mind map: the project, its specifications, their scenarios. A page
+# of the package; the plugin's code sends it what to show.
+[[contributes.views]]
+id = "mindmap"
+title = "Gauge Mind Map"
+icon = "icons/mindmap.svg"
+location = "bottom"
+web = "web/mindmap/index.html"
+
+# The preview beside a specification: its steps filled with the row of the data table that
+# is chosen there, with the tables and files the steps name.
+[[contributes.customEditors]]
+id = "preview"
+title = "Preview"
+patterns = ["*.spec"]
+priority = "default"
+layout = "split"
+web = "web/preview/index.html"
 
 # --- Running -----------------------------------------------------------------------------
 
@@ -232,6 +258,12 @@ category = "Gauge"
 id = "version"
 title = "Gauge: Show Version"
 category = "Gauge"
+
+[[contributes.commands]]
+id = "mindmap"
+title = "Gauge: Show Specifications Mind Map"
+category = "Gauge"
+icon = "icons/mindmap.svg"
 
 [[contributes.commands]]
 id = "refresh"

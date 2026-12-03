@@ -8,6 +8,7 @@ use crate::gauge::text::LineIndex;
 use crate::gauge::{props, step};
 use crate::i18n::tr;
 use crate::paths;
+use crate::preview;
 use crate::project::{GaugeProject, Kind, Workspace};
 use crate::run::{self, Results};
 use openidea_plugin::diagnostics::DiagnosticsProvider;
@@ -24,10 +25,15 @@ use openidea_plugin::{
     RunAnything, RunAnythingItem, RunConfigurationCompletion, RunConfigurationCompletionItem, TestResults, TextEdit,
     host,
 };
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub const SPECS_VIEW: &str = "specs";
+/// The preview beside a specification: a page of the package (`web/preview`).
+pub const PREVIEW_VIEW: &str = "preview";
+/// The mind map of the specifications: a page of the package (`web/mindmap`).
+pub const MINDMAP_VIEW: &str = "mindmap";
 const OUTPUT: &str = "Gauge";
 
 /// Time an editor request gives to reading the project on.
@@ -54,6 +60,15 @@ struct Place {
 
 fn failed(en: &str, vi: &str) -> Error {
     Error::Failed(tr(en, vi).to_owned())
+}
+
+/// What the views show changed: the tree is rendered again, the pages ask for their data again.
+fn views_changed() {
+    host::refresh_view(SPECS_VIEW);
+    for view in [PREVIEW_VIEW, MINDMAP_VIEW] {
+        // Not an error when the page is not open.
+        let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
+    }
 }
 
 fn not_gauge() -> Error {
@@ -106,7 +121,7 @@ impl Gauge {
                 self.published.insert(path);
             }
         }
-        host::refresh_view(SPECS_VIEW);
+        views_changed();
     }
 
     fn place(ctx: &Invocation, arg: Option<&str>) -> Result<Place, Error> {
@@ -420,6 +435,114 @@ impl Gauge {
         Ok(format!("{}{}", output.stdout, output.stderr))
     }
 
+    /// The preview of the specification a preview page is beside.
+    fn preview_model(&mut self, ctx: &Invocation) -> Result<Value, Error> {
+        let editor = ctx.editor().ok_or_else(|| Error::Invalid("the preview needs its document".into()))?;
+        let doc = editor.document()?;
+        let path = paths::normalize(&editor.path());
+        let budget = Duration::from_millis(400);
+        let mut model = match Ctx::open(&mut self.workspace, &mut None, &path, None, &doc.text, budget) {
+            Some(ctx) if ctx.kind == FileKind::Spec => {
+                let mut model = preview::model(&ctx);
+                model["reading"] = json!(ctx.gauge.is_some_and(|g| !g.is_complete()));
+                model
+            }
+            _ => {
+                json!({ "error": tr("This file is not a Gauge specification.", "File này không phải specification của Gauge.") })
+            }
+        };
+        model["version"] = json!(doc.version);
+        Ok(model)
+    }
+
+    /// The specifications and scenarios of the window's Gauge projects, for the mind map.
+    fn mindmap_model(&mut self, ctx: &Invocation) -> Result<Value, Error> {
+        let Some(project) = ctx.project() else {
+            return Ok(
+                json!({ "error": tr("Open a project to see its specifications.", "Hãy mở một dự án để xem các specification.") }),
+            );
+        };
+        let mut reading = false;
+        let mut projects = Vec::new();
+        for gauge in self.projects_of(&project)? {
+            reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
+            let specs: Vec<Value> = gauge
+                .specs()
+                .map(|(file, spec)| {
+                    let scenarios: Vec<Value> = spec
+                        .scenarios
+                        .iter()
+                        .map(|s| json!({ "name": s.heading, "line": s.line, "tags": s.tags }))
+                        .collect();
+                    json!({
+                        "file": gauge.absolute(file),
+                        "path": file,
+                        "name": if spec.heading.is_empty() { paths::name(file) } else { spec.heading.as_str() },
+                        "line": spec.line,
+                        "tags": spec.tags,
+                        "scenarios": scenarios,
+                    })
+                })
+                .collect();
+            projects.push(json!({
+                "name": if gauge.prefix.is_empty() { paths::name(&gauge.root()).to_owned() } else { gauge.prefix.clone() },
+                "root": gauge.root(),
+                "runner": gauge.config.runner,
+                "specs": specs,
+            }));
+        }
+        if projects.is_empty() {
+            let none = tr(
+                "No Gauge project here. Run 'Gauge: Initialize Project' to create one.",
+                "Chưa có dự án Gauge. Hãy chạy 'Gauge: Initialize Project' để tạo.",
+            );
+            return Ok(json!({ "error": none }));
+        }
+        Ok(json!({ "projects": projects, "reading": reading }))
+    }
+
+    /// A message of the preview page or of the mind map page: a request for what it shows,
+    /// or what the user did there.
+    fn page_message(&mut self, view: &str, text: &str, ctx: &Invocation) -> Result<(), Error> {
+        let Ok(message) = serde_json::from_str::<Value>(text) else { return Ok(()) };
+        let op = message["op"].as_str().unwrap_or_default();
+        let line = message["line"].as_u64().map(|l| l as usize);
+        let file = message["file"].as_str().map(paths::normalize);
+        let file = file.or_else(|| ctx.editor().map(|e| paths::normalize(&e.path())));
+        match op {
+            "load" => {
+                let mut reply = match view {
+                    PREVIEW_VIEW => self.preview_model(ctx)?,
+                    _ => self.mindmap_model(ctx)?,
+                };
+                reply["op"] = json!("data");
+                reply["id"] = message["id"].clone();
+                reply["lang"] = json!(host::locale());
+                if host::post_view_message(view, &reply.to_string()).is_err() {
+                    let large = tr("There is too much to show.", "Quá nhiều dữ liệu để hiển thị.");
+                    let reply = json!({ "op": "data", "id": message["id"], "lang": host::locale(), "error": large });
+                    host::post_view_message(view, &reply.to_string())?;
+                }
+                Ok(())
+            }
+            "open" => {
+                let file = file.ok_or_else(|| Error::Invalid("no file to open".into()))?;
+                host::open_location(&file, line.unwrap_or(0) as u32, 0)
+            }
+            "run" | "debug" => {
+                let path = file.ok_or_else(|| Error::Invalid("no specification to run".into()))?;
+                // Rows of the data table to run on, as `--table-rows` takes them: 1, 2-4.
+                let rows = message["rows"].as_str().filter(|r| {
+                    !r.is_empty() && r.len() <= 64 && r.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '-'))
+                });
+                let extra = rows.map(|r| vec!["--table-rows".to_owned(), r.to_owned()]).unwrap_or_default();
+                let base = if op == "debug" { run::DEBUG } else { run::RUN };
+                self.start(base, &Place { path, line }, line.is_some(), extra).map(|_| ())
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn projects_of(&mut self, project: &Project) -> Result<Vec<&mut GaugeProject>, Error> {
         let root = paths::normalize(&project.root()?);
         Ok(self.workspace.all_in(&paths::join(&root, "manifest.json")))
@@ -556,13 +679,14 @@ impl Plugin for Gauge {
             "find-usages" | "usages-at" => self.find_usages(&Self::place(ctx, arg)?),
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
+            "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "refresh" => {
                 if let Some(project) = ctx.project() {
                     for gauge in self.projects_of(&project)? {
                         gauge.recheck();
                     }
                 }
-                host::refresh_view(SPECS_VIEW);
+                views_changed();
                 Ok(None)
             }
             _ => Err(Error::NotFound(format!("command {id}"))),
@@ -593,7 +717,7 @@ impl Plugin for Gauge {
             }
         }
         if refresh {
-            host::refresh_view(SPECS_VIEW);
+            views_changed();
         }
     }
 }
@@ -952,7 +1076,11 @@ impl RunConfigurationCompletion for Gauge {
 }
 
 impl Views for Gauge {
-    fn render(&mut self, _view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
+    fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
+        if matches!(view, PREVIEW_VIEW | MINDMAP_VIEW) {
+            // Shown by a page of the package; nothing is rendered here.
+            return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
+        }
         let Some(project) = ctx.project() else {
             return Ok(View::new(Body::Message("Open a project to see its specifications.".to_owned())));
         };
@@ -999,6 +1127,7 @@ impl Views for Gauge {
             Button::new("run-parallel", "Run in Parallel").icon("run"),
             Button::new("run-failed", "Rerun Failed").icon("rerun"),
             Button::new("validate", "Validate").icon("check"),
+            Button::new("mindmap", "Mind Map").icon("icons/mindmap.svg"),
             Button::new("refresh", "Refresh").icon("refresh"),
         ];
         let reading = if reading { " — reading the project…" } else { "" };
@@ -1006,7 +1135,13 @@ impl Views for Gauge {
         Ok(view)
     }
 
-    fn handle(&mut self, _view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+    fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+        if matches!(view, PREVIEW_VIEW | MINDMAP_VIEW) {
+            return match event {
+                ViewEvent::Message(text) => self.page_message(view, &text, ctx),
+                _ => Ok(()),
+            };
+        }
         match event {
             ViewEvent::Activate(key) => {
                 let place = Self::place(ctx, Some(&key))?;
@@ -1165,6 +1300,58 @@ mod tests {
         assert_eq!(host.opened_locations().len(), 1);
         plugin.run_command("run-item", &host.invocation(), Some(&items[2].key)).unwrap();
         assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+    }
+
+    fn posted(host: &MockHost, view: &str) -> Value {
+        let messages = host.view_messages();
+        let last = messages.iter().rev().find(|(to, _)| to == view).expect("a message to the page");
+        serde_json::from_str(&last.1).unwrap()
+    }
+
+    #[test]
+    fn sends_the_preview_its_specification() {
+        let (host, mut plugin) = project();
+        let spec =
+            "# Login\n\n   |user|\n   |----|\n   |amy |\n   |bob |\n\n## Good\n* Open \"home\" page\n* Greet <user>\n";
+        host.add_file("specs/login.spec", spec);
+        host.open_editor("/project/specs/login.spec", "gauge", spec, &[(0, 0, 0, 0)]);
+        let ask = ViewEvent::Message(r#"{"op":"load","id":"7:1"}"#.to_owned());
+        plugin.handle(PREVIEW_VIEW, ask, &host.invocation()).unwrap();
+        let model = posted(&host, PREVIEW_VIEW);
+        assert_eq!((model["op"].as_str(), model["id"].as_str()), (Some("data"), Some("7:1")));
+        assert_eq!(model["data"]["rows"], json!([["amy"], ["bob"]]));
+        assert_eq!(model["scenarios"][0]["steps"][0]["impl"]["file"], "/project/src/A.java");
+        assert_eq!(model["scenarios"][0]["steps"][1]["undefined"], true);
+        assert_eq!(model["reading"], false);
+
+        // The second row of the table, for the scenario the page names.
+        let run = ViewEvent::Message(r#"{"op":"run","line":7,"rows":"2"}"#.to_owned());
+        plugin.handle(PREVIEW_VIEW, run, &host.invocation()).unwrap();
+        assert_eq!(host.configuration_runs()[0].2, ["--table-rows", "2", "specs/login.spec:8"]);
+        let open = ViewEvent::Message(r#"{"op":"open","line":9}"#.to_owned());
+        plugin.handle(PREVIEW_VIEW, open, &host.invocation()).unwrap();
+        assert_eq!(host.opened_locations(), [("/project/specs/login.spec".to_owned(), 9, 0)]);
+        // What is not a row list is not passed on.
+        let run = ViewEvent::Message(r#"{"op":"run","rows":"1 --env x"}"#.to_owned());
+        plugin.handle(PREVIEW_VIEW, run, &host.invocation()).unwrap();
+        assert_eq!(host.configuration_runs()[1].2, ["specs/login.spec"]);
+    }
+
+    #[test]
+    fn sends_the_mind_map_its_specifications() {
+        let (host, mut plugin) = project();
+        let ask = ViewEvent::Message(r#"{"op":"load","id":"m"}"#.to_owned());
+        plugin.handle(MINDMAP_VIEW, ask, &host.invocation()).unwrap();
+        let map = posted(&host, MINDMAP_VIEW);
+        let spec = &map["projects"][0]["specs"][0];
+        assert_eq!((spec["name"].as_str(), spec["file"].as_str()), (Some("Login"), Some("/project/specs/login.spec")));
+        assert_eq!(spec["tags"], json!(["smoke"]));
+        assert_eq!(spec["scenarios"][1], json!({ "name": "Bad", "line": 6, "tags": [] }));
+        let run = ViewEvent::Message(r#"{"op":"run","file":"/project/specs/login.spec","line":6}"#.to_owned());
+        plugin.handle(MINDMAP_VIEW, run, &host.invocation()).unwrap();
+        assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+        plugin.run_command("mindmap", &host.invocation(), None).unwrap();
+        assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
     }
 
     #[test]

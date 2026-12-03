@@ -450,7 +450,7 @@ impl GaugeProject {
     }
 
     /// The path the host's project calls take for a file of the Gauge project.
-    fn host_path(&self, rel: &str) -> String {
+    pub fn host_path(&self, rel: &str) -> String {
         paths::join(&self.prefix, rel)
     }
 
@@ -823,6 +823,20 @@ impl GaugeProject {
     /// A resolver for the data files the specifications of this project name.
     pub fn files<'a>(&'a mut self, project: &'a Project) -> DataFiles<'a> {
         DataFiles { gauge: RefCell::new(self), project }
+    }
+
+    /// The text of a data file as a specification names it, with its path relative to the
+    /// Gauge project; or why it cannot be shown.
+    pub fn read_data(&self, project: &Project, path: &str) -> Result<(String, String), String> {
+        let rel = self.data_path(path).ok_or_else(|| format!("{path} is outside the project."))?;
+        let host_path = self.host_path(&rel);
+        let stat = project.stat(&host_path).map_err(|_| format!("File {} doesn't exist.", self.absolute(&rel)))?;
+        if stat.size > MAX_FILE_BYTES {
+            return Err(format!("File {} is too large to show.", self.absolute(&rel)));
+        }
+        let text =
+            project.read_file(&host_path).map_err(|_| format!("File {} cannot be read.", self.absolute(&rel)))?;
+        Ok((rel, text))
     }
 
     fn csv_headers(&mut self, project: &Project, path: &str) -> Resolved<Vec<String>> {

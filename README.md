@@ -41,6 +41,43 @@ trong sandbox của IDE; không cần Gauge language server.
 - Debug: runner .NET, JavaScript/TypeScript, Python, Go được IDE tự attach debugger; với
   Java, Kotlin, Ruby runner chờ remote debugger ở cổng cấu hình (mặc định 5005).
 
+### Preview theo dữ liệu (data driven)
+
+File `.spec` mở kèm khung **Preview** bên cạnh trình soạn thảo (nút *Editor Only / Editor and
+Preview / Preview Only* trên thanh tab, giống Markdown). Preview cập nhật khi đang gõ.
+
+- **Chuyển qua lại giữa các dòng dữ liệu**: bảng dữ liệu của specification (bảng viết trong
+  file hoặc `table: file.csv`) hiện kèm thanh điều hướng ⏮ ◀ *Dòng n trên N* ▶ ⏭; bấm vào một
+  dòng của bảng, gõ số dòng, hoặc dùng phím ← → / Home / End. Giá trị của dòng đang chọn được
+  điền vào các tham số `<động>` trong context step, step của scenario và tear down. Scenario
+  có bảng riêng thì có thanh chọn dòng riêng; giá trị của bảng scenario được ưu tiên trước
+  bảng của specification.
+- **Giá trị / Tham số**: chuyển giữa giá trị thật và tên tham số như viết trong file. Rê chuột
+  lên một giá trị để thấy nó đến từ cột nào; tham số không khớp cột nào được gạch chân cảnh báo.
+- **Bảng và file**: bảng CSV lớn có lọc dòng, header cố định, cuộn riêng, thẻ tóm tắt dòng
+  đang chọn. Bấm vào `<table:file.csv>` hoặc `<file:path>` trong step để xem bảng / nội dung
+  file ngay bên dưới; bảng viết kèm step và khối `"""` hiện ngay dưới step, ô `<tên>` trong
+  bảng cũng được điền giá trị. CSV đọc theo `csv_delimiter` và `gauge_data_dir`.
+- **Concept**: bấm ▸ để mở concept ra các step bên trong, tham số của concept được thay bằng
+  đối số của step gọi nó (và tiếp tục điền theo dòng dữ liệu). Nút **Concept** mở / thu tất cả.
+- Step chưa có cài đặt được đánh dấu; bấm số dòng, tên scenario, `→ impl`, nhãn *concept* hay
+  tên file dữ liệu để nhảy tới đó.
+- **▶ Chạy dòng n** chạy specification với đúng dòng đang xem (`gauge run --table-rows n`);
+  ▶ ở mỗi scenario chạy scenario đó.
+
+### Mindmap các specification
+
+Tool window **Gauge Mind Map** (lệnh **Gauge: Show Specifications Mind Map**, hoặc nút *Mind
+Map* trong tool window Gauge): dự án ở giữa, cấp 1 là specification, cấp 2 là scenario.
+
+- **Tìm theo tên**: ô tìm kiếm khớp tên specification, đường dẫn file hoặc tên scenario, không
+  phân biệt hoa thường và dấu tiếng Việt (`dang nhap` tìm ra `Đăng nhập`); phần khớp được tô đậm.
+- **Lọc theo tag**: bấm các tag (kèm số scenario); chế độ *Bất kỳ* / *Tất cả*. Tag của
+  specification được tính cho mọi scenario của nó.
+- Bấm để chọn node, bấm đúp (hoặc Enter) để mở file tại đúng dòng, ▶ để chạy specification /
+  scenario. Nút tròn cạnh specification để thu / mở các scenario; kéo để di chuyển, Ctrl + lăn
+  chuột để thu phóng, *Vừa khung* để xem toàn bộ.
+
 ### Tính năng thử nghiệm của Gauge
 
 | Tính năng | Cách dùng |
@@ -91,6 +128,8 @@ cargo clippy --all-targets
 | `src/editor` | Tô màu, completion, diagnostics, điều hướng, quick fix, document indexer. |
 | `src/run.rs` | Cấu hình chạy, đọc kết quả test. |
 | `src/plugin.rs` | Nối các phần trên với API của OpenIDEA: lệnh, view, MCP, Run Anything. |
+| `src/preview.rs` | Dữ liệu cho trang preview: step, bảng, dòng dữ liệu, concept đã mở, nội dung file CSV / text. |
+| `web/preview`, `web/mindmap` | Hai trang giao diện (HTML/CSS/JS thuần, không cần build) chạy trong khung sandbox của IDE. |
 
 ## Giới hạn đã biết
 
@@ -99,6 +138,11 @@ cargo clippy --all-targets
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);
   text ghép từ hằng số hoặc biến không được nhận.
 - Console của lần chạy hiện JSON thô của `--machine-readable`; kết quả đọc ở cây test.
+- Preview gắn với mọi file `*.spec` (kể cả file `.spec` không phải của Gauge) và không gắn
+  với specification viết bằng `.md`. Bảng hiển thị tối đa 500 dòng đầu; file dữ liệu lớn hơn
+  2 MB không được đọc.
+- Preview và mindmap mới được kiểm bằng unit test và chạy thử trang trong trình duyệt với dữ
+  liệu giả, chưa chạy trong OpenIDEA thật.
 
 ---
 
@@ -118,6 +162,15 @@ WebAssembly component written in Rust. No language server is needed.
   debug, validate), results in the IDE's test tree from `gauge run --machine-readable`,
   rerun of failed tests, run by tags / environment / folder, HTML report, a Gauge tool
   window, Run Anything (`gauge …`) and argument completion.
+- **Data-driven preview**: `.spec` files open with a preview beside the editor. Step through
+  the rows of the data table (inline or `table: file.csv`, per specification and per
+  scenario) and see the row's values filled into the `<dynamic>` parameters; switch between
+  values and parameter names; expand concepts with their arguments; open `<table:…>` /
+  `<file:…>` parameters, inline tables and `"""` blocks in place; run the specification on
+  the row shown (`--table-rows`).
+- **Mind map**: a tool window with the project's specifications and their scenarios as a
+  two-level mind map, with search by name (case and accent insensitive), tag filter (any /
+  all), open, run, fold, pan and zoom.
 - **Experimental Gauge features**: `allow_multiline_step`,
   `allow_filtered_parallel_execution` (`--only`), `enable_multithreading`.
 - **MCP tools**: `gauge_list_specs`, `gauge_list_steps`, `gauge_validate`.
