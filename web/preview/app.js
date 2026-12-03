@@ -9,6 +9,8 @@
 
   const VI = {
     "Values": "Giá trị",
+    "Both": "Cả hai",
+    "Show each parameter's name with the value of the chosen row": "Hiện tên tham số kèm giá trị của dòng đang chọn",
     "Mode": "Chế độ",
     "Code": "Code",
     "Preview": "Preview",
@@ -27,6 +29,8 @@
     "Run the specification on this row": "Chạy specification với dòng này",
     "Run the scenario": "Chạy scenario",
     "Run row": "Chạy dòng",
+    "All rows": "Tất cả",
+    "Run the specification on every row": "Chạy specification với mọi dòng dữ liệu",
     "Reading the Gauge project…": "Đang đọc dự án Gauge…",
     "Loading…": "Đang tải…",
     "Data table": "Bảng dữ liệu",
@@ -79,7 +83,7 @@
     model: null,
     row: 0,
     scenarioRows: new Map(), // scenario name → row
-    values: true,
+    show: "both", // both: name and value of a parameter; values; names
     open: new Set(), // expanded concepts, by step path
     shut: new Set(), // special parameters whose content is folded, by step path
     concepts: false,
@@ -184,9 +188,10 @@
     h(
       "span",
       {
-        class: `value${found.value === "" ? " blank" : ""}`,
+        class: `value c${found.column % 6}${found.value === "" ? " blank" : ""}`,
         title: `<${name}>`,
-        dataset: { col: `${found.id}:${found.column}` },
+        // The name is drawn by the style sheet (Both): the text of the step stays what runs.
+        dataset: { col: `${found.id}:${found.column}`, k: name },
         onmouseenter: () => hot(found.id, found.column, true),
         onmouseleave: () => hot(found.id, found.column, false),
       },
@@ -195,7 +200,7 @@
 
   const dynamic = (name, scope, bound) => {
     const found = lookup(name, scope);
-    if (state.values && found.known && found.value != null) return valueChip(name, found);
+    if (state.show !== "names" && found.known && found.value != null) return valueChip(name, found);
     const title = found.known ? (bound ? `<${bound}>` : null) : t("No column of the data table has this name.");
     return h("span", { class: `dynamic${found.known ? "" : " unknown"}`, title }, `<${name}>`);
   };
@@ -227,7 +232,7 @@
           (data.headers ?? []).map((_, column) =>
             h(
               "td",
-              { title: cells[column] ?? "", dataset: id ? { col: `${id}:${column}` } : null },
+              { class: onPick ? `c${column % 6}` : null, title: cells[column] ?? "", dataset: id ? { col: `${id}:${column}` } : null },
               cellContent(cells[column] ?? "", scope, special),
             ),
           ),
@@ -248,7 +253,7 @@
             null,
             h("th", { class: "idx" }, "#"),
             (data.headers ?? []).map((name, column) =>
-              h("th", { dataset: id ? { col: `${id}:${column}` } : null }, name),
+              h("th", { class: onPick ? `c${column % 6}` : null, dataset: id ? { col: `${id}:${column}` } : null }, name),
             ),
           ),
         ),
@@ -307,7 +312,7 @@
   };
 
   /** The row the steps are filled with: it stays in view while the steps scroll. */
-  const rowBar = (data, row, setRow, runRow) =>
+  const rowBar = (data, row, setRow, runRow, runAll) =>
     h(
       "div",
       { class: "rowbar" },
@@ -316,7 +321,8 @@
         { class: "line" },
         rowNav(data, row, setRow),
         h("span", { class: "spacer" }),
-        h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
+        h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
+        h("button", { class: "btn run all", title: t("Run the specification on every row"), onclick: runAll }, `▶ ${t("All rows")}`),
       ),
       record(data, row, "spec"),
     );
@@ -456,7 +462,7 @@
       const inTable = h(
         "div",
         { class: "data" },
-        tableEl(step.table, { scope: state.values ? scope : null, special: (value) => specialChip(value, `${path}:t:${value}`) }),
+        tableEl(step.table, { scope: state.show !== "names" ? scope : null, special: (value) => specialChip(value, `${path}:t:${value}`) }),
         truncated(step.table),
       );
       under.push(inTable, ...under.splice(before));
@@ -556,23 +562,16 @@
       h(
         "span",
         { class: "seg" },
-        h(
-          "button",
-          {
-            class: state.values ? "on" : null,
-            title: t("Show the values of the chosen row in the steps"),
-            onclick: () => ((state.values = true), render()),
-          },
-          t("Values"),
-        ),
-        h(
-          "button",
-          {
-            class: state.values ? null : "on",
-            title: t("Show the parameter names as written"),
-            onclick: () => ((state.values = false), render()),
-          },
-          t("Parameters"),
+        [
+          ["both", "Both", "Show each parameter's name with the value of the chosen row"],
+          ["values", "Values", "Show the values of the chosen row in the steps"],
+          ["names", "Parameters", "Show the parameter names as written"],
+        ].map(([show, label, title]) =>
+          h(
+            "button",
+            { class: state.show === show ? "on" : null, title: t(title), dataset: { show }, onclick: () => ((state.show = show), render()) },
+            t(label),
+          ),
         ),
       ),
       h(
@@ -588,7 +587,8 @@
         },
         `${state.concepts ? "▾" : "▸"} ${t("Concepts")}`,
       ),
-      model.error
+      // With a data table the run buttons are beside the row: this row, or all of them.
+      model.error || rowsOf(model.data).length
         ? null
         : h("button", { class: "btn run", title: t("Run the specification"), onclick: () => send({ op: "run" }) }, `▶ ${t("Run")}`),
     );
@@ -688,9 +688,9 @@
         h("div", { class: "section" }, h("h3", null, t("Tear down — after every scenario")), stepsEl(model.teardown, specScope, "td")),
       );
     }
-    const scroll = h("div", { class: "scroll", tabIndex: -1 }, content);
+    const scroll = h("div", { class: `scroll show-${state.show}`, tabIndex: -1 }, content);
     const sticky = rowsOf(model.data).length
-      ? rowBar(model.data, state.row, setRow, () => send({ op: "run", rows: runRows() }))
+      ? rowBar(model.data, state.row, setRow, () => send({ op: "run", rows: runRows() }), () => send({ op: "run" }))
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
