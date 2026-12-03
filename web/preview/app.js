@@ -283,23 +283,39 @@
     );
   };
 
-  /** The row the steps are filled with, in one line: it stays in view while the steps scroll. */
-  const rowBar = (data, row, setRow, runRow) => {
+  /** The chosen row as a record: every column with its value, wrapping instead of cut off. */
+  const record = (data, row, id) => {
     const cells = rowsOf(data)[row] ?? [];
     return h(
       "div",
-      { class: "rowbar" },
-      rowNav(data, row, setRow),
-      h(
-        "span",
-        { class: "summary", title: (data.headers ?? []).map((name, i) => `${name}: ${cells[i] ?? ""}`).join("\n") },
-        (data.headers ?? []).map((name, column) =>
-          h("span", { class: "kv", dataset: { col: `spec:${column}` } }, h("span", { class: "k" }, name), " ", cells[column] === "" ? "∅" : (cells[column] ?? "")),
+      { class: "record summary" },
+      (data.headers ?? []).map((name, column) =>
+        h(
+          "span",
+          { class: `pair c${column % 6}`, dataset: { col: `${id}:${column}` } },
+          h("span", { class: "k" }, name),
+          cells[column] === "" || cells[column] == null
+            ? h("span", { class: "v blank" }, t("empty"))
+            : h("span", { class: "v" }, cells[column]),
         ),
       ),
-      h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
     );
   };
+
+  /** The row the steps are filled with: it stays in view while the steps scroll. */
+  const rowBar = (data, row, setRow, runRow) =>
+    h(
+      "div",
+      { class: "rowbar" },
+      h(
+        "div",
+        { class: "line" },
+        rowNav(data, row, setRow),
+        h("span", { class: "spacer" }),
+        h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
+      ),
+      record(data, row, "spec"),
+    );
 
   /** The data table of the specification or of a scenario, with the row to fill the steps with. */
   const dataPanel = (data, { id, label, row, setRow, hint, local }) => {
@@ -344,27 +360,13 @@
       ),
     );
     const table = () => tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) });
-    const card = rows[row]
-      ? h(
-          "div",
-          { class: "rowcard" },
-          (data.headers ?? []).map((name, column) =>
-            h(
-              "span",
-              { class: "pair", dataset: { col: `${id}:${column}` } },
-              h("span", { class: "k" }, name),
-              h("span", { class: "v" }, rows[row][column] === "" ? "∅" : (rows[row][column] ?? "")),
-            ),
-          ),
-        )
-      : null;
     return h(
       "div",
       { class: `data${closed ? " closed" : ""}` },
       head,
       data.error ? h("div", { class: "more", style: "color: var(--danger)" }, data.error) : null,
       !data.error && !rows.length ? h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")) : null,
-      closed && state.values ? card : null,
+      local && rows.length ? record(data, row, id) : null,
       closed || data.error || !rows.length ? null : [table(), truncated(data)],
     );
   };

@@ -257,10 +257,15 @@ h3 {
   padding: 0 4px 0 2px;
   white-space: nowrap;
 }
-.rowcard {
+/* The chosen row as a record: column name and value, every column, wrapping. */
+.record {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+  max-height: 5.6em;
+  overflow-y: auto;
+}
+.data > .record {
   padding: 7px 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -272,6 +277,7 @@ h3 {
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 0.92em;
+  line-height: 1.5;
 }
 .pair .k {
   padding: 0 6px;
@@ -283,8 +289,13 @@ h3 {
 .pair .v {
   padding: 0 6px;
   color: var(--fg-strong);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pair .v.blank {
+  color: var(--fg-muted);
+  font-style: italic;
 }
 .pair.hot {
   border-color: var(--accent);
@@ -571,36 +582,19 @@ pre.block {
 .rowbar {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 12px 6px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
-.rowbar .summary {
+.rowbar .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rowbar .spacer {
   flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-  color: var(--fg-strong);
-}
-.rowbar .kv {
-  margin-right: 12px;
-  border-radius: 3px;
-  padding: 0 2px;
-}
-.rowbar .kv .k {
-  color: var(--fg-muted);
-}
-.rowbar .kv.hot {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.rowbar .kv.hot .k {
-  color: inherit;
 }
 
 /* The file name leads to the code. */
