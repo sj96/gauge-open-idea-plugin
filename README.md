@@ -43,8 +43,14 @@ trong sandbox của IDE; không cần Gauge language server.
 
 ### Preview theo dữ liệu (data driven)
 
-File `.spec` mở kèm khung **Preview** bên cạnh trình soạn thảo (nút *Editor Only / Editor and
-Preview / Preview Only* trên thanh tab, giống Markdown). Preview cập nhật khi đang gõ.
+File `.spec` có hai chế độ: **code** (mặc định — mở file là vào trình soạn thảo) và
+**preview**. Chuyển qua lại:
+
+| Muốn | Thao tác |
+| --- | --- |
+| Code → preview bên cạnh code | Nút **Gauge: Preview Specification** trên thanh tab của editor, `Ctrl+Alt+P` (`⌘⌥P`), hoặc chuột phải › Gauge. Tool window **Gauge Preview** mở bên phải và đi theo spec đang được focus; gõ trong code là preview cập nhật. |
+| Preview → code | Bấm vào code (vẫn nằm bên cạnh), bấm tên file / số dòng / tên scenario trên preview để nhảy tới đúng chỗ, hoặc ẩn tool window. |
+| Preview riêng một tab (toàn màn hình) | Chuột phải file hoặc tab › **Open With › Gauge Preview**. Công tắc **Code \| Preview** ở góc trái đưa về lại code. |
 
 - **Chuyển qua lại giữa các dòng dữ liệu**: bảng dữ liệu của specification (bảng viết trong
   file hoặc `table: file.csv`) hiện kèm thanh điều hướng ⏮ ◀ *Dòng n trên N* ▶ ⏭ luôn nằm trên cùng dù đã cuộn xuống; bấm vào một
@@ -142,8 +148,11 @@ cargo clippy --all-targets
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);
   text ghép từ hằng số hoặc biến không được nhận.
 - Console của lần chạy hiện JSON thô của `--machine-readable`; kết quả đọc ở cây test.
-- Preview gắn với mọi file `*.spec` (kể cả file `.spec` không phải của Gauge) và không gắn
-  với specification viết bằng `.md`. Bảng hiển thị tối đa 500 dòng đầu; file dữ liệu lớn hơn
+- OpenIDEA 1.20 không cho plugin đặt công tắc code/preview *ngay trong một tab* mà mặc định
+  là code (kiểu công tắc đó luôn khởi đầu ở chế độ chia đôi), cũng không cho plugin tự ẩn
+  tool window hay tự mở tab preview. Vì vậy preview nằm ở tool window bên cạnh code, còn tab
+  preview riêng mở qua **Open With**.
+- Preview dành cho file `*.spec`, không gắn với specification viết bằng `.md`. Bảng hiển thị tối đa 500 dòng đầu; file dữ liệu lớn hơn
   2 MB không được đọc.
 - Preview và mindmap được kiểm bằng unit test và bằng kịch bản thao tác tự động (trang thật +
   code plugin thật trên dự án mẫu, xem `docs/evidence`), nhưng chưa chạy trong OpenIDEA thật.
@@ -166,7 +175,9 @@ WebAssembly component written in Rust. No language server is needed.
   debug, validate), results in the IDE's test tree from `gauge run --machine-readable`,
   rerun of failed tests, run by tags / environment / folder, HTML report, a Gauge tool
   window, Run Anything (`gauge …`) and argument completion.
-- **Data-driven preview**: `.spec` files open with a preview beside the editor. Step through
+- **Data-driven preview**: `.spec` files open as code; the preview is a second mode, beside
+  the code (the Preview button of the editor tab bar, `Ctrl+Alt+P`) or alone in a tab (Open
+  With › Gauge Preview, with a Code button back). Step through
   the rows of the data table (inline or `table: file.csv`, per specification and per
   scenario) and see the row's values filled into the `<dynamic>` parameters; switch between
   values and parameter names; expand concepts with their arguments; open `<table:…>` /

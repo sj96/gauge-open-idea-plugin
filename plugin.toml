@@ -1,11 +1,11 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.2.0"
+version = "0.3.0"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
+change-notes = "0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"
@@ -17,6 +17,7 @@ activation = [
   "on-view:specs",
   "on-view:mindmap",
   "on-view:preview",
+  "on-view:preview-panel",
   "on-command:*",
 ]
 
@@ -113,15 +114,29 @@ icon = "icons/mindmap.svg"
 location = "bottom"
 web = "web/mindmap/index.html"
 
-# The preview beside a specification: its steps filled with the row of the data table that
-# is chosen there, with the tables and files the steps name.
+# A specification opens as code. The preview is a second mode, never the default:
+# - "Gauge: Preview" (the icon in the editor's tab bar, the editor menu, Ctrl+Alt+P) shows it
+#   beside the code, following the specification in the focused editor;
+# - Open With > Gauge Preview shows it alone in a tab; its Code button goes back to the code.
+[[contributes.views]]
+id = "preview-panel"
+title = "Gauge Preview"
+icon = "icons/preview.svg"
+location = "right"
+web = "web/preview/index.html"
+
 [[contributes.customEditors]]
 id = "preview"
-title = "Preview"
+title = "Gauge Preview"
 patterns = ["*.spec"]
-priority = "default"
-layout = "split"
+priority = "option"
+layout = "tab"
 web = "web/preview/index.html"
+
+[[contributes.keymaps]]
+command = "preview"
+key = "Ctrl+Alt+P"
+mac = "Meta+Alt+P"
 
 # --- Running -----------------------------------------------------------------------------
 
@@ -298,7 +313,24 @@ id = "debug-item"
 title = "Gauge: Debug"
 category = "Gauge"
 
+[[contributes.commands]]
+id = "preview"
+title = "Gauge: Preview Specification"
+category = "Gauge"
+icon = "icons/preview.svg"
+
 # --- Menus -------------------------------------------------------------------------------
+
+[[contributes.menus]]
+menu = "editor.title"
+command = "preview"
+when = "editorLangId == gauge"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "preview"
+submenu = "Gauge"
+when = "editorLangId == gauge"
 
 [[contributes.menus]]
 menu = "editor.context"

@@ -1,10 +1,73 @@
-# Bằng chứng kiểm thử trực quan: Preview và Mind Map
+# Bằng chứng kiểm thử trực quan: chế độ Code/Preview, Preview và Mind Map
 
 Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch bản người dùng: kỳ vọng → thao tác → điều kiểm tra được trên màn hình → ảnh chụp sau thao tác.
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 67/67 điều kiểm tra đạt.
+**Kết quả:** 84/84 điều kiểm tra đạt.
+
+## C1. Mở spec: mặc định là code
+
+*Kỳ vọng của người dùng:* Bấm vào file `.spec` thì vào editor code như mọi file khác; preview không tự chen vào.
+
+1. **Thao tác:** *(Kiểm tra khai báo trong `plugin.toml` — phần này do OpenIDEA thực thi, harness không dựng được khung IDE nên không có ảnh.)*
+
+2. **Thao tác:** Đọc khai báo custom editor và menu của plugin.
+   - ✅ Custom editor `preview` có `priority = "option"`: OpenIDEA không dùng nó khi mở file, file mở bằng text editor (code)
+   - ✅ Không còn khai báo nào `priority = "default"` giành file `.spec`
+   - ✅ Nút **Gauge: Preview Specification** nằm trên thanh tab của editor khi file là spec
+   - ✅ Có phím tắt Ctrl+Alt+P cho lệnh preview
+
+## C2. Từ code sang preview: preview nằm bên cạnh code
+
+*Kỳ vọng của người dùng:* Một thao tác (nút trên thanh editor / Ctrl+Alt+P) là thấy preview của đúng file đang sửa, code vẫn còn đó.
+
+1. **Thao tác:** Đang mở `checkout.spec` ở chế độ code, bấm nút Preview → tool window **Gauge Preview** (bên phải, rộng 440px) hiện ra.
+   - ✅ Preview hiện đúng spec đang được focus
+   - ✅ Step đã điền dữ liệu dòng 1
+   - ✅ Không có công tắc Code/Preview thừa (code đang nằm ngay bên cạnh)
+   - ✅ Thanh công cụ không bị tràn ở bề rộng 440px
+   - ✅ Không có lỗi script
+
+   ![C2 bước 1](C2-1-preview-ben-canh-code.png)
+
+## C3. Preview đi theo file đang sửa
+
+*Kỳ vọng của người dùng:* Chuyển sang spec khác thì preview đổi theo; sang file Java thì preview giữ nguyên spec đang xem; gõ trong code thì preview cập nhật.
+
+1. **Thao tác:** Chuyển tab editor sang `login.spec`.
+   - ✅ Preview chuyển sang `login.spec`
+
+   ![C3 bước 1](C3-1-theo-file-khac.png)
+
+2. **Thao tác:** Chuyển tab editor sang `Steps.java` (không phải spec).
+   - ✅ Preview giữ nguyên `login.spec`, không báo lỗi
+
+3. **Thao tác:** Bấm tên file trên preview.
+   - ✅ Plugin mở lại `login.spec` trong editor code
+
+4. **Thao tác:** Sửa trong code: đổi `"3" lần` thành `"4" lần` (chưa lưu).
+   - ✅ Preview hiện giá trị mới
+
+   ![C3 bước 4](C3-4-go-trong-code.png)
+
+5. **Thao tác:** Mở tool window khi đang ở `Steps.java` và chưa xem spec nào.
+   - ✅ Preview hướng dẫn mở một file `.spec`, không báo lỗi
+
+   ![C3 bước 5](C3-5-chua-co-spec.png)
+
+## C4. Preview riêng một tab và quay lại code
+
+*Kỳ vọng của người dùng:* Muốn đọc preview toàn màn hình: Open With › Gauge Preview; một nút là về lại code.
+
+1. **Thao tác:** Chuột phải file / tab → **Open With › Gauge Preview**: preview mở thành tab riêng.
+   - ✅ Thanh trên cùng có công tắc `Code | Preview`, Preview đang bật
+   - ✅ Không có lỗi script
+
+   ![C4 bước 1](C4-1-preview-rieng-tab.png)
+
+2. **Thao tác:** Bấm **Code**.
+   - ✅ Plugin mở `checkout.spec` trong text editor (`open_editor_as_text`)
 
 ## P1. Mở spec data-driven và đọc step với dữ liệu thật
 

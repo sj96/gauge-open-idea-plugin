@@ -30,8 +30,12 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub const SPECS_VIEW: &str = "specs";
-/// The preview beside a specification: a page of the package (`web/preview`).
+/// The preview of a specification in a tab of its own (Open With): a page of the package
+/// (`web/preview`).
 pub const PREVIEW_VIEW: &str = "preview";
+/// The same page as a tool window beside the code: it follows the specification in the
+/// focused editor.
+pub const PANEL_VIEW: &str = "preview-panel";
 /// The mind map of the specifications: a page of the package (`web/mindmap`).
 pub const MINDMAP_VIEW: &str = "mindmap";
 const OUTPUT: &str = "Gauge";
@@ -65,7 +69,7 @@ fn failed(en: &str, vi: &str) -> Error {
 /// What the views show changed: the tree is rendered again, the pages ask for their data again.
 fn views_changed() {
     host::refresh_view(SPECS_VIEW);
-    for view in [PREVIEW_VIEW, MINDMAP_VIEW] {
+    for view in [PREVIEW_VIEW, PANEL_VIEW, MINDMAP_VIEW] {
         // Not an error when the page is not open.
         let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
     }
@@ -435,9 +439,16 @@ impl Gauge {
         Ok(format!("{}{}", output.stdout, output.stderr))
     }
 
-    /// The preview of the specification a preview page is beside.
-    fn preview_model(&mut self, ctx: &Invocation) -> Result<Value, Error> {
-        let editor = ctx.editor().ok_or_else(|| Error::Invalid("the preview needs its document".into()))?;
+    /// The preview of the specification a preview page shows: its own document in a tab,
+    /// the focused editor's in the tool window. There `idle` says the focused editor is not a
+    /// specification: the page keeps what it shows.
+    fn preview_model(&mut self, panel: bool, ctx: &Invocation) -> Result<Value, Error> {
+        let Some(editor) = ctx.editor() else {
+            if panel {
+                return Ok(json!({ "idle": true, "panel": true }));
+            }
+            return Err(Error::Invalid("the preview needs its document".into()));
+        };
         let doc = editor.document()?;
         let path = paths::normalize(&editor.path());
         let budget = Duration::from_millis(400);
@@ -447,11 +458,13 @@ impl Gauge {
                 model["reading"] = json!(ctx.gauge.is_some_and(|g| !g.is_complete()));
                 model
             }
+            _ if panel => json!({ "idle": true }),
             _ => {
                 json!({ "error": tr("This file is not a Gauge specification.", "File này không phải specification của Gauge.") })
             }
         };
         model["version"] = json!(doc.version);
+        model["panel"] = json!(panel);
         Ok(model)
     }
 
@@ -512,7 +525,7 @@ impl Gauge {
         match op {
             "load" => {
                 let mut reply = match view {
-                    PREVIEW_VIEW => self.preview_model(ctx)?,
+                    PREVIEW_VIEW | PANEL_VIEW => self.preview_model(view == PANEL_VIEW, ctx)?,
                     _ => self.mindmap_model(ctx)?,
                 };
                 reply["op"] = json!("data");
@@ -524,6 +537,12 @@ impl Gauge {
                     host::post_view_message(view, &reply.to_string())?;
                 }
                 Ok(())
+            }
+            // Back to the code: the specification in the text editor, at the line asked for.
+            "code" => {
+                let file = file.ok_or_else(|| Error::Invalid("no file to open".into()))?;
+                let at = line.map(|l| Position::new(l as u32, 0)).map(|p| Range::new(p, p));
+                host::open_editor_as_text(&file, at)
             }
             "open" => {
                 let file = file.ok_or_else(|| Error::Invalid("no file to open".into()))?;
@@ -556,8 +575,15 @@ impl Gauge {
 
 impl Plugin for Gauge {
     fn activate(&mut self, _ctx: &Context) -> Result<(), Error> {
-        for kind in [EventKind::FileOpened, EventKind::FileSaved, EventKind::ProjectClosed, EventKind::SettingsChanged]
-        {
+        for kind in [
+            EventKind::FileOpened,
+            EventKind::FileSaved,
+            EventKind::ProjectClosed,
+            EventKind::SettingsChanged,
+            // The preview tool window follows the focused editor and what is typed there.
+            EventKind::EditorFocused,
+            EventKind::DocumentChanged,
+        ] {
             let _ = host::subscribe(kind);
         }
         Ok(())
@@ -685,6 +711,11 @@ impl Plugin for Gauge {
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
+            "preview" => {
+                host::reveal_view(PANEL_VIEW)?;
+                let _ = host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#);
+                Ok(None)
+            }
             "refresh" => {
                 if let Some(project) = ctx.project() {
                     for gauge in self.projects_of(&project)? {
@@ -700,6 +731,7 @@ impl Plugin for Gauge {
 
     fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
         let mut refresh = false;
+        let mut follow = false;
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
@@ -714,6 +746,7 @@ impl Plugin for Gauge {
                     }
                 }
                 Event::ProjectClosed(root) => self.workspace.project_closed(root),
+                Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
                 other => {
                     if other.run_exited().is_some() {
                         refresh = true;
@@ -723,6 +756,9 @@ impl Plugin for Gauge {
         }
         if refresh {
             views_changed();
+        } else if follow {
+            // Not an error when the tool window is not open.
+            let _ = host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#);
         }
     }
 }
@@ -1082,7 +1118,7 @@ impl RunConfigurationCompletion for Gauge {
 
 impl Views for Gauge {
     fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
-        if matches!(view, PREVIEW_VIEW | MINDMAP_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW) {
             // Shown by a page of the package; nothing is rendered here.
             return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
         }
@@ -1141,7 +1177,7 @@ impl Views for Gauge {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if matches!(view, PREVIEW_VIEW | MINDMAP_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW) {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
                 _ => Ok(()),
@@ -1340,6 +1376,28 @@ mod tests {
         let run = ViewEvent::Message(r#"{"op":"run","rows":"1 --env x"}"#.to_owned());
         plugin.handle(PREVIEW_VIEW, run, &host.invocation()).unwrap();
         assert_eq!(host.configuration_runs()[1].2, ["specs/login.spec"]);
+    }
+
+    #[test]
+    fn switches_between_code_and_preview() {
+        let (host, mut plugin) = project();
+        host.open_editor("/project/specs/login.spec", "gauge", SPEC, &[(0, 0, 0, 0)]);
+        // From the code: the command shows the preview tool window, which then asks.
+        plugin.run_command("preview", &host.invocation(), None).unwrap();
+        assert_eq!(host.revealed_views(), [PANEL_VIEW]);
+        let ask = ViewEvent::Message(r#"{"op":"load","id":"p"}"#.to_owned());
+        plugin.handle(PANEL_VIEW, ask.clone(), &host.invocation()).unwrap();
+        let model = posted(&host, PANEL_VIEW);
+        assert_eq!(model["panel"], true);
+        assert_eq!(model["name"], "Login");
+        // Another kind of file gets the focus: the page is told to keep what it shows.
+        host.open_editor("/project/src/Steps.java", "java", "class Steps {}", &[(0, 0, 0, 0)]);
+        plugin.handle(PANEL_VIEW, ask, &host.invocation()).unwrap();
+        assert_eq!(posted(&host, PANEL_VIEW)["idle"], true);
+        // From the preview in a tab: back to the code, in the text editor.
+        let code = ViewEvent::Message(r#"{"op":"code","file":"/project/specs/login.spec","line":6}"#.to_owned());
+        plugin.handle(PREVIEW_VIEW, code, &host.invocation()).unwrap();
+        assert_eq!(host.opened_as_text(), ["/project/specs/login.spec"]);
     }
 
     #[test]

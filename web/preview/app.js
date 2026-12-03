@@ -9,6 +9,14 @@
 
   const VI = {
     "Values": "Giá trị",
+    "Mode": "Chế độ",
+    "Code": "Code",
+    "Preview": "Preview",
+    "Back to the code of this specification": "Quay lại code của specification này",
+    "The preview is shown": "Đang xem preview",
+    "Show in the code": "Hiện trong code",
+    "Open a specification (.spec): its preview is shown here and follows the file you are editing.":
+      "Hãy mở một specification (.spec): preview hiển thị ở đây và đi theo file bạn đang sửa.",
     "Parameters": "Tham số",
     "Show the values of the chosen row in the steps": "Hiển thị giá trị của dòng đang chọn trong step",
     "Show the parameter names as written": "Hiển thị tên tham số như trong file",
@@ -98,7 +106,12 @@
     return el;
   };
 
-  const send = (message) => api?.postMessage(JSON.stringify(message));
+  /** What the user did here; the plugin is told which specification it is about. */
+  const send = (message) => {
+    const path = state.model?.path;
+    if (message.op !== "load" && message.file == null && path) message.file = path;
+    api?.postMessage(JSON.stringify(message));
+  };
   const open = (line, file) => send({ op: "open", line, file });
 
   // ---------------------------------------------------------------- loading
@@ -130,6 +143,13 @@
     if (message.op === "changed") return loadSoon(300);
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
     lang = typeof message.lang === "string" ? message.lang : lang;
+    // Beside the code, another kind of file has the focus: what is shown stays.
+    if (message.idle && state.model && !state.model.idle) return;
+    if (state.model?.path !== message.path) {
+      state.row = 0;
+      const scroll = root.querySelector(".scroll");
+      if (scroll) scroll.scrollTop = 0;
+    }
     state.model = message;
     if (message.reading && retries < 40) {
       retries += 1;
@@ -512,7 +532,20 @@
     h(
       "div",
       { class: "bar" },
-      h("span", { class: "title", title: model.path }, model.file ?? "Gauge"),
+      // Alone in a tab: the way back to the code. Beside the code there is nothing to switch.
+      model.panel
+        ? null
+        : h(
+            "div",
+            { class: "seg mode", role: "group", "aria-label": t("Mode") },
+            h("button", { class: "code", title: t("Back to the code of this specification"), onclick: () => send({ op: "code" }) }, t("Code")),
+            h("button", { class: "on", "aria-pressed": "true", title: t("The preview is shown") }, t("Preview")),
+          ),
+      h(
+        "button",
+        { class: "title", title: `${model.path ?? ""}\n${t("Show in the code")}`, onclick: () => send({ op: model.panel ? "open" : "code", line: model.line }) },
+        model.file ?? "Gauge",
+      ),
       h("span", { class: "spacer" }),
       h(
         "span",
@@ -558,6 +591,12 @@
     const model = state.model;
     if (!model) {
       root.replaceChildren(h("div", { class: "empty" }, state.message || t("Loading…")));
+      return;
+    }
+    if (model.idle) {
+      root.replaceChildren(
+        h("div", { class: "empty" }, t("Open a specification (.spec): its preview is shown here and follows the file you are editing.")),
+      );
       return;
     }
     const keep = root.querySelector(".scroll")?.scrollTop ?? 0;

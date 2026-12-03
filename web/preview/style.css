@@ -602,3 +602,18 @@ pre.block {
 .rowbar .kv.hot .k {
   color: inherit;
 }
+
+/* The file name leads to the code. */
+.bar button.title {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.bar button.title:hover {
+  text-decoration: underline;
+}
+.seg.mode {
+  flex: none;
+}

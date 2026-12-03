@@ -38,7 +38,7 @@ fn main() {
     add(&host, Path::new(&root), Path::new(&root));
     let mut plugin = Gauge::default();
     host.set_execution_configurations(plugin.execution_configurations("/project"));
-    let (mut messages, mut opened, mut runs) = (0, 0, 0);
+    let (mut messages, mut opened, mut runs, mut texts) = (0, 0, 0, 0);
     let stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -56,13 +56,15 @@ fn main() {
         let posted = host.view_messages();
         let locations = host.opened_locations();
         let started = host.configuration_runs();
+        let as_text = host.opened_as_text();
         let reply = json!({
             "error": error,
             "messages": posted[messages..].iter().filter(|(to, _)| to == view).map(|(_, m)| m).collect::<Vec<_>>(),
+            "code": as_text[texts..].to_vec(),
             "opened": locations[opened..].iter().map(|(path, line, _)| json!({ "path": path, "line": line })).collect::<Vec<_>>(),
             "runs": started[runs..].iter().map(|(id, _, args, debug)| json!({ "config": id, "args": args, "debug": debug })).collect::<Vec<_>>(),
         });
-        (messages, opened, runs) = (posted.len(), locations.len(), started.len());
+        (messages, opened, runs, texts) = (posted.len(), locations.len(), started.len(), as_text.len());
         let mut out = stdout.lock();
         let _ = writeln!(out, "{reply}");
         let _ = out.flush();

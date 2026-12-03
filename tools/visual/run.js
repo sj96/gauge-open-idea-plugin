@@ -28,7 +28,7 @@ const step = async (view, does, checks, shot) => {
     console.log(`  ${ok ? "✓" : "✗"} ${what}${ok ? "" : ` — got: ${got}`}`);
   }
   let image = null;
-  if (shot) {
+  if (shot && view) {
     image = `${section.id}-${section.steps.length + 1}-${shot}.png`;
     await view.page.screenshot({ path: path.join(OUT, image) });
   }
@@ -106,12 +106,12 @@ async function preview(browser) {
     ["Cột nguồn được tô sáng (trong bảng và trên thanh dòng)", hot >= 2, String(hot)],
     ["Tooltip ghi tên tham số", (await page.locator(".step .value").first().getAttribute("title")) === "<email>", await page.locator(".step .value").first().getAttribute("title")],
   ], "cot-nguon");
-  await page.click(".seg button:nth-child(2)");
+  await page.click(".seg:not(.mode) button:nth-child(2)");
   all = await stepsText(v);
   await step(v, "Bấm **Tham số**.", [
     ["Step hiện lại tên tham số", all.includes("Đăng nhập với email <email>") && all.includes("Kiểm tra hạng <tier> của khách <name>"), all],
   ], "tham-so");
-  await page.click(".seg button:nth-child(1)");
+  await page.click(".seg:not(.mode) button:nth-child(1)");
 
   scenario("P5", "Xem concept chạy những step nào với dữ liệu này", "Mở concept tại chỗ; step bên trong nhận đúng đối số và giá trị của dòng đang chọn.");
   await page.locator(".scenario").first().locator(".mark.fold").first().click();
@@ -195,6 +195,85 @@ async function preview(browser) {
     ["Không có thanh dòng của spec (spec không có bảng)", (await v.page.locator(".rowbar").count()) === 0, ""],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "bang-scenario");
+  await v.close();
+}
+
+/** Code is the default; the preview is a mode the user switches to and back from. */
+async function modes(browser) {
+  scenario("C1", "Mở spec: mặc định là code", "Bấm vào file `.spec` thì vào editor code như mọi file khác; preview không tự chen vào.");
+  const manifest = fs.readFileSync(path.join(ROOT, "plugin.toml"), "utf8");
+  const block = (head, has) => manifest.split(/\n(?=\[\[)/).filter((b) => b.startsWith(head) && b.includes(has));
+  const editorDecl = block("[[contributes.customEditors]]", 'id = "preview"')[0] ?? "";
+  const toolbar = block("[[contributes.menus]]", 'menu = "editor.title"')[0] ?? "";
+  const keymap = block("[[contributes.keymaps]]", 'command = "preview"')[0] ?? "";
+  section.steps.push({ does: "*(Kiểm tra khai báo trong `plugin.toml` — phần này do OpenIDEA thực thi, harness không dựng được khung IDE nên không có ảnh.)*", results: [], image: null });
+  await step(null, "Đọc khai báo custom editor và menu của plugin.", [
+    ["Custom editor `preview` có `priority = \"option\"`: OpenIDEA không dùng nó khi mở file, file mở bằng text editor (code)", /priority = "option"/.test(editorDecl), editorDecl],
+    ["Không còn khai báo nào `priority = \"default\"` giành file `.spec`", !/priority = "default"/.test(manifest), ""],
+    ["Nút **Gauge: Preview Specification** nằm trên thanh tab của editor khi file là spec", /command = "preview"/.test(toolbar) && /editorLangId == gauge/.test(toolbar), toolbar],
+    ["Có phím tắt Ctrl+Alt+P cho lệnh preview", /Ctrl\+Alt\+P/.test(keymap), keymap],
+  ]);
+
+  scenario("C2", "Từ code sang preview: preview nằm bên cạnh code", "Một thao tác (nút trên thanh editor / Ctrl+Alt+P) là thấy preview của đúng file đang sửa, code vẫn còn đó.");
+  let v = await openPage(browser, { view: "preview-panel", project: SHOP, editor: "specs/orders/checkout.spec", width: 440, height: 760 });
+  const page = v.page;
+  await page.waitForSelector(".scenario");
+  let all = await stepsText(v);
+  await step(v, "Đang mở `checkout.spec` ở chế độ code, bấm nút Preview → tool window **Gauge Preview** (bên phải, rộng 440px) hiện ra.", [
+    ["Preview hiện đúng spec đang được focus", (await text(v, ".bar .title")).includes("checkout.spec"), await text(v, ".bar .title")],
+    ["Step đã điền dữ liệu dòng 1", all.includes("Đăng nhập với email an@example.com"), all.slice(0, 100)],
+    ["Không có công tắc Code/Preview thừa (code đang nằm ngay bên cạnh)", (await page.locator(".seg.mode").count()) === 0, ""],
+    ["Thanh công cụ không bị tràn ở bề rộng 440px", await page.locator(".bar").evaluate((el) => el.scrollWidth <= el.clientWidth), ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "preview-ben-canh-code");
+
+  scenario("C3", "Preview đi theo file đang sửa", "Chuyển sang spec khác thì preview đổi theo; sang file Java thì preview giữ nguyên spec đang xem; gõ trong code thì preview cập nhật.");
+  await v.focus("specs/account/login.spec");
+  await page.waitForFunction(() => document.querySelector(".bar .title")?.innerText.includes("login.spec"));
+  all = await stepsText(v);
+  await step(v, "Chuyển tab editor sang `login.spec`.", [
+    ["Preview chuyển sang `login.spec`", all.includes("Đăng nhập sai mật khẩu 3 lần") || all.includes('Đăng nhập sai mật khẩu "3" lần'), all],
+  ], "theo-file-khac");
+  await v.focus("src/test/java/shop/Steps.java");
+  await page.waitForTimeout(700);
+  await step(v, "Chuyển tab editor sang `Steps.java` (không phải spec).", [
+    ["Preview giữ nguyên `login.spec`, không báo lỗi", (await text(v, ".bar .title")).includes("login.spec") && (await page.locator(".scenario").count()) === 3, await text(v, ".bar .title")],
+  ]);
+  await page.locator(".bar .title").click();
+  const back = last(v);
+  await step(v, "Bấm tên file trên preview.", [
+    ["Plugin mở lại `login.spec` trong editor code", back.includes("specs/account/login.spec:1"), back],
+  ]);
+  await v.focus("specs/account/login.spec");
+  const login = fs.readFileSync(path.join(SHOP, "specs/account/login.spec"), "utf8");
+  await v.typeInCode(login.replace('"3" lần', '"4" lần'));
+  await page.waitForFunction(() => document.body.innerText.includes("4"));
+  all = await stepsText(v);
+  await step(v, "Sửa trong code: đổi `\"3\" lần` thành `\"4\" lần` (chưa lưu).", [
+    ["Preview hiện giá trị mới", /sai mật khẩu "?4"? lần/.test(all), all],
+  ], "go-trong-code");
+  await v.close();
+
+  v = await openPage(browser, { view: "preview-panel", project: SHOP, editor: "src/test/java/shop/Steps.java", width: 440, height: 300 });
+  await v.page.waitForSelector(".empty");
+  await step(v, "Mở tool window khi đang ở `Steps.java` và chưa xem spec nào.", [
+    ["Preview hướng dẫn mở một file `.spec`, không báo lỗi", (await text(v, ".empty")).includes(".spec"), await text(v, ".empty")],
+  ], "chua-co-spec");
+  await v.close();
+
+  scenario("C4", "Preview riêng một tab và quay lại code", "Muốn đọc preview toàn màn hình: Open With › Gauge Preview; một nút là về lại code.");
+  v = await openPage(browser, { view: "preview", project: SHOP, editor: "specs/orders/checkout.spec", width: 900, height: 560 });
+  await v.page.waitForSelector(".scenario");
+  const seg = await text(v, ".seg.mode");
+  await step(v, "Chuột phải file / tab → **Open With › Gauge Preview**: preview mở thành tab riêng.", [
+    ["Thanh trên cùng có công tắc `Code | Preview`, Preview đang bật", seg.includes("Code") && (await text(v, ".seg.mode .on")).includes("Preview"), seg],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "preview-rieng-tab");
+  await v.page.click(".seg.mode .code");
+  const code = last(v);
+  await step(v, "Bấm **Code**.", [
+    ["Plugin mở `checkout.spec` trong text editor (`open_editor_as_text`)", code.includes('"code":"specs/orders/checkout.spec"'), code],
+  ]);
   await v.close();
 }
 
@@ -321,12 +400,13 @@ async function mindmap(browser) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
+  await modes(browser);
   await preview(browser);
   await mindmap(browser);
   await browser.close();
 
   const total = report.reduce((n, s) => n + s.steps.reduce((m, st) => m + st.results.length, 0), 0);
-  let md = "# Bằng chứng kiểm thử trực quan: Preview và Mind Map\n\n";
+  let md = "# Bằng chứng kiểm thử trực quan: chế độ Code/Preview, Preview và Mind Map\n\n";
   md += "Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch bản người dùng: kỳ vọng → thao tác → điều kiểm tra được trên màn hình → ảnh chụp sau thao tác.\n\n";
   md += "**Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng \"Plugin gọi …\" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.\n\n";
   md += `**Kết quả:** ${total - failed}/${total} điều kiểm tra đạt.\n\n`;

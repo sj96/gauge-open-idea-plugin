@@ -32,6 +32,7 @@ async function openPage(browser, { view, project, editor, locale = "vi", theme =
   await page.exposeFunction("__toPlugin", async (message) => {
     const reply = await bridge.ask({ view, editor, text, message });
     if (reply.error) effects.push({ error: reply.error });
+    for (const c of reply.code ?? []) effects.push({ code: c.replace("/project/", "") });
     for (const o of reply.opened) effects.push({ open: `${o.path.replace("/project/", "")}:${o.line + 1}` });
     for (const r of reply.runs) effects.push({ run: `gauge run ${r.args.join(" ")}` });
     return reply.messages;
@@ -46,12 +47,19 @@ async function openPage(browser, { view, project, editor, locale = "vi", theme =
       document: { onChange: (f) => changes.push(f) },
     };
     window.__documentChanged = () => changes.forEach((f) => f({}));
+    window.__fromPlugin = (m) => listeners.forEach((l) => l(m));
   }, theme);
-  await page.goto("file://" + path.join(ROOT, "web", view, "index.html"));
+  // The preview tool window (`preview-panel`) and the preview tab are the same page.
+  await page.goto("file://" + path.join(ROOT, "web", view.replace("-panel", ""), "index.html"));
+  const changed = () => page.evaluate(() => window.__fromPlugin('{"op":"changed"}'));
   return {
     page, effects, errors,
     /** The user typed in the text editor beside the preview. */
     type: async (newText) => { text = newText; await page.evaluate(() => window.__documentChanged()); },
+    /** The user gave another editor the focus: the plugin tells the tool window (EditorFocused). */
+    focus: async (file) => { editor = file; text = null; await changed(); },
+    /** The user typed in the focused editor: the plugin tells the tool window (DocumentChanged). */
+    typeInCode: async (newText) => { text = newText; await changed(); },
     close: async () => { await context.close(); bridge.stop(); },
   };
 }
