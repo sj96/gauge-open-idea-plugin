@@ -1,0 +1,65 @@
+Executing in 2 parallel streams.
+Incorrect value for enable_multithreading in property file. Cannot convert  to boolean.
+Using default value false for property enable_multithreading.
+[runner:  1] # Login
+[runner:  1]   ## A customer signs in
+[runner:  1]       * Sign in as "Binh"
+signed in as Binh
+[runner:  1]       * The greeting reads "Hello, Binh"
+[runner:  1]   ## A customer signs out
+[runner:  1]       * Sign in as "Binh"
+signed in as Binh
+[runner:  1]       * Sign out
+Binh signed out
+[runner:  1]       * The greeting reads "Hello, guest"
+[runner:  1] 
+[runner:  1] # Refund
+[runner:  1]   ## Full refund
+[runner:  1]       * Sign in as "An"
+signed in as An
+[runner:  1]       * Pay an order of "500"
+[runner:  1]           * Put goods worth "500" in the cart
+cart = 500
+[runner:  1]           * Pay the cart
+paid 500
+[runner:  1]       * Refund "500"
+refunded 500
+[runner:  1]       * The balance is "0"
+[runner:  1]   ## Refund more than was paid
+[runner:  1]       * Sign in as "An"
+signed in as An
+[runner:  1]       * Pay an order of "500"
+[runner:  1]           * Put goods worth "500" in the cart
+cart = 500
+[runner:  1]           * Pay the cart
+paid 500
+[runner:  1]       * Refund "700"
+[runner:  1]         
+        Failed Step: Refund "700"
+        Specification: specs/orders/refund.spec:17
+        Error Message: java.lang.AssertionError: cannot refund 700: only 500 was paid
+        Stacktrace: 
+        java.lang.AssertionError: cannot refund 700: only 500 was paid
+        	at shop.Steps.refund(Steps.java:79)
+        	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+        	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+        	at com.thoughtworks.gauge.execution.MethodExecutor.execute(MethodExecutor.java:31)
+        	at com.thoughtworks.gauge.execution.StepExecutionStage.executeStepMethod(StepExecutionStage.java:66)
+        	at com.thoughtworks.gauge.execution.StepExecutionStage.executeStep(StepExecutionStage.java:59)
+        	at com.thoughtworks.gauge.execution.StepExecutionStage.execute(StepExecutionStage.java:41)
+        	at com.thoughtworks.gauge.execution.ExecutionPipeline.start(ExecutionPipeline.java:19)
+        	at com.thoughtworks.gauge.processor.ExecuteStepProcessor.process(ExecuteStepProcessor.java:40)
+        	at com.thoughtworks.gauge.RunnerServiceHandler.lambda$executeStep$7(RunnerServiceHandler.java:166)
+        	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+        	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+        	at java.base/java.lang.Thread.run(Thread.java:1583)
+        
+[runner:  1] 
+Successfully generated html-report to => /p/reports/html-report/index.html
+
+Successfully generated json-report to => /p/reports/json-report
+
+Specifications:	2 executed	1 passed	1 failed	0 skipped
+Scenarios:	4 executed	3 passed	1 failed	0 skipped
+
+Total time taken: 3.027s

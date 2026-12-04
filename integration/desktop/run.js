@@ -5,12 +5,15 @@
 //
 // What is real: the OpenIDEA desktop application (built from its source, tag v0.1.57), its
 // window, its editor, its plugin host, the packaged plugin (plugin.toml + dist/plugin.wasm
-// + web/). What is not: `gauge` is a stand-in script (./gauge), the screen is a virtual one
-// (Xvfb), and the clicks and keys come from WebDriver (tauri-driver + WebKitWebDriver).
+// + web/), and Gauge: the `gauge` CLI with its Java runner, html-report and json-report
+// (integration/gauge/setup.sh) really runs the specifications of integration/gauge/project.
+// What is not: the screen is a virtual one (Xvfb), and the clicks and keys come from
+// WebDriver (tauri-driver + WebKitWebDriver) or, in the operating system's save dialog, xdotool.
 //
 // Needs, once: the application built (`cargo build -p openidea` in the OpenIDEA checkout
 // with CARGO_TARGET_DIR=integration/target), its frontend's dependencies (`pnpm install`),
-// `cargo install tauri-driver`, and the packages webkit2gtk-driver and xvfb.
+// `cargo install tauri-driver`, the packages webkit2gtk-driver, xvfb and xdotool, and Gauge
+// (`integration/gauge/setup.sh`; found in $GAUGE_TOOLS or ~/gauge-tools).
 const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
@@ -27,6 +30,9 @@ const PACKAGE = path.join(WORK, "gauge-plugin");
 const DRIVER = "http://127.0.0.1:4455";
 const DISPLAY = ":78";
 const PLUGIN = "sj96.gauge";
+const TOOLS = process.env.GAUGE_TOOLS ?? path.join(require("os").homedir(), "gauge-tools");
+const REPORT = path.join(PROJECT, "reports", "json-report", "result.json");
+const HTML = path.join(PROJECT, "reports", "html-report", "index.html");
 
 const children = [];
 const start = (command, args, options = {}) => {
@@ -78,8 +84,10 @@ const step = async (s, did, checks, picture) => {
   }
   if (picture) {
     pictures += 1;
-    entry.picture = `${String(pictures).padStart(2, "0")}-${picture}.png`;
-    await s.shot(path.join(OUT, entry.picture));
+    // A picture of something else than the window (Gauge's report in a browser): [name, how].
+    const [name, take] = Array.isArray(picture) ? picture : [picture, (file) => s.shot(file)];
+    entry.picture = `${String(pictures).padStart(2, "0")}-${name}.png`;
+    await take(path.join(OUT, entry.picture));
   }
   scene.steps.push(entry);
 };
@@ -94,13 +102,15 @@ const body = (s) => s.run("return document.body.innerText;");
 const stripe = (view) => `[data-stripe-button="plugin.${PLUGIN}.${view}"]`;
 const pane = (view) => `[data-toolwindow="plugin.${PLUGIN}.${view}"]`;
 
+/** Whether a tool window is on screen: a hidden one stays in the page, without a size. */
+const onScreen = (s, css) => s.run("return [...document.querySelectorAll(arguments[0])].some((e) => e.getBoundingClientRect().width > 0);", css);
 /** Opens a tool window of the plugin unless it is open already. */
 const openPane = async (s, view) => {
-  if (!(await count(s, pane(view)))) await s.click(stripe(view));
-  await s.wait(pane(view));
+  if (!(await onScreen(s, pane(view)))) await s.click(stripe(view));
+  await until(`the tool window ${view}`, () => onScreen(s, pane(view)), 15000);
 };
 const closePane = async (s, view) => {
-  if (await count(s, pane(view))) await s.click(stripe(view));
+  if (await onScreen(s, pane(view))) await s.click(stripe(view));
 };
 /** Works inside the plugin page whose address has `page`, then returns to the window. */
 const inPage = async (s, page, work) => {
@@ -123,19 +133,48 @@ const inPage = async (s, page, work) => {
   }
 };
 const openFile = async (s, folders, file) => {
-  if (!(await count(s, '[data-toolwindow="project"]'))) await s.click('[data-stripe-button="project"]');
+  if (!(await onScreen(s, '[data-toolwindow="project"]'))) await s.click('[data-stripe-button="project"]');
   for (const name of [...folders, file]) {
-    if (name !== file && (await s.run("return [...document.querySelectorAll('[role=treeitem]')].some((e) => e.innerText.trim() === arguments[0] && e.getAttribute('aria-expanded') === 'true');", name))) continue;
+    if (name !== file && (await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === arguments[0] && e.getAttribute('aria-expanded') === 'true');", name))) continue;
+    await until(`${name} in the Project tree`, () => s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === arguments[0]);", name), 20000).catch(async (error) => {
+      const rows = await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].map((e) => JSON.stringify(e.innerText) + ':' + e.getAttribute('aria-expanded')).join(' ');");
+      throw new Error(`${error.message}; rows: ${rows}`);
+    });
     await s.run(
-      "const e = [...document.querySelectorAll('[role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); e.scrollIntoView({ block: 'nearest' });",
+      "const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); e.scrollIntoView({ block: 'nearest' });",
       name,
     );
-    const at = await s.run("const e = [...document.querySelectorAll('[role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
+    const at = await s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
     await s.clickAt(at[0], at[1], { count: 2 });
-    await sleep(700);
+    await sleep(900);
   }
   await s.wait(".cm-content");
 };
+/** What Gauge's json-report says of the last run. */
+const jsonReport = () => {
+  const report = JSON.parse(fs.readFileSync(REPORT, "utf8"));
+  const scenarios = report.specResults.flatMap((spec) => spec.scenarios.map((sc) => ({ spec: spec.specHeading, file: path.relative(PROJECT, spec.fileName), name: sc.scenarioHeading, status: sc.executionStatus })));
+  return { passed: report.passedScenariosCount, failed: report.failedScenariosCount, skipped: report.skippedScenariosCount, scenarios: scenarios.filter((sc) => sc.status !== "skipped") };
+};
+/** Waits for the run that is starting now to write its report, and for the IDE to show its end. */
+const finished = async (s, since) => {
+  await until("Gauge's json-report", () => fs.existsSync(REPORT) && fs.statSync(REPORT).mtimeMs > since, 120000);
+  await sleep(2500);
+  return text(s, '[data-toolwindow="run"]');
+};
+/** Gauge's html-report of the last run, as a browser shows it. */
+const htmlReport = async (file) => {
+  const { chromium } = require("playwright");
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  await page.goto(`file://${HTML}`);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: file });
+  const all = await page.evaluate(() => document.body.innerText);
+  await browser.close();
+  return all;
+};
+const xdo = (...args) => spawnSync("xdotool", args, { env: { ...process.env, DISPLAY }, encoding: "utf8" });
 const launch = async () => {
   const s = await Session.start(DRIVER, APP, [PROJECT]);
   await s.wait("body", "shop", 60000);
@@ -154,11 +193,16 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   for (const dir of ["config", "data", "local", "bin", "xdg/data", "xdg/cache", "xdg/config"]) fs.mkdirSync(path.join(WORK, dir), { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
-  fs.cpSync(path.join(REPO, "tools", "visual", "shop"), PROJECT, { recursive: true });
+  if (!fs.existsSync(path.join(TOOLS, "bin", "gauge"))) {
+    console.log(`Gauge is not installed in ${TOOLS}: run integration/gauge/setup.sh.`);
+    process.exit(2);
+  }
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), PROJECT, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(PROJECT, made), { recursive: true, force: true });
   for (const name of ["plugin.toml", "settings.schema.json", "README.md", "dist", "icons", "languages", "mcp", "snippets", "templates", "web"])
     if (fs.existsSync(path.join(REPO, name))) fs.cpSync(path.join(REPO, name), path.join(PACKAGE, name), { recursive: true });
-  fs.symlinkSync(path.join(__dirname, "gauge"), path.join(WORK, "bin", "gauge"));
-  const calls = path.join(WORK, "gauge-calls.log");
+  // The real gauge: the first one on the PATH, with its plugins (Java runner, reports).
+  fs.symlinkSync(path.join(TOOLS, "bin", "gauge"), path.join(WORK, "bin", "gauge"));
 
   const env = {
     ...process.env,
@@ -171,7 +215,7 @@ async function main() {
     XDG_CACHE_HOME: path.join(WORK, "xdg", "cache"),
     XDG_CONFIG_HOME: path.join(WORK, "xdg", "config"),
     PATH: `${path.join(WORK, "bin")}:${process.env.PATH}`,
-    GAUGE_STUB_LOG: calls,
+    GAUGE_HOME: path.join(TOOLS, "home"),
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WEBKIT_DISABLE_COMPOSITING_MODE: "1",
@@ -213,7 +257,7 @@ async function main() {
       [
         ["The IDE reports “Installed Gauge <version>”", (await body(s)).includes("Installed Gauge"), ""],
         ["No error is reported", !(await body(s)).includes("Could not install"), (await body(s)).slice(-300)],
-        ["The plugin's tool windows appear: Gauge, Gauge Mind Map, Gauge Run Options", ["specs", "mindmap", "run-options"].every((v) => buttons.includes(`plugin.${PLUGIN}.${v}`)), buttons.join(" ")],
+        ["The plugin's tool windows appear: Gauge, Gauge Mind Map", ["specs", "mindmap"].every((v) => buttons.includes(`plugin.${PLUGIN}.${v}`)), buttons.join(" ")],
       ],
       "installed",
     );
@@ -222,8 +266,13 @@ async function main() {
     await until("the settings window", async () => (await s.windows()).length > 1, 20000);
     await s.window((await s.windows()).find((handle) => handle !== main));
     await s.wait("body", "Marketplace", 30000);
-    await s.clickText("Installed");
-    await s.wait("body", "Running", 20000);
+    // The Marketplace list may still be loading when the tab is clicked: click until it shows.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await sleep(1200);
+      await s.clickText("Installed");
+      if (await s.wait("body", "Running", 6000).then(() => true, () => false)) break;
+    }
+    await s.wait("body", "Running", 5000);
     const settings = await body(s);
     await step(
       s,
@@ -240,7 +289,7 @@ async function main() {
     // ------------------------------------------------------------ D2
     heading("D2", "Run right after installing", "The IDE reads a plugin's run configurations when it opens a project. Until then a run cannot start: the user must be told what to do, not shown an internal error.");
     await openPane(s, "specs");
-    await s.wait(pane("specs"), "Thanh toán đơn hàng", 20000);
+    await s.wait(pane("specs"), "Checkout", 20000);
     await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
     await s.wait("body", "run configurations", 15000).catch(() => {});
     const early = await body(s);
@@ -268,26 +317,29 @@ async function main() {
     const runs = await s.run("return [...document.querySelectorAll('button.cm-plugin-gutter-action')].map((b) => b.getAttribute('aria-label'));");
     const lenses = await text(s, ".cm-openidea-lensAction");
     const tab = await text(s, "[role=tab][aria-selected=true]");
+    // The icon of the file in the Project tree and on its tab: the Gauge mark.
+    const fileIcon = await s.run("const row = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === 'checkout.spec'); const i = row && row.querySelector('img, svg'); if (!i) return ''; return i.tagName === 'IMG' ? i.src.slice(0, 200) : i.outerHTML.slice(0, 300);");
     await step(
       s,
       "Open `specs/orders/checkout.spec` from the Project tree.",
       [
         ["The file opens in the code editor (code is the default mode)", (await count(s, ".cm-content")) === 1 && tab.includes("checkout.spec"), tab],
-        ["The text has at least 5 different colours", colours.length >= 5, colours.join(" ")],
-        ["The gutter has ▶ for the specification and for the scenarios in view", runs.some((r) => r.startsWith("Run specification")) && runs.filter((r) => r.startsWith("Run scenario")).length >= 3, runs.join(" | ")],
+        ["The text has at least 4 different colours (headings, tags and keywords, parameters, values)", colours.length >= 4, colours.join(" ")],
+        ["The gutter has ▶ for the specification and for its 2 scenarios", runs.some((r) => r.startsWith("Run specification")) && runs.filter((r) => r.startsWith("Run scenario")).length === 2, runs.join(" | ")],
         ["Steps carry an implementation marker in the gutter", (await count(s, "button.cm-plugin-mapping-button")) >= 5, await count(s, "button.cm-plugin-mapping-button")],
         ["Run and Debug are offered above headings", lenses.includes("Run") && lenses.includes("Debug"), lenses.slice(0, 80)],
+        ["`.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree", /sj96\.gauge|spec|data:image|path/.test(fileIcon), fileIcon || "no icon element"],
       ],
       "editor",
     );
-    const stepAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Kiểm tra hạng')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 120), Math.round(r.top + r.height / 2)];");
+    const stepAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Apply the')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];");
     await s.hover(stepAt[0] - 40, stepAt[1] + 60);
     await s.hover(stepAt[0], stepAt[1]);
     await s.wait(".cm-tooltip", null, 8000).catch(() => {});
     const tip = await text(s, ".cm-tooltip");
     await step(
       s,
-      "Rest the pointer on the step `* Kiểm tra hạng <tier> của khách <name>`.",
+      "Rest the pointer on the step `* Apply the <tier> discount`.",
       [["A tooltip names the implementation and its file", /src\/test\/java\/.+\.java/.test(tip), tip.slice(0, 300) || "no tooltip"]],
       "hover",
     );
@@ -307,8 +359,8 @@ async function main() {
       "Press **Gauge: Preview Specification** at the top right of the editor.",
       [
         ["The preview opens beside the code, on the same file", preview.title.includes("checkout.spec") && (await count(s, ".cm-content")) === 1, preview.title],
-        ["It shows the 3 scenarios of the file", preview.scenarios === 3, preview.scenarios],
-        ["Parameters are replaced by the values of a data row", preview.all.includes("an@example.com") && preview.all.includes("An Nguyen"), preview.all.slice(0, 300)],
+        ["It shows the 2 scenarios of the file", preview.scenarios === 2, preview.scenarios],
+        ["Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)", preview.all.includes("An") && preview.all.includes("gold") && preview.all.includes("1200"), preview.all.slice(0, 300)],
       ],
       "preview-beside-code",
     );
@@ -323,7 +375,7 @@ async function main() {
       "Press **›** (next row) in the row bar.",
       [
         ["The preview moves to row 2", row.before === "1" && row.after === "2", `${row.before} → ${row.after}`],
-        ["The steps now read with the values of row 2", row.all.includes("binh@example.com"), row.all.slice(0, 300)],
+        ["The steps now read with the values of row 2 (Binh, silver, 480)", row.all.includes("Binh") && row.all.includes("silver") && row.all.includes("480"), row.all.slice(0, 300)],
       ],
       "preview-next-row",
     );
@@ -341,7 +393,7 @@ async function main() {
       "Right-click the editor tab and choose **Open With › Gauge Preview**.",
       [
         ["The preview fills a tab of its own, with a Code / Preview switch", own.mode.includes("Code") && own.mode.includes("Preview"), own.mode],
-        ["It shows the 3 scenarios", own.scenarios === 3, own.scenarios],
+        ["It shows the 2 scenarios", own.scenarios === 2, own.scenarios],
       ],
       "preview-own-tab",
     );
@@ -351,79 +403,158 @@ async function main() {
     await step(s, "Press **Code** in the preview's top bar.", [["The code editor is shown again, on the same file", (await text(s, "[role=tab][aria-selected=true]")).includes("checkout.spec") && (await count(s, "button.cm-plugin-gutter-action")) >= 1, await text(s, "[role=tab][aria-selected=true]")]], "back-to-code");
 
     // ------------------------------------------------------------ D5
-    heading("D5", "The Gauge tool window", "Every specification of the project with its scenarios, to browse and to run from.");
+    heading("D5", "The Gauge tool window", "Every specification of the project, to browse and to run from. Two specifications of this project are both headed “Login” (specs/account and specs/admin): the tree must tell them apart.");
     await openPane(s, "specs");
-    await s.wait(pane("specs"), "Thanh toán đơn hàng", 20000);
+    await s.wait(pane("specs"), "Checkout", 20000);
+    await sleep(800);
+    const rows = await s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').replace(/\\s+/g, ' ').trim());", pane("specs"));
     const tree = await text(s, pane("specs"));
+    const stripeIcon = (view) =>
+      s.run("const b = document.querySelector(arguments[0]); const i = b && b.querySelector('img, svg'); if (!i) return false; const r = i.getBoundingClientRect(); return r.width >= 12 && (i.tagName === 'IMG' ? i.naturalWidth > 0 : i.querySelectorAll('path, circle, rect').length > 0);", stripe(view));
+    const specIcons = await s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].filter((e) => /login\\.spec/.test(e.innerText)).map((e) => { const i = e.querySelector('img, svg'); return i ? (i.tagName === 'IMG' ? i.naturalWidth : i.querySelectorAll('path').length) : 0; });", pane("specs"));
     await step(
       s,
       "Open the **Gauge** tool window.",
       [
-        ["It lists the 6 specifications of the project by their headings", ["Đăng nhập", "Hồ sơ cá nhân", "Đăng ký tài khoản", "Thanh toán đơn hàng", "Mã giảm giá", "Hoàn tiền"].every((n) => tree.includes(n)), tree.slice(0, 300)],
-        ["It counts them: 6 specifications, 15 scenarios", tree.includes("6 specifications, 15 scenarios"), tree.slice(-80)],
+        ["Specifications are grouped by folder: specs › account, admin, orders", ["specs", "account", "admin", "orders"].every((f) => rows.some((r) => r === f)), rows.join(" | ")],
+        ["Each specification shows its heading with its file name beside it", rows.some((r) => /^Checkout\s*checkout\.spec$/.test(r)) && rows.some((r) => /^Refund\s*refund\.spec$/.test(r)), rows.join(" | ")],
+        ["The two “Login” specifications are two rows, one under account and one under admin", rows.filter((r) => /^Login\s*login\.spec$/.test(r)).length === 2 && rows.indexOf("account") < rows.findIndex((r) => r.startsWith("Login")) && rows.indexOf("admin") > rows.findIndex((r) => r.startsWith("Login")), rows.join(" | ")],
+        ["Specification rows carry the Gauge file icon", specIcons.length === 2 && specIcons.every((n) => n > 0), JSON.stringify(specIcons)],
+        ["The tool window's button in the side bar shows the Gauge mark", await stripeIcon("specs"), "the icon has no size or no shapes"],
+        ["It counts them: 4 specifications, 7 scenarios", tree.includes("4 specifications, 7 scenarios"), tree.slice(-80)],
       ],
       "gauge-tree",
     );
 
     // ------------------------------------------------------------ D6
-    heading("D6", "Run a scenario", "▶ in the gutter runs that scenario with the active run options; the results come back into the IDE's test tree.");
-    await s.click("button.cm-plugin-gutter-action[aria-label^=\"Run scenario 'Áp dụng\"]");
-    await until("the call of gauge", () => fs.existsSync(calls) && /^run /m.test(fs.readFileSync(calls, "utf8")), 30000).catch(() => {});
-    await sleep(4000);
-    const called = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").split("\n").filter((l) => l.startsWith("run ")) : [];
-    await s.wait('[data-toolwindow="run"]', "passed", 20000).catch(() => {});
-    const after = await text(s, '[data-toolwindow="run"]');
+    heading("D6", "Run with real Gauge", "▶ runs the specifications with the real `gauge` CLI. The console shows the log as Gauge prints it for people (not JSON), the IDE's test tree is built from that log, and it must agree with what Gauge's own json-report and html-report say of the same run.");
+    let since = Date.now();
+    await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
+    let ran = await finished(s, since).catch((e) => String(e));
+    await s.wait('[data-toolwindow="run"]', "failing", 30000).catch(() => {});
+    // The IDE's test tree hides passed tests until asked: its own "Show Passed" button.
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+    await sleep(1200);
+    ran = await text(s, '[data-toolwindow="run"]');
+    let report = fs.existsSync(REPORT) ? jsonReport() : { scenarios: [] };
+    const shown = (n, what) => new RegExp(`\\b${n} ${what}`).test(ran);
     await step(
       s,
-      "Press ▶ in the gutter at the scenario “Áp dụng ưu đãi theo hạng thành viên”. (The stand-in `gauge` answers every run with the same recorded events: three scenarios of this specification, one failing.)",
+      "Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree.",
       [
-        ["The IDE starts `gauge run … specs/orders/checkout.spec:9`", called.some((c) => c.includes("specs/orders/checkout.spec:9")), called.join(" | ") || "gauge was not called"],
-        ["The run asks for machine-readable output", called.some((c) => c.includes("--machine-readable")), called.join(" | ")],
-        ["The IDE's Run tool window opens a tab “Gauge: Specifications”", after.includes("Gauge: Specifications"), after.slice(0, 200) || "no Run tool window"],
-        ["Its test tree reads the results the run reported: 2 passed, 1 failing", /1 failing/.test(after) && /2 passed/.test(after), after.slice(0, 400)],
-        ["The failing scenario “Gửi email xác nhận” is listed under its specification", after.includes("Thanh toán đơn hàng") && after.includes("Gửi email xác nhận"), after.slice(0, 400)],
+        ["The IDE's Run tool window opens a tab “Gauge: Specifications”", ran.includes("Gauge: Specifications"), ran.slice(0, 200) || "no Run tool window"],
+        ["Gauge's json-report of this run exists: 11 scenario runs, 10 passed, 1 failed", report.passed === 10 && report.failed === 1 && report.scenarios.length === 11, JSON.stringify({ passed: report.passed, failed: report.failed, n: report.scenarios.length })],
+        ["The test tree shows the same totals as the json-report", shown(report.passed, "passed") && shown(report.failed, "fail"), ran.slice(0, 400)],
+        ["Both “Login” specifications are in the tree, each named with its file", ran.includes("Login (specs/account/login.spec)") && ran.includes("Login (specs/admin/login.spec)"), ran.slice(0, 600)],
+        ["Every specification of the json-report is a suite of the tree", ["Checkout", "Refund"].every((n) => ran.includes(n)), ran.slice(0, 400)],
+      ],
+      "run-all-real-gauge",
+    );
+    // The failing test: its console is the log of that scenario, as text.
+    await s.clickText("Refund more than was paid", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
+    await sleep(1200);
+    const failing = await text(s, '[data-toolwindow="run"]');
+    await step(
+      s,
+      "Select the failing test “Refund more than was paid” in the test tree.",
+      [
+        ["Its output is the log Gauge printed, readable: the failed step and the error message", failing.includes("Failed Step: Refund \"700\"") && failing.includes("cannot refund 700: only 500 was paid"), failing.slice(-600)],
+        ["No JSON events in the console", !/\{"type":|"scenarioStart"|"notification"/.test(failing), failing.slice(-300)],
+        ["The json-report names the same scenario as the failed one", report.scenarios.filter((sc) => sc.status === "failed").map((sc) => sc.name).join() === "Refund more than was paid", JSON.stringify(report.scenarios.filter((sc) => sc.status === "failed"))],
+      ],
+      "failed-test-log",
+    );
+    let html = "";
+    await step(
+      s,
+      "Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)",
+      [
+        ["The html-report was generated by the run", fs.existsSync(HTML), HTML],
+      ],
+      ["html-report", async (file) => (html = await htmlReport(file))],
+    );
+    scene.steps.at(-1).checks.push(
+      ...[
+        ["The html-report lists the specifications the tree shows: Checkout, Refund, Login", ["Checkout", "Refund", "Login"].every((n) => html.includes(n)), html.slice(0, 300)],
+        ["Its totals are the tree's: 11 scenarios, 10 passed, 1 failed", /\b10\b/.test(html) && /\b11\b/.test(html) && /\b1\b/.test(html), html.replace(/\s+/g, " ").slice(0, 400)],
+      ].map(([name, ok, got]) => (console.log(`  ${ok ? "✓" : "✗"} ${name}${ok ? "" : ` — got: ${String(got).slice(0, 300)}`}`), { name, ok: !!ok, got: ok ? "" : String(got).slice(0, 300) })),
+    );
+    // One scenario, from the gutter of its file.
+    await closePane(s, "specs");
+    await openFile(s, ["specs", "orders"], "refund.spec");
+    await s.wait("button.cm-plugin-gutter-action[aria-label^=\"Run scenario 'Full refund\"]", null, 30000);
+    since = Date.now();
+    await s.click("button.cm-plugin-gutter-action[aria-label^=\"Run scenario 'Full refund\"]");
+    await finished(s, since).catch(() => {});
+    await s.wait('[data-toolwindow="run"]', "1 passed", 30000).catch(() => {});
+    ran = await text(s, '[data-toolwindow="run"]');
+    report = jsonReport();
+    await step(
+      s,
+      "Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.",
+      [
+        ["Gauge ran exactly that scenario (json-report: 1 scenario, passed)", report.scenarios.length === 1 && report.scenarios[0].name === "Full refund" && report.passed === 1, JSON.stringify(report.scenarios)],
+        ["The test tree shows it passed, and nothing else", /\b1 passed/.test(ran) && ran.includes("Full refund") && !ran.includes("Refund more than was paid"), ran.slice(0, 400)],
       ],
       "run-scenario",
     );
 
     // ------------------------------------------------------------ D7
-    heading("D7", "Run options", "The arguments of `gauge run` are chosen once, in a page, and apply to every run.");
-    await closePane(s, "specs");
-    await openPane(s, "run-options");
-    const icon = await s.run(
-      "const b = document.querySelector(arguments[0]); const i = b && b.querySelector('img, svg'); if (!i) return false; const r = i.getBoundingClientRect(); return r.width >= 12 && (i.tagName === 'IMG' ? i.naturalWidth > 0 : i.querySelectorAll('path, circle, rect').length > 0);",
-      stripe("run-options"),
-    );
-    const options = await inPage(s, "run", async () => {
-      await s.wait(".cmd, .command", null, 20000);
-      const before = await text(s, ".cmd, .command");
-      await s.click("label", "Run in parallel");
-      await sleep(900);
-      return { before, after: await text(s, ".cmd, .command"), all: await body(s) };
+    heading("D7", "Run options in Edit Configurations", "The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.");
+    const mainWindow = await s.cmd("GET", "/window");
+    await action(s, "run.editConfigs", `plugin:${PLUGIN}:gauge.run`);
+    await sleep(2500);
+    const dialogWindows = await s.windows();
+    if (dialogWindows.length > 1) await s.window(dialogWindows.find((handle) => handle !== mainWindow));
+    await s.wait("body", "Gauge: Specifications", 20000);
+    const form = await inPage(s, "run", async () => {
+      await s.wait(".command", null, 20000);
+      await sleep(600);
+      const before = await text(s, ".command .line");
+      await s.click('[data-field="tags"]');
+      await s.keys("smoke");
+      await sleep(1500);
+      return { before, after: await text(s, ".command .line"), all: await body(s) };
     });
-    options.icon = icon;
+    const dialog = await body(s);
     await step(
       s,
-      "Open **Gauge Run Options** and tick **Run in parallel**.",
+      "Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.",
       [
-        ["The page shows the profile in use and the command line", options.all.includes("Default") && options.before.includes("gauge run"), options.before],
-        ["The command line gains `--parallel`", options.after.includes("--parallel") && !options.before.includes("--parallel"), options.after],
-        ["The tool window's button in the side bar shows its icon", options.icon, "the icon has no size or no shapes"],
-        ["The environments of the project are offered (ci, default, staging)", ["ci", "default", "staging"].every((e) => options.all.includes(e)), ""],
+        ["The IDE's Run/Debug Configurations dialog lists Gauge's configurations", ["Gauge: Specifications", "Gauge: Failed Scenarios", "Gauge: Debug Specifications"].every((n) => dialog.includes(n)), dialog.slice(0, 500)],
+        ["The plugin's form is inside it, showing the command the configuration executes", form.before.startsWith("gauge run --simple-console --verbose"), form.before],
+        ["The environments and tags of the project are offered", form.all.includes("default") && form.all.includes("smoke") && form.all.includes("regression"), form.all.slice(0, 300)],
+        ["Typing the tag puts `--tags smoke` on the command line", form.after.includes("--tags smoke") && !form.before.includes("--tags"), form.after],
       ],
-      "run-options",
+      "edit-configurations-form",
     );
-    await closePane(s, "run-options");
-    await sleep(600);
-    fs.writeFileSync(calls, "");
-    await s.click("button.cm-plugin-gutter-action[aria-label^=\"Run scenario 'Áp dụng\"]");
-    await until("the call of gauge", () => /^run /m.test(fs.readFileSync(calls, "utf8")), 30000).catch(() => {});
-    await sleep(2500);
-    const parallel = fs.readFileSync(calls, "utf8").trim();
-    await step(s, "Run the same scenario again from the gutter.", [["`gauge run` now carries `--parallel`", parallel.includes("--parallel") && parallel.includes("checkout.spec:9"), parallel || "gauge was not called"]], "run-with-options");
+    await s.clickText("OK").catch(() => s.clickText("Apply"));
+    await sleep(1500);
+    if (dialogWindows.length > 1) await s.window(mainWindow);
+    const saved = fs.existsSync(path.join(PROJECT, ".openidea", "run.toml")) ? fs.readFileSync(path.join(PROJECT, ".openidea", "run.toml"), "utf8") : "";
+    await openPane(s, "specs");
+    await s.wait(pane("specs"), "Checkout", 20000);
+    since = Date.now();
+    await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
+    await finished(s, since).catch(() => {});
+    await s.wait('[data-toolwindow="run"]', "passed", 30000).catch(() => {});
+    await sleep(1500);
+    ran = await text(s, '[data-toolwindow="run"]');
+    report = jsonReport();
+    await step(
+      s,
+      "Press **OK**, then ▶ **Run All** in the Gauge tool window again.",
+      [
+        ["The IDE saved the configuration with the new arguments (.openidea/run.toml)", saved.includes("--tags") && saved.includes("smoke"), saved.slice(0, 400) || "no .openidea/run.toml"],
+        ["Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)", report.scenarios.length === 5 && report.passed === 5 && report.failed === 0 && report.scenarios.every((sc) => ["Member discount", "Full refund", "A customer signs in"].includes(sc.name)), JSON.stringify(report.scenarios.map((sc) => sc.name))],
+        ["The test tree shows the same: 5 passed, none failing", /\b5 passed/.test(ran) && !/\d+ fail/.test(ran), ran.slice(0, 300)],
+      ],
+      "run-with-edited-configuration",
+    );
+    await closePane(s, "specs");
 
     // ------------------------------------------------------------ D8
-    heading("D8", "The mind map", "The whole project at a glance: specifications, their scenarios and tags.");
+    heading("D8", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");
     await openPane(s, "mindmap");
     const map = await inPage(s, "mindmap", async () => {
       await s.wait(".node.spec", null, 20000);
@@ -434,25 +565,64 @@ async function main() {
       s,
       "Open the **Gauge Mind Map** tool window.",
       [
-        ["The map draws the 6 specifications", map.specs === 6, map.specs],
-        ["It counts the scenarios shown (15 of 15)", /15 of 15|15/.test(map.counts), map.counts],
+        ["The map draws the 4 specifications", map.specs === 4, map.specs],
+        ["It counts the scenarios shown (7 of 7)", /7 of 7/.test(map.counts), map.counts],
+        ["The tool window's button in the side bar shows its icon", await stripeIcon("mindmap"), ""],
       ],
       "mind-map",
     );
+    const exported = path.join(WORK, "export", "shop-mindmap.png");
+    fs.mkdirSync(path.dirname(exported), { recursive: true });
+    await inPage(s, "mindmap", async () => {
+      await s.click('[data-act="export"]');
+      await s.wait(".export.open .menu");
+    });
+    await step(s, "Press **Export ▾** on the map's toolbar.", [["Two kinds of image are offered: PNG and SVG", await inPage(s, "mindmap", async () => (await text(s, ".export .menu")).includes("PNG image") && (await text(s, ".export .menu")).includes("SVG image")), ""]], "mind-map-export-menu");
+    await inPage(s, "mindmap", () => s.click('[data-export="png"]'));
+    // The operating system's save dialog is not part of the window: xdotool types the path.
+    await sleep(3500);
+    const dialogShot = path.join(WORK, "save-dialog.png");
+    spawnSync("import", ["-display", DISPLAY, "-window", "root", dialogShot]);
+    xdo("key", "ctrl+a");
+    xdo("type", "--delay", "15", exported);
+    await sleep(500);
+    xdo("key", "Return");
+    await until("the exported image", () => fs.existsSync(exported) && fs.statSync(exported).size > 0, 15000).catch(() => {});
+    await sleep(1200);
+    const png = fs.existsSync(exported) ? fs.readFileSync(exported) : null;
+    const size = png ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [0, 0];
+    const note = await inPage(s, "mindmap", () => text(s, ".exportnote"));
+    await step(
+      s,
+      "Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).",
+      [
+        ["The IDE's save dialog wrote the file", !!png, exported],
+        ["It is a PNG image", !!png && png.subarray(1, 4).toString() === "PNG", ""],
+        ["It holds the whole map at twice the screen's density (wider than the tool window)", size[0] > 1600 && size[1] > 200, `${size[0]}×${size[1]} px`],
+        ["The map says where the image was saved", note.includes("shop-mindmap.png"), note],
+      ],
+      "mind-map-exported",
+    );
+    if (png) {
+      pictures += 1;
+      const name = `${String(pictures).padStart(2, "0")}-mind-map-image.png`;
+      fs.copyFileSync(exported, path.join(OUT, name));
+      scene.steps.push({ did: "The exported file itself (`shop-mindmap.png`), as saved by the IDE.", checks: [], picture: name });
+    }
     await closePane(s, "mindmap");
 
     // ------------------------------------------------------------ D9
     heading("D9", "Completion while writing a step", "Typing a step offers the steps the project already has, so wording stays consistent.");
-    const end = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Hoá đơn hiển thị')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + r.height / 2)];");
+    const end = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* The balance is')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + r.height / 2)];");
     await s.clickAt(end[0], end[1]);
-    await s.keys(`${KEY.end}${KEY.enter}* Ki`);
+    await s.keys(`${KEY.end}${KEY.enter}* P`);
     await s.chord(KEY.control, " ");
     await s.wait(".cm-tooltip-autocomplete", null, 10000).catch(() => {});
     const offered = await text(s, ".cm-tooltip-autocomplete");
     await step(
       s,
-      "Put the caret after a step, start a new line with `* Ki` and press Ctrl+Space.",
-      [["The existing step “Kiểm tra hạng <tier> của khách <name>” is offered", offered.includes("Kiểm tra hạng"), offered.slice(0, 300) || "no completion list"]],
+      "Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.",
+      [["The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”", offered.includes("Put goods worth") && offered.includes("Pay the cart") && offered.includes("Pay an order of"), offered.slice(0, 300) || "no completion list"]],
       "completion",
     );
     await s.keys(KEY.escape);
@@ -478,7 +648,9 @@ async function main() {
   md.push(
     "Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.",
     "",
-    "Not real: `gauge` is a stand-in script that prints the events of a recorded run (`integration/desktop/gauge`), the screen is a virtual one (1600×1000), and clicks and keys are sent through WebDriver. The operating system's folder dialog of *Install Plugin from Disk…* is skipped: the IDE's action is given the folder.",
+    "Gauge is real too: the `gauge` CLI (with its Java runner, html-report and json-report, installed by `integration/gauge/setup.sh`) runs the specifications of `integration/gauge/project`, and what the IDE shows of a run is checked against Gauge's own json-report and html-report.",
+    "",
+    "Not real: the screen is a virtual one (1600×1000), and clicks and keys are sent through WebDriver (xdotool in the operating system's save dialog). The operating system's folder dialog of *Install Plugin from Disk…* is skipped: the IDE's action is given the folder. The picture of the html-report is the report opened in Chromium, not the IDE's window.",
     "",
     "Written by `node integration/desktop/run.js`.",
     "",

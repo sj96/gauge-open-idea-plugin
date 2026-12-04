@@ -570,19 +570,6 @@
         },
         `${state.concepts ? "▾" : "▸"} ${t("Concepts")}`,
       ),
-      // What the run buttons add to a run: the active profile of the run options.
-      model.profile
-        ? h(
-            "button",
-            {
-              class: "btn profile",
-              title: `${t("Run options in use")}: gauge run ${model.profile.arguments}\n${t("Click to change them")}`,
-              dataset: { act: "options" },
-              onclick: () => send({ op: "options" }),
-            },
-            `⚙ ${model.profile.name}`,
-          )
-        : null,
       // With a data table the run buttons are beside the row: this row, or all of them.
       model.error || rowsOf(model.data).length
         ? null

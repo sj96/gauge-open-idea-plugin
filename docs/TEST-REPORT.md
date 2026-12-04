@@ -1,62 +1,34 @@
 # Test report
 
-**✅ All passed** — 273/273 checks in 5 suites.
+**✅ All passed** — 313/313 checks in 5 suites.
 
-Plugin 0.4.2 · commit `130c7a7` + 15 uncommitted file(s) · 2026-12-04 03:42 UTC
+Plugin 0.5.0 · commit `40ebdb8` + 127 uncommitted file(s) · 2026-12-04 04:34 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 97 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 28 | 0 | 137s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 39 | 0 | 33s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). `gauge` is a stand-in script. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 100 | 0 | 7s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run options](#pages-run-options) | 9 | 0 | 8s | The run options page, step by step (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 103 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 29 | 0 | 149s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 60 | 0 | 64s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 109 | 0 | 7s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 12 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `25a1675` (plugin 0.4.1). Source changed: 12 files changed, 427 insertions(+), 19 deletions(-).
+Compared with commit `40ebdb8` (plugin 0.5.0). Source changed: 36 files changed, 1259 insertions(+), 954 deletions(-).
 
-**➕ New tests (39)**
+**✅ Failed before, pass now (3)**
 
-- Desktop: the plugin in OpenIDEA's window — The IDE asks before installing: “Install Gauge <version>?”
-- Desktop: the plugin in OpenIDEA's window — It lists running `gauge` as a permission
-- Desktop: the plugin in OpenIDEA's window — It lists reading the project, the editor, events and storage
-- Desktop: the plugin in OpenIDEA's window — The IDE reports “Installed Gauge <version>”
-- Desktop: the plugin in OpenIDEA's window — No error is reported
-- Desktop: the plugin in OpenIDEA's window — The plugin's tool windows appear: Gauge, Gauge Mind Map, Gauge Run Options
-- Desktop: the plugin in OpenIDEA's window — Gauge is listed with its version and the state Running
-- Desktop: the plugin in OpenIDEA's window — Its id is sj96.gauge
-- Desktop: the plugin in OpenIDEA's window — The plugin explains: reopen the project, then run again
-- Desktop: the plugin in OpenIDEA's window — The IDE's internal error is not what the user reads
-- Desktop: the plugin in OpenIDEA's window — The file opens in the code editor (code is the default mode)
-- Desktop: the plugin in OpenIDEA's window — The text has at least 5 different colours
-- Desktop: the plugin in OpenIDEA's window — The gutter has ▶ for the specification and for the scenarios in view
-- Desktop: the plugin in OpenIDEA's window — Steps carry an implementation marker in the gutter
-- Desktop: the plugin in OpenIDEA's window — Run and Debug are offered above headings
-- Desktop: the plugin in OpenIDEA's window — A tooltip names the implementation and its file
-- Desktop: the plugin in OpenIDEA's window — The preview opens beside the code, on the same file
-- Desktop: the plugin in OpenIDEA's window — It shows the 3 scenarios of the file
-- Desktop: the plugin in OpenIDEA's window — Parameters are replaced by the values of a data row
-- Desktop: the plugin in OpenIDEA's window — The preview moves to row 2
-- Desktop: the plugin in OpenIDEA's window — The steps now read with the values of row 2
-- Desktop: the plugin in OpenIDEA's window — The preview fills a tab of its own, with a Code / Preview switch
-- Desktop: the plugin in OpenIDEA's window — It shows the 3 scenarios
-- Desktop: the plugin in OpenIDEA's window — The code editor is shown again, on the same file
-- Desktop: the plugin in OpenIDEA's window — It lists the 6 specifications of the project by their headings
-- Desktop: the plugin in OpenIDEA's window — It counts them: 6 specifications, 15 scenarios
-- Desktop: the plugin in OpenIDEA's window — The IDE starts `gauge run … specs/orders/checkout.spec:9`
-- Desktop: the plugin in OpenIDEA's window — The run asks for machine-readable output
-- Desktop: the plugin in OpenIDEA's window — The IDE's Run tool window opens a tab “Gauge: Specifications”
-- Desktop: the plugin in OpenIDEA's window — Its test tree reads the results the run reported: 2 passed, 1 failing
-- Desktop: the plugin in OpenIDEA's window — The failing scenario “Gửi email xác nhận” is listed under its specification
-- Desktop: the plugin in OpenIDEA's window — The page shows the profile in use and the command line
-- Desktop: the plugin in OpenIDEA's window — The command line gains `--parallel`
-- Desktop: the plugin in OpenIDEA's window — The tool window's button in the side bar shows its icon
-- Desktop: the plugin in OpenIDEA's window — The environments of the project are offered (ci, default, staging)
-- Desktop: the plugin in OpenIDEA's window — `gauge run` now carries `--parallel`
-- Desktop: the plugin in OpenIDEA's window — The map draws the 6 specifications
-- Desktop: the plugin in OpenIDEA's window — It counts the scenarios shown (15 of 15)
-- Desktop: the plugin in OpenIDEA's window — The existing step “Kiểm tra hạng <tier> của khách <name>” is offered
+- Desktop: the plugin in OpenIDEA's window — The IDE saved the configuration with the new arguments (.openidea/run.toml)
+- Desktop: the plugin in OpenIDEA's window — Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
+- Desktop: the plugin in OpenIDEA's window — The test tree shows the same: 5 passed, none failing
+
+**➕ New tests (1)**
+
+- Desktop: the plugin in OpenIDEA's window — Typing the tag puts `--tags smoke` on the command line
+
+**➖ Tests removed (1)**
+
+- Desktop: the plugin in OpenIDEA's window — Clicking the tag puts `--tags smoke` on the command line
 
 ## Unit tests
 
@@ -64,6 +36,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 
 | Module | Passed | Failed |
 |---|---|---|
+| console | 5 | 0 |
 | editor › actions | 2 | 0 |
 | editor › completion | 4 | 0 |
 | editor › diagnostics | 3 | 0 |
@@ -77,61 +50,65 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | gauge › step | 9 | 0 |
 | gauge › text | 2 | 0 |
 | paths | 2 | 0 |
-| plugin | 10 | 0 |
+| plugin | 12 | 0 |
 | preview | 4 | 0 |
 | project | 8 | 0 |
-| run | 2 | 0 |
+| run | 1 | 0 |
 
 ## Integration tests
 
-The packaged plugin installed in OpenIDEA's real backend (`integration/`). `gauge` is a stand-in script.
+The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script.
 
 **1 Package**
 
-- ✅ Every contribution of the manifest is registered
 - ✅ The ide installs the package and lists it without warnings
 - ✅ The installed package holds every file the manifest points to
+- ✅ Every contribution of the manifest is registered
 
 **2 Editor**
 
+- ✅ Files open in the plugins languages
 - ✅ Format lays a specification out like gauge format
 - ✅ Code is coloured with kinds the default schemes colour
-- ✅ Files open in the plugins languages
 - ✅ Completion offers steps concepts and columns
 - ✅ Structure and folds
-- ✅ Problems are reported like gauge validate
 - ✅ Run buttons lenses and quick fixes
+- ✅ Problems are reported like gauge validate
 - ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
 - ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
-- ✅ Run options are kept by the ide across a restart of the plugin
+- ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
-- ✅ The preview page gets the specification with its data
 
 **4 Running**
 
-- ✅ A project that is not trusted runs nothing
 - ✅ Run anything suggests and runs gauge lines
-- ✅ The active profile is part of every run the ide starts
+- ✅ A project that is not trusted runs nothing
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
-- ✅ The output of a run becomes the test tree
 
 **5 Over time**
 
-- ✅ The preview tool window follows the focused editor
 - ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
+- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
+
+**gauge**
+
+- ✅ A row chosen in the preview is the only row gauge runs
+- ✅ The test tree of a real run agrees with gauges reports
+- ✅ One scenario run from the gutter is the only one gauge runs
 
 ## Desktop: the plugin in OpenIDEA's window
 
-The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). `gauge` is a stand-in script.
+The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report.
 
 **D1 Install the plugin from disk**
 
@@ -140,7 +117,7 @@ The real OpenIDEA application with the package installed in it, used step by ste
 - ✅ It lists reading the project, the editor, events and storage
 - ✅ The IDE reports “Installed Gauge <version>”
 - ✅ No error is reported
-- ✅ The plugin's tool windows appear: Gauge, Gauge Mind Map, Gauge Run Options
+- ✅ The plugin's tool windows appear: Gauge, Gauge Mind Map
 - ✅ Gauge is listed with its version and the state Running
 - ✅ Its id is sj96.gauge
 
@@ -168,29 +145,30 @@ Open the **Gauge** tool window and press ▶ **Run all** without reopening the p
 **D3 A specification in the editor**
 
 - ✅ The file opens in the code editor (code is the default mode)
-- ✅ The text has at least 5 different colours
-- ✅ The gutter has ▶ for the specification and for the scenarios in view
+- ✅ The text has at least 4 different colours (headings, tags and keywords, parameters, values)
+- ✅ The gutter has ▶ for the specification and for its 2 scenarios
 - ✅ Steps carry an implementation marker in the gutter
 - ✅ Run and Debug are offered above headings
+- ✅ `.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree
 - ✅ A tooltip names the implementation and its file
 
 Open `specs/orders/checkout.spec` from the Project tree.
 
 ![D3 A specification in the editor](desktop-ide/05-editor.png)
 
-Rest the pointer on the step `* Kiểm tra hạng <tier> của khách <name>`.
+Rest the pointer on the step `* Apply the <tier> discount`.
 
 ![D3 A specification in the editor](desktop-ide/06-hover.png)
 
 **D4 Preview mode**
 
 - ✅ The preview opens beside the code, on the same file
-- ✅ It shows the 3 scenarios of the file
-- ✅ Parameters are replaced by the values of a data row
+- ✅ It shows the 2 scenarios of the file
+- ✅ Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)
 - ✅ The preview moves to row 2
-- ✅ The steps now read with the values of row 2
+- ✅ The steps now read with the values of row 2 (Binh, silver, 480)
 - ✅ The preview fills a tab of its own, with a Code / Preview switch
-- ✅ It shows the 3 scenarios
+- ✅ It shows the 2 scenarios
 - ✅ The code editor is shown again, on the same file
 
 Press **Gauge: Preview Specification** at the top right of the editor.
@@ -211,57 +189,101 @@ Press **Code** in the preview's top bar.
 
 **D5 The Gauge tool window**
 
-- ✅ It lists the 6 specifications of the project by their headings
-- ✅ It counts them: 6 specifications, 15 scenarios
+- ✅ Specifications are grouped by folder: specs › account, admin, orders
+- ✅ Each specification shows its heading with its file name beside it
+- ✅ The two “Login” specifications are two rows, one under account and one under admin
+- ✅ Specification rows carry the Gauge file icon
+- ✅ The tool window's button in the side bar shows the Gauge mark
+- ✅ It counts them: 4 specifications, 7 scenarios
 
 Open the **Gauge** tool window.
 
 ![D5 The Gauge tool window](desktop-ide/11-gauge-tree.png)
 
-**D6 Run a scenario**
+**D6 Run with real Gauge**
 
-- ✅ The IDE starts `gauge run … specs/orders/checkout.spec:9`
-- ✅ The run asks for machine-readable output
 - ✅ The IDE's Run tool window opens a tab “Gauge: Specifications”
-- ✅ Its test tree reads the results the run reported: 2 passed, 1 failing
-- ✅ The failing scenario “Gửi email xác nhận” is listed under its specification
+- ✅ Gauge's json-report of this run exists: 11 scenario runs, 10 passed, 1 failed
+- ✅ The test tree shows the same totals as the json-report
+- ✅ Both “Login” specifications are in the tree, each named with its file
+- ✅ Every specification of the json-report is a suite of the tree
+- ✅ Its output is the log Gauge printed, readable: the failed step and the error message
+- ✅ No JSON events in the console
+- ✅ The json-report names the same scenario as the failed one
+- ✅ The html-report was generated by the run
+- ✅ The html-report lists the specifications the tree shows: Checkout, Refund, Login
+- ✅ Its totals are the tree's: 11 scenarios, 10 passed, 1 failed
+- ✅ Gauge ran exactly that scenario (json-report: 1 scenario, passed)
+- ✅ The test tree shows it passed, and nothing else
 
-Press ▶ in the gutter at the scenario “Áp dụng ưu đãi theo hạng thành viên”. (The stand-in `gauge` answers every run with the same recorded events: three scenarios of this specification, one failing.)
+Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree.
 
-![D6 Run a scenario](desktop-ide/12-run-scenario.png)
+![D6 Run with real Gauge](desktop-ide/12-run-all-real-gauge.png)
 
-**D7 Run options**
+Select the failing test “Refund more than was paid” in the test tree.
 
-- ✅ The page shows the profile in use and the command line
-- ✅ The command line gains `--parallel`
+![D6 Run with real Gauge](desktop-ide/13-failed-test-log.png)
+
+Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)
+
+![D6 Run with real Gauge](desktop-ide/14-html-report.png)
+
+Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.
+
+![D6 Run with real Gauge](desktop-ide/15-run-scenario.png)
+
+**D7 Run options in Edit Configurations**
+
+- ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
+- ✅ The plugin's form is inside it, showing the command the configuration executes
+- ✅ The environments and tags of the project are offered
+- ✅ Typing the tag puts `--tags smoke` on the command line
+- ✅ The IDE saved the configuration with the new arguments (.openidea/run.toml)
+- ✅ Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
+- ✅ The test tree shows the same: 5 passed, none failing
+
+Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.
+
+![D7 Run options in Edit Configurations](desktop-ide/16-edit-configurations-form.png)
+
+Press **OK**, then ▶ **Run All** in the Gauge tool window again.
+
+![D7 Run options in Edit Configurations](desktop-ide/17-run-with-edited-configuration.png)
+
+**D8 The mind map, and its export as an image**
+
+- ✅ The map draws the 4 specifications
+- ✅ It counts the scenarios shown (7 of 7)
 - ✅ The tool window's button in the side bar shows its icon
-- ✅ The environments of the project are offered (ci, default, staging)
-- ✅ `gauge run` now carries `--parallel`
-
-Open **Gauge Run Options** and tick **Run in parallel**.
-
-![D7 Run options](desktop-ide/13-run-options.png)
-
-Run the same scenario again from the gutter.
-
-![D7 Run options](desktop-ide/14-run-with-options.png)
-
-**D8 The mind map**
-
-- ✅ The map draws the 6 specifications
-- ✅ It counts the scenarios shown (15 of 15)
+- ✅ Two kinds of image are offered: PNG and SVG
+- ✅ The IDE's save dialog wrote the file
+- ✅ It is a PNG image
+- ✅ It holds the whole map at twice the screen's density (wider than the tool window)
+- ✅ The map says where the image was saved
 
 Open the **Gauge Mind Map** tool window.
 
-![D8 The mind map](desktop-ide/15-mind-map.png)
+![D8 The mind map, and its export as an image](desktop-ide/18-mind-map.png)
+
+Press **Export ▾** on the map's toolbar.
+
+![D8 The mind map, and its export as an image](desktop-ide/19-mind-map-export-menu.png)
+
+Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).
+
+![D8 The mind map, and its export as an image](desktop-ide/20-mind-map-exported.png)
+
+The exported file itself (`shop-mindmap.png`), as saved by the IDE.
+
+![D8 The mind map, and its export as an image](desktop-ide/21-mind-map-image.png)
 
 **D9 Completion while writing a step**
 
-- ✅ The existing step “Kiểm tra hạng <tier> của khách <name>” is offered
+- ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
 
-Put the caret after a step, start a new line with `* Ki` and press Ctrl+Space.
+Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.
 
-![D9 Completion while writing a step](desktop-ide/16-completion.png)
+![D9 Completion while writing a step](desktop-ide/22-completion.png)
 
 ## Pages: preview and mind map
 
@@ -422,6 +444,18 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Thu một spec: số node scenario giảm
 - ✅ Thu hết: không còn node scenario, nút tròn ghi số scenario
 
+**M6 Xuất mindmap ra ảnh**
+
+- ✅ Có hai lựa chọn: PNG image, SVG image
+- ✅ File đề xuất tên theo dự án: `project-mindmap.png`
+- ✅ Là ảnh PNG thật
+- ✅ Ảnh chứa toàn bộ bản đồ (lớn hơn khung nhìn 330px), nét gấp đôi màn hình
+- ✅ Trang báo đã lưu ở đâu
+- ✅ File SVG độc lập: không còn class/CSS của trang, có nền
+- ✅ Đủ mọi node đang hiển thị, có tên spec
+- ✅ Không kèm nút điều khiển (▶ chạy, nút thu gọn)
+- ✅ Không có lỗi script
+
 **M5 Dự án lớn (120 spec, 480 scenario)**
 
 - ✅ Đếm đủ 120 spec / 480 scenario
@@ -430,21 +464,24 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Chữ đọc được (tỉ lệ ≥ 0.85)
 - ✅ Không có lỗi script
 
-## Pages: run options
+## Pages: run configuration form
 
-The run options page, step by step (`tools/visual/options.js`).
+The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`).
 
 **options**
 
-- ✅ First open: one profile, plain command
+- ✅ Opens on the configuration's arguments
 - ✅ Typing keeps the focus and updates the command
+- ✅ The IDE's configuration gets the arguments
 - ✅ Environments in click order, parallel, retries
-- ✅ Run all uses the profile
+- ✅ …and the configuration has them
 - ✅ Mistakes are explained and left out of the command
-- ✅ Switching profile is one click
-- ✅ Random order shows the seed field
+- ✅ The IDE is told what is wrong
+- ✅ Fixed: nothing blocks the dialog
+- ✅ Random order shows the seed field; other arguments are kept as typed
+- ✅ Another configuration: its arguments become the fields
+- ✅ Rerun failed has nothing to choose, and says why
 - ✅ No script errors
-- ✅ Preview without saved profiles names Default
 
 ---
 

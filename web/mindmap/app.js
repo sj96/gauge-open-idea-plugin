@@ -412,6 +412,114 @@
     );
   };
 
+  // ---------------------------------------------------------------- export as an image
+
+  /** What of an element's look is written into the image: the page's style sheet stays here. */
+  const LOOK = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-linecap", "opacity",
+    "font-family", "font-size", "font-weight", "font-style", "text-anchor", "dominant-baseline"];
+
+  /**
+   * The whole map as it is shown now (filter, folds, tags) as a standalone SVG: every node,
+   * not only the part in view, on the background of the IDE's theme.
+   */
+  const picture = () => {
+    const b = current.bounds;
+    if (!viewport || !b || !Number.isFinite(b.x0) || !current.nodes.length) return null;
+    const pad = 24;
+    const width = Math.ceil(b.x1 - b.x0 + pad * 2);
+    const height = Math.ceil(b.y1 - b.y0 + pad * 2);
+    // The selection is of the moment, not of the map.
+    const selected = [...viewport.querySelectorAll(".node.sel")];
+    for (const el of selected) el.classList.remove("sel");
+    const copy = viewport.cloneNode(true);
+    // The live elements and their copies, side by side: the copy gets the look as attributes.
+    const live = [viewport, ...viewport.querySelectorAll("*")];
+    const copies = [copy, ...copy.querySelectorAll("*")];
+    live.forEach((el, i) => {
+      const to = copies[i];
+      // What only the pointer brings out (run buttons), what is a control (an open fold),
+      // and the selection are not part of the picture.
+      const control = el.classList.contains("run") || (el.classList.contains("fold") && el.querySelector("text")?.textContent === "−");
+      if (control || el.tagName === "title") return to.setAttribute("data-drop", "");
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return to.setAttribute("data-drop", "");
+      for (const name of LOOK) {
+        const value = style.getPropertyValue(name);
+        if (value) to.setAttribute(name, value);
+      }
+      to.removeAttribute("class");
+      to.removeAttribute("data-id");
+    });
+    for (const el of selected) el.classList.add("sel");
+    for (const el of copy.querySelectorAll("[data-drop]")) el.remove();
+    copy.setAttribute("transform", `translate(${pad - b.x0} ${pad - b.y0})`);
+    const background = getComputedStyle(document.body).backgroundColor || "#ffffff";
+    const image = s("svg", { xmlns: SVG, width, height, viewBox: `0 0 ${width} ${height}` }, s("rect", { width, height, fill: background }), copy);
+    return { text: `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(image)}`, width, height };
+  };
+
+  /** The SVG drawn on a canvas, twice as dense as the screen so that it stays sharp in a document. */
+  const toPng = (image) =>
+    new Promise((resolve, reject) => {
+      // A browser draws no canvas larger than this; a very large map gets fewer pixels.
+      const MAX = 8192;
+      const scale = Math.min(2, MAX / image.width, MAX / image.height);
+      const url = URL.createObjectURL(new Blob([image.text], { type: "image/svg+xml;charset=utf-8" }));
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(image.width * scale);
+          canvas.height = Math.round(image.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png");
+        } catch (error) {
+          reject(error);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("the map could not be drawn"));
+      };
+      img.src = url;
+    });
+
+  /** A file name of the project: "shop-mindmap", with the filter when there is one. */
+  const pictureName = () => {
+    const names = projects().map((p) => p.name).filter(Boolean);
+    const tags = [...state.tags].slice(0, 3).join("-");
+    const base = [names.length === 1 ? names[0] : "gauge", "mindmap", tags].filter(Boolean).join("-");
+    return base.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
+  };
+
+  let exportNote = null;
+  const said = (text, bad) => {
+    if (!exportNote) return;
+    exportNote.textContent = text;
+    exportNote.classList.toggle("bad", !!bad);
+    exportNote.hidden = !text;
+    clearTimeout(said.timer);
+    if (text) said.timer = setTimeout(() => (exportNote.hidden = true), 6000);
+  };
+
+  /** Saves the map as an image through the IDE's save dialog. */
+  const exportAs = async (kind) => {
+    const image = picture();
+    if (!image) return said(t("There is nothing to export."), true);
+    if (!api?.saveFile) return said(t("This version of the IDE cannot save a file from here."), true);
+    try {
+      const data = kind === "png" ? await toPng(image) : new Blob([image.text], { type: "image/svg+xml" });
+      const label = kind === "png" ? "PNG image" : "SVG image";
+      const path = await api.saveFile({ name: `${pictureName()}.${kind}`, data, filters: [{ name: label, extensions: [kind] }] });
+      // No path: the user closed the dialog.
+      if (path) said(t("Saved: {0}", path));
+    } catch (error) {
+      said(t("Could not export: {0}", String(error?.message ?? error)), true);
+    }
+  };
+
   let detail = null;
   const drawDetail = () => {
     if (!detail) return;
@@ -594,7 +702,32 @@
       h("button", { class: "btn", title: t("Zoom in"), onclick: () => zoom(1.25) }, "+"),
       h("button", { class: "btn", title: t("Fit the map to the view"), onclick: () => fit(true) }, t("Fit")),
       h("button", { class: "btn", title: t("Reload"), onclick: load }, "⟳"),
+      // The map as an image, for a document, a slide or a chat: the whole map as shown now.
+      h(
+        "span",
+        { class: "export" },
+        h(
+          "button",
+          {
+            class: "btn",
+            title: t("Save the whole map, as it is shown now, as an image"),
+            "data-act": "export",
+            onclick: (e) => {
+              e.stopPropagation();
+              e.currentTarget.parentElement.classList.toggle("open");
+            },
+          },
+          `${t("Export")} ▾`,
+        ),
+        h(
+          "span",
+          { class: "menu" },
+          h("button", { "data-export": "png", title: t("For documents, slides and chats"), onclick: () => exportAs("png") }, t("PNG image")),
+          h("button", { "data-export": "svg", title: t("Stays sharp at any size; can be edited"), onclick: () => exportAs("svg") }, t("SVG image")),
+        ),
+      ),
     );
+    exportNote = h("div", { class: "exportnote", hidden: true });
     svg = s("svg", { class: "map" });
     stage = h(
       "div",
@@ -602,6 +735,7 @@
       svg,
       h("div", { class: "empty" }),
       h("div", { class: "clipnote" }, t("Part of the map is outside the view: drag to move, or press Fit.")),
+      exportNote,
     );
     detail = h("div", { class: "detail" });
     root.replaceChildren(bar, tagBar(), stage, detail);
@@ -656,6 +790,8 @@
   };
 
   window.addEventListener("resize", () => state.moved || fit());
+  // A click anywhere closes the export menu.
+  document.addEventListener("click", () => root.querySelector(".export.open")?.classList.remove("open"));
 
   window.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);

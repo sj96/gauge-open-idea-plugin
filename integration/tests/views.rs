@@ -16,13 +16,30 @@ async fn the_gauge_tree_lists_specifications_and_scenarios() {
     let view = ide.plugins.render_view(ID, "specs", None, ide.invocation(None)).unwrap();
     let view = serde_json::to_value(&view).unwrap();
     let items = view["body"]["value"].as_array().expect("a tree");
-    let specs: Vec<&str> =
-        items.iter().filter(|i| i["parent"].is_null()).map(|i| i["label"].as_str().unwrap()).collect();
+    // Folder, then specification (its heading, with the file name beside), then scenarios.
+    let folders: Vec<&str> =
+        items.iter().filter(|i| i["key"].as_str().unwrap().starts_with("dir:")).map(|i| i["label"].as_str().unwrap()).collect();
+    assert_eq!(folders, ["specs", "account", "orders"]);
+    let specs: Vec<(&str, &str)> = items
+        .iter()
+        .filter(|i| i["key"].as_str().unwrap().starts_with("spec:"))
+        .map(|i| (i["label"].as_str().unwrap(), i["detail"].as_str().unwrap()))
+        .collect();
     assert_eq!(
         specs,
-        ["Đăng nhập", "Hồ sơ cá nhân", "Đăng ký tài khoản", "Thanh toán đơn hàng", "Mã giảm giá", "Hoàn tiền"]
+        [
+            ("Đăng nhập", "login.spec"),
+            ("Hồ sơ cá nhân", "profile.spec"),
+            ("Đăng ký tài khoản", "register.spec"),
+            ("Thanh toán đơn hàng", "checkout.spec"),
+            ("Mã giảm giá", "discount.spec"),
+            ("Hoàn tiền", "refund.spec"),
+        ]
     );
-    assert_eq!(items.len() - specs.len(), 15, "scenarios");
+    let login = items.iter().find(|i| i["label"] == "Đăng nhập").unwrap();
+    assert!(login["parent"].as_str().unwrap().ends_with("specs/account"), "{login}");
+    assert_eq!(login["icon"], "ext:fileIcon/sj96.gauge/spec");
+    assert_eq!(items.iter().filter(|i| i["key"].as_str().unwrap().starts_with("scenario:")).count(), 15);
     let buttons: Vec<&str> = view["toolbar"].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap()).collect();
     assert_eq!(buttons, ["run-all", "run-parallel", "run-failed", "validate", "mindmap", "refresh"]);
 }
@@ -38,7 +55,6 @@ async fn the_preview_page_gets_the_specification_with_its_data() {
     assert_eq!(model["name"], "Thanh toán đơn hàng");
     assert_eq!(model["panel"], true);
     assert_eq!(model["data"]["rows"].as_array().map(Vec::len), Some(12), "rows of customers.csv");
-    assert_eq!(model["profile"]["name"], "Default");
     // Nothing a page can use is larger than what the IDE lets a plugin post.
     assert!(model.to_string().len() < 1 << 20);
 
@@ -82,36 +98,9 @@ async fn the_mind_map_page_gets_every_specification() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn run_options_are_kept_by_the_ide_across_a_restart_of_the_plugin() {
-    let ide = Ide::start().await;
-    let first = ide.page("run-options", json!({ "op": "load", "id": "1" }), ide.invocation(None));
-    let model = data(&first);
-    assert_eq!(model["command"], "gauge run");
-    assert_eq!(model["environments"], json!(["ci", "default", "staging"]));
-    assert_eq!(model["options"]["profiles"][0]["name"], "Default");
-
-    let options = json!({ "active": "smoke", "profiles": [
-        { "id": "default", "name": "Default" },
-        { "id": "smoke", "name": "Smoke on staging", "environments": ["staging"], "tags": "smoke & !slow",
-          "parallel": true, "streams": 4, "retries": 2 },
-    ]});
-    let saved = ide.page("run-options", json!({ "op": "save", "id": "2", "options": options }), ide.invocation(None));
-    let command = "gauge run --env staging --tags 'smoke & !slow' --parallel -n 4 --max-retries-count 2";
-    assert_eq!(data(&saved)["command"], command);
-
-    // The plugin is stopped and started again, as when the IDE restarts: the profiles
-    // come back from the IDE's storage, not from the plugin's memory.
-    ide.plugins.reload(ID).unwrap();
-    let again = ide.page("run-options", json!({ "op": "load", "id": "3" }), ide.invocation(None));
-    let model = data(&again);
-    assert_eq!(model["options"]["active"], "smoke");
-    assert_eq!(model["command"], command);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn commands_reveal_the_tool_windows() {
     let ide = Ide::start().await;
-    for (command, view) in [("run-options", "run-options"), ("mindmap", "mindmap"), ("preview", "preview-panel")] {
+    for (command, view) in [("mindmap", "mindmap"), ("preview", "preview-panel")] {
         ide.clear();
         ide.command(command, None, ide.invocation(Some((SPEC, 0))));
         let events = serde_json::to_string(&ide.all_events()).unwrap();

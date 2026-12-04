@@ -34,7 +34,7 @@
    },
    {
     "file": "06-hover.png",
-    "did": "Rest the pointer on the step `* Kiểm tra hạng <tier> của khách <name>`."
+    "did": "Rest the pointer on the step `* Apply the <tier> discount`."
    }
   ]
  },
@@ -69,33 +69,57 @@
   ]
  },
  {
-  "title": "D6 Run a scenario",
+  "title": "D6 Run with real Gauge",
   "pictures": [
    {
-    "file": "12-run-scenario.png",
-    "did": "Press ▶ in the gutter at the scenario “Áp dụng ưu đãi theo hạng thành viên”. (The stand-in `gauge` answers every run with the same recorded events: three scenarios of this specification, one failing.)"
-   }
-  ]
- },
- {
-  "title": "D7 Run options",
-  "pictures": [
-   {
-    "file": "13-run-options.png",
-    "did": "Open **Gauge Run Options** and tick **Run in parallel**."
+    "file": "12-run-all-real-gauge.png",
+    "did": "Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree."
    },
    {
-    "file": "14-run-with-options.png",
-    "did": "Run the same scenario again from the gutter."
+    "file": "13-failed-test-log.png",
+    "did": "Select the failing test “Refund more than was paid” in the test tree."
+   },
+   {
+    "file": "14-html-report.png",
+    "did": "Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)"
+   },
+   {
+    "file": "15-run-scenario.png",
+    "did": "Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”."
    }
   ]
  },
  {
-  "title": "D8 The mind map",
+  "title": "D7 Run options in Edit Configurations",
   "pictures": [
    {
-    "file": "15-mind-map.png",
+    "file": "16-edit-configurations-form.png",
+    "did": "Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**."
+   },
+   {
+    "file": "17-run-with-edited-configuration.png",
+    "did": "Press **OK**, then ▶ **Run All** in the Gauge tool window again."
+   }
+  ]
+ },
+ {
+  "title": "D8 The mind map, and its export as an image",
+  "pictures": [
+   {
+    "file": "18-mind-map.png",
     "did": "Open the **Gauge Mind Map** tool window."
+   },
+   {
+    "file": "19-mind-map-export-menu.png",
+    "did": "Press **Export ▾** on the map's toolbar."
+   },
+   {
+    "file": "20-mind-map-exported.png",
+    "did": "Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder)."
+   },
+   {
+    "file": "21-mind-map-image.png",
+    "did": "The exported file itself (`shop-mindmap.png`), as saved by the IDE."
    }
   ]
  },
@@ -103,8 +127,8 @@
   "title": "D9 Completion while writing a step",
   "pictures": [
    {
-    "file": "16-completion.png",
-    "did": "Put the caret after a step, start a new line with `* Ki` and press Ctrl+Space."
+    "file": "22-completion.png",
+    "did": "Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space."
    }
   ]
  }

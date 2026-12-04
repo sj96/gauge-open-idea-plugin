@@ -32,34 +32,41 @@ trong sandbox của IDE; không cần Gauge language server.
 - Cấu hình chạy có sẵn: tất cả specification, chạy song song, chạy lại scenario lỗi
   (`--failed`), lặp lại lần chạy trước (`--repeat`), debug, validate.
 - Kết quả hiển thị trong **cây test** của IDE (specification → scenario, thời gian, thông báo
-  lỗi, stack trace, vị trí lỗi, output), đọc từ `gauge run --machine-readable`. Scenario chạy
+  lỗi, vị trí lỗi, output), đọc từ chính log mà `gauge run --simple-console --verbose` in ra: console
+  hiện **log dạng message** (heading, step, dòng in của step, `Failed Step` / `Error Message`), không
+  phải JSON. Scenario chạy
   theo bảng dữ liệu hiện từng dòng. Hỗ trợ **Rerun Failed Tests** và chạy lại từng mục.
 - Lệnh: chạy theo tag, chạy với môi trường, chạy thư mục, mở báo cáo HTML, validate,
   cài plugin còn thiếu, khởi tạo dự án (`gauge init`), xem phiên bản.
-- Tool window **Gauge**: cây specification / scenario, bấm để mở, chuột phải để chạy / debug.
+- Tool window **Gauge**: cây **thư mục → specification → scenario**. Mỗi specification hiện
+  heading kèm tên file bên cạnh, nên hai spec trùng tên (ví dụ hai file `# Login` ở
+  `specs/account` và `specs/admin`) vẫn phân biệt được; thư mục chỉ chứa một thư mục con được
+  gộp một dòng. Bấm để mở, chuột phải để chạy / debug (cả thư mục).
 - **Run Anything**: gõ `gauge …`; trường Arguments của cấu hình chạy có gợi ý cờ lệnh, spec, tag.
 - Debug: runner .NET, JavaScript/TypeScript, Python, Go được IDE tự attach debugger; với
   Java, Kotlin, Ruby runner chờ remote debugger ở cổng cấu hình (mặc định 5005).
 
-### Run Options — đối số của `gauge run` theo profile
+### Run options — trong Run › Edit Configurations… của IDE
 
-Tool window **Gauge Run Options** (menu Tools › *Gauge: Run Options…*, hoặc nút ⚙ trên preview):
+Tuỳ chọn của `gauge run` là **đối số của run configuration** mà IDE quản lý, không phải một
+cửa sổ riêng của plugin. Mở **Run › Edit Configurations…**, chọn một cấu hình *Gauge: …*:
+plugin thêm vào đó một form thay cho việc gõ tay ô Arguments.
 
-- Mỗi **profile** là một bộ đối số có tên, ví dụ "Local, rows 1-3" hay "Smoke on staging".
-  Profile đang chọn (chấm xanh) được dùng cho **mọi lần chạy**: nút ▶ ở lề, cây Gauge,
-  preview, mind map, các lệnh Run. Đổi profile bằng một cú bấm.
 - Các nhóm tuỳ chọn, mỗi ô ghi rõ cờ của Gauge CLI:
   - *What runs*: `--env` (nhiều môi trường, theo thứ tự bấm), `--tags`, `--table-rows`, `--scenario`.
   - *Speed*: `--parallel`, `-n`, `--strategy`, `--group`, `--only`.
   - *Failures*: `--max-retries-count`, `--retry-only`, `--fail-safe`.
-  - *Order and output*: `--sort`, `--random-seed`, `--log-level`, `--verbose`,
-    `--install-plugins`, và ô *More arguments* cho mọi cờ khác.
-- **Dòng lệnh** `gauge run …` cập nhật theo từng phím gõ và có nút Copy.
-- Giá trị sai (ví dụ rows `1..3`) được báo ngay tại ô và không đưa vào lệnh.
-- Thứ mà một lần chạy tự chọn (dòng dữ liệu bấm ở preview, tag lọc ở mind map) thay cho giá
-  trị cùng cờ của profile. Debug không bao giờ chạy song song. `--failed` / `--repeat` không
-  nhận thêm tuỳ chọn (Gauge không cho phép).
-- Profile lưu theo từng dự án trong bộ nhớ của plugin. Ảnh từng bước: `docs/run-options/`.
+  - *Order and output*: `--sort`, `--random-seed`, `--log-level`, `--install-plugins`, và ô
+    *More arguments* cho mọi cờ khác (cờ form không có ô vẫn được giữ nguyên).
+- Môi trường và tag của dự án được đưa ra để bấm chọn. **Dòng lệnh** `gauge run …` cập nhật theo
+  từng phím gõ và có nút Copy.
+- Giá trị sai (ví dụ rows `1..3`) được báo ngay tại ô, không đưa vào lệnh, và IDE khoá OK / Run
+  cho tới khi sửa.
+- OK / Apply: IDE lưu cấu hình (`.openidea/run.toml`, chia sẻ được qua git). Mọi lần chạy cùng
+  loại — nút ▶ ở lề, cây Gauge, preview, mind map, lệnh Run — dùng cấu hình đó; thứ một lần chạy
+  tự chọn (dòng dữ liệu bấm ở preview, tag lọc ở mind map) được thêm phía sau và thắng.
+- *Gauge: Failed Scenarios* / *Repeat Last Run* không có tuỳ chọn (Gauge không cho phép), form
+  nói rõ điều đó. Ảnh từng bước: `docs/run-options/` (trang) và `docs/desktop-ide/` (trong IDE thật).
 
 ### Preview theo dữ liệu (data driven)
 
@@ -105,6 +112,9 @@ Map* trong tool window Gauge): dự án ở giữa, cấp 1 là specification, c
 - Bấm để chọn node, bấm đúp (hoặc Enter) để mở file tại đúng dòng, ▶ để chạy specification /
   scenario. Nút tròn cạnh specification để thu / mở các scenario; kéo để di chuyển, Ctrl + lăn
   chuột để thu phóng, *Vừa khung* để xem toàn bộ.
+- **Export ▾ → PNG image / SVG image**: lưu **toàn bộ** bản đồ đang hiển thị (theo bộ lọc, trạng
+  thái thu gọn hiện tại — không chỉ phần trong khung nhìn) thành ảnh qua hộp thoại lưu của IDE.
+  PNG nét gấp đôi màn hình để dán vào tài liệu / slide / chat; SVG để phóng to tuỳ ý hoặc chỉnh sửa.
 
 Thiết kế hai màn hình này đi từ kịch bản người dùng: xem [`docs/ux`](docs/ux/README.md).
 Bằng chứng thao tác – kết quả – ảnh chụp cho từng tính năng: [`docs/evidence`](docs/evidence/README.md)
@@ -144,13 +154,13 @@ Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `event
 ## Cài đặt (Settings › Gauge)
 
 Cổng debug, bật/tắt code lens, kiểu format. Các mục về chạy (môi trường, tag, song song, chạy
-lại, thứ tự, mức log, tham số bổ sung) chỉ là giá trị khởi đầu của profile *Default*; sau khi
-đã lưu profile trong **Gauge Run Options** thì profile được dùng thay.
+lại, thứ tự, mức log, tham số bổ sung) là giá trị khởi đầu của các run configuration *Gauge: …*;
+cấu hình đã sửa trong **Run › Edit Configurations…** giữ đối số riêng của nó.
 
 ## Phát triển
 
 ```sh
-cargo test          # 88 unit test, chạy với mock host của SDK
+cargo test          # unit test, chạy với mock host của SDK
 cargo clippy --all-targets
 ```
 
@@ -159,9 +169,11 @@ cargo clippy --all-targets
 | `src/gauge` | Lexer / parser spec và concept (bám theo parser của Gauge), step value, formatter, bộ quét cài đặt step của 8 ngôn ngữ, properties. |
 | `src/project.rs` | Tìm dự án Gauge, catalog step (đọc dần, lưu trong storage, cập nhật theo sự kiện file). |
 | `src/editor` | Tô màu, completion, diagnostics, điều hướng, quick fix, document indexer. |
-| `src/run.rs` | Cấu hình chạy, đọc kết quả test. |
+| `src/run.rs` | Cấu hình chạy, đối số ↔ tuỳ chọn của form run configuration. |
+| `src/console.rs` | Đọc log của `gauge run` (dạng người đọc) thành cây test. |
 | `src/plugin.rs` | Nối các phần trên với API của OpenIDEA: lệnh, view, MCP, Run Anything. |
 | `src/preview.rs` | Dữ liệu cho trang preview: step, bảng, dòng dữ liệu, concept đã mở, nội dung file CSV / text. |
+| `web/run` | Form của run configuration trong Edit Configurations (`openidea.runConfig`). |
 | `web/preview`, `web/mindmap` | Hai trang giao diện (HTML/CSS/JS thuần, không cần build) chạy trong khung sandbox của IDE. |
 
 ## Kiểm thử
@@ -176,34 +188,41 @@ so với lần báo cáo trước (`docs/test-report.json` giữ kết quả đ�
 - **Kiểm thử tích hợp** (`integration/`, xem `integration/README.md`): gói plugin thật
   (`plugin.toml` + `dist/plugin.wasm` + trang web) được cài vào **backend thật của OpenIDEA**
   (v0.1.57) và được điều khiển như IDE làm: cài đặt, editor, tool window và trang web, chạy,
-  sự kiện, MCP, giới hạn. `gauge` là script thay thế nên không chạy specification thật.
+  sự kiện, MCP, giới hạn.
+- **Với Gauge thật** (`integration/tests/gauge.rs`, cài bằng `integration/gauge/setup.sh`):
+  `gauge` 1.6 + Java runner + **html-report** + **json-report** chạy thật dự án
+  `integration/gauge/project`; cây test plugin dựng từ log được đối chiếu với
+  `reports/json-report/result.json` (tổng số, từng scenario, scenario lỗi và thông báo lỗi) và
+  `reports/html-report/index.html`.
 - **Kiểm thử trên cửa sổ OpenIDEA thật** (`integration/desktop/run.js`, ảnh ở
   [`docs/desktop-ide/`](docs/desktop-ide/README.md)): mở ứng dụng desktop OpenIDEA (build từ
   source) trên màn hình ảo, cài gói plugin qua *Install Plugin from Disk…*, rồi thao tác như
-  người dùng — mở spec, rê chuột, preview, chạy scenario, đổi run options, mind map, gợi ý
-  step — mỗi bước kiểm tra nội dung cửa sổ và chụp một ảnh. Không có gì được vẽ lại; chỉ
-  `gauge` là script giả lập và hộp thoại chọn thư mục của hệ điều hành được bỏ qua.
+  người dùng — mở spec, rê chuột, preview, cây Gauge, **chạy bằng Gauge thật** và đối chiếu
+  json-report / html-report, sửa run configuration trong Edit Configurations, mind map và
+  export ảnh, gợi ý step — mỗi bước kiểm tra nội dung cửa sổ và chụp một ảnh. Không có gì được
+  vẽ lại; chỉ hộp thoại chọn thư mục của hệ điều hành được bỏ qua.
 - **Kiểm thử giao diện** (`tools/visual/`): các trang web của plugin trong trình duyệt, có ảnh chụp.
 
 ## Giới hạn đã biết
 
-- Run Options chỉ áp dụng cho các lần chạy bắt đầu từ plugin. Chạy cấu hình "Gauge: …" trực
-  tiếp từ danh sách Run Configuration của IDE thì không có đối số của profile (host lưu cache
-  cấu hình nên plugin không thể đổi đối số ở đó ngay lập tức).
-- Đã kiểm thử trong backend thật của OpenIDEA 0.1.57 (`integration/`), nhưng chưa trong cửa
-  sổ ứng dụng desktop và chưa với `gauge` thật.
+- Cây test được dựng từ log của `gauge run --simple-console --verbose`: không có thời gian
+  của từng scenario (log không ghi), và một scenario được tính là đạt khi heading kế tiếp xuất
+  hiện. Thêm `--machine-readable` vào *More arguments* sẽ làm cây test trống (form có cảnh báo).
+- Cấu hình chạy do người dùng **tự thêm** từ kiểu *Gauge* (dấu +) chạy được và hiện log ở
+  console, nhưng không đổ kết quả vào cây test: API 1.20 của OpenIDEA chỉ chuyển output cho
+  plugin với các cấu hình *Gauge: …* do plugin cung cấp. Hãy sửa các cấu hình có sẵn.
+- "Rerun" từng mục trong cây test dùng đối số từ Settings › Gauge, không đọc được đối số đã sửa
+  của cấu hình (plugin không có API đọc cấu hình đang chọn).
+- Icon là logo chính thức của Gauge, dựng lại dạng vector từ `Gauge-Logo.png` của repo
+  getgauge/gauge (xem `NOTICE`); Gauge không phát hành bộ icon 16px riêng cho spec / concept.
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);
   text ghép từ hằng số hoặc biến không được nhận.
-- Console của lần chạy hiện JSON thô của `--machine-readable`; kết quả đọc ở cây test.
 - OpenIDEA 1.20 không cho plugin đặt công tắc code/preview *ngay trong một tab* mà mặc định
   là code (kiểu công tắc đó luôn khởi đầu ở chế độ chia đôi), cũng không cho plugin tự ẩn
   tool window hay tự mở tab preview. Vì vậy preview nằm ở tool window bên cạnh code, còn tab
   preview riêng mở qua **Open With**.
 - Preview dành cho file `*.spec`, không gắn với specification viết bằng `.md`. Bảng hiển thị tối đa 500 dòng đầu; file dữ liệu lớn hơn
   2 MB không được đọc.
-- Preview và mindmap được kiểm bằng unit test và bằng kịch bản thao tác tự động (trang thật +
-  code plugin thật trên dự án mẫu, xem `docs/evidence`), nhưng chưa chạy trong OpenIDEA thật.
-
 ---
 
 ## English

@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 100/100 điều kiểm tra đạt.
+**Kết quả:** 109/109 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -322,6 +322,29 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Thu hết: không còn node scenario, nút tròn ghi số scenario
 
    ![M4 bước 2](M4-2-thu-gon.png)
+
+## M6. Xuất mindmap ra ảnh
+
+*Kỳ vọng của người dùng:* Cần đưa bản đồ spec vào tài liệu / slide / chat: lưu toàn bộ bản đồ đang hiển thị thành ảnh, không phải chụp màn hình từng phần.
+
+1. **Thao tác:** Bấm **Export ▾** trên thanh công cụ.
+   - ✅ Có hai lựa chọn: PNG image, SVG image
+
+   ![M6 bước 1](M6-1-export-menu.png)
+
+2. **Thao tác:** Chọn **PNG image** → hộp thoại lưu của IDE (ở đây: test nhận file, IDE thật mở hộp thoại Save).
+   - ✅ File đề xuất tên theo dự án: `project-mindmap.png`
+   - ✅ Là ảnh PNG thật
+   - ✅ Ảnh chứa toàn bộ bản đồ (lớn hơn khung nhìn 330px), nét gấp đôi màn hình
+   - ✅ Trang báo đã lưu ở đâu
+
+   ![M6 bước 2](M6-2-export-png.png)
+
+3. **Thao tác:** **Export ▾ → SVG image**.
+   - ✅ File SVG độc lập: không còn class/CSS của trang, có nền
+   - ✅ Đủ mọi node đang hiển thị, có tên spec
+   - ✅ Không kèm nút điều khiển (▶ chạy, nút thu gọn)
+   - ✅ Không có lỗi script
 
 ## M5. Dự án lớn (120 spec, 480 scenario)
 

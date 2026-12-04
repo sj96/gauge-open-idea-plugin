@@ -1,7 +1,8 @@
-// The options of `gauge run`, kept as named profiles. The profile shown is the one in use:
-// every run started from the IDE (gutter, tree, preview, mind map, commands) gets its
-// arguments. The plugin's code keeps the profiles and builds the command (src/run.rs); this
-// page edits them.
+// The form of a Gauge run configuration in Run › Edit Configurations…: the arguments of
+// `gauge run` as fields. The IDE keeps the configuration; this page reads its arguments
+// (`openidea.runConfig.get`), shows them as options, and writes back the arguments the
+// options make (`openidea.runConfig.patch`). The plugin's code turns arguments into options
+// and back (src/run.rs), and says what the project offers: environments, tags.
 (() => {
   "use strict";
 
@@ -9,10 +10,10 @@
   const root = document.getElementById("root");
 
   const state = {
-    model: null,
+    config: null, // the run configuration as the IDE has it
+    model: null, // what the plugin made of its arguments
     message: "",
     saved: true,
-    confirmDelete: false,
     copied: false,
   };
 
@@ -44,15 +45,40 @@
   let edits = 0; // what the user changed so far
   let sent = 0; // the changes the plugin was told of
 
+  const same = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+  const about = () => ({ args: state.config?.args ?? [], cwd: state.config?.cwd ?? "" });
+  let saving = ""; // the request whose answer goes to the IDE
+
   const load = () => {
     request += 1;
-    send({ op: "load", id: `${session}:${request}` });
+    send({ op: "load", id: `${session}:${request}`, ...about() });
   };
   const saveNow = () => {
     clearTimeout(saveTimer);
     request += 1;
     sent = edits;
-    send({ op: "save", id: `${session}:${request}`, options: state.model.options });
+    saving = `${session}:${request}`;
+    send({ op: "save", id: saving, ...about(), options: state.model.options });
+  };
+  /** The configuration of the IDE gets the arguments the options make. */
+  const give = async (args) => {
+    if (same(args, state.config?.args)) return;
+    try {
+      state.config = (await api.runConfig.patch({ args })) ?? { ...state.config, args };
+    } catch (error) {
+      state.message = String(error?.message ?? error);
+    }
+  };
+  /** The IDE changed the configuration (another one chosen, its arguments typed): read again. */
+  const follow = (config) => {
+    if (!config) return;
+    const other = config.id !== state.config?.id || !same(config.args, state.config?.args) || config.cwd !== state.config?.cwd;
+    state.config = config;
+    if (!other) return;
+    edits = sent = 0;
+    state.saved = true;
+    state.model = null;
+    load();
   };
   /** Keeps what was typed once the user pauses; the command line follows. */
   const save = (delay = 250) => {
@@ -76,6 +102,7 @@
       return;
     }
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
+    if (message.id === saving && !message.error) give(message.args);
     // The project is still being read: its tags come with a later answer.
     if (message.reading && retries < 40) {
       retries += 1;
@@ -85,7 +112,9 @@
     const before = state.model?.options;
     // Typed since this was asked: what the user typed stays, and is saved by its own timer.
     const pending = sent !== edits && !!before && !message.error;
-    if (pending) message.options = before;
+    // The fields stay as the user left them (a value Gauge would refuse is shown with what
+    // is wrong with it, not removed); read from arguments only when a configuration opens.
+    if (pending || (message.id === saving && before && !message.error)) message.options = before;
     state.model = message;
     state.saved = !pending;
     // While the user types only the command line and the notes change: the fields keep
@@ -98,16 +127,10 @@
       else refresh();
     }
   };
-  /** What decides which controls exist: the profiles and the switches of the active one. */
-  const shape = (options) => {
-    const p = options.profiles.find((x) => x.id === options.active) ?? {};
-    return JSON.stringify([options.active, options.profiles.map((x) => [x.id, x.name]), p.parallel, p.sort, p.environments, p.retries > 1, state.model?.tags?.length ?? 0]);
-  };
+  /** What decides which controls exist: the switches of the options. */
+  const shape = (p) => JSON.stringify([p.parallel, p.sort, p.environments, p.retries > 1, state.model?.tags?.length ?? 0, state.model?.shape]);
 
-  const profile = () => {
-    const options = state.model.options;
-    return options.profiles.find((p) => p.id === options.active) ?? options.profiles[0];
-  };
+  const profile = () => state.model.options;
 
   // ---------------------------------------------------------------- what the user does
 
@@ -115,46 +138,6 @@
     profile()[key] = value;
     save(redraw ? 0 : 250);
     if (redraw) render();
-  };
-
-  const choose = (id) => {
-    state.model.options.active = id;
-    state.confirmDelete = false;
-    edits += 1;
-    render();
-    saveNow();
-  };
-
-  const fresh = (from) => {
-    const options = state.model.options;
-    const id = `p${Date.now().toString(36)}`;
-    const names = new Set(options.profiles.map((p) => p.name));
-    let name = from ? `${from.name} copy` : "New profile";
-    for (let n = 2; names.has(name); n += 1) name = `${from ? `${from.name} copy` : "New profile"} ${n}`;
-    options.profiles.push(from ? { ...from, environments: [...from.environments], id, name } : { id, name, environments: [] });
-    options.active = id;
-    edits += 1;
-    render();
-    saveNow();
-    const input = root.querySelector('[data-field="name"]');
-    input?.focus();
-    input?.select();
-  };
-
-  const remove = () => {
-    const options = state.model.options;
-    if (options.profiles.length < 2) return;
-    if (!state.confirmDelete) {
-      state.confirmDelete = true;
-      return render();
-    }
-    const at = options.profiles.findIndex((p) => p.id === options.active);
-    options.profiles.splice(at, 1);
-    options.active = options.profiles[Math.max(0, at - 1)].id;
-    state.confirmDelete = false;
-    edits += 1;
-    render();
-    saveNow();
   };
 
   const toggleEnvironment = (name) => {
@@ -203,6 +186,8 @@
     if (p.retryOnlyTags && !(p.retries > 1)) out.push(["retryOnlyTags", "Used only when a scenario runs more than once."]);
     if (/(^|\s)(--failed|-f|--repeat)(\s|$)/.test(p.arguments ?? ""))
       out.push(["arguments", "--failed and --repeat cannot be combined with other options: use Rerun Failed instead."]);
+    if (/(^|\s)(--machine-readable|-m)(\s|$)/.test(p.arguments ?? ""))
+      out.push(["arguments", "--machine-readable prints JSON in place of the log: the test tree would stay empty."]);
     return out;
   };
 
@@ -351,7 +336,7 @@
           field("group", "Only group", "--group", number("group", "all", { disabled: !p.parallel }), "For a CI job that runs one share of -n."),
           field("parallelOnlyTags", "Parallel only for tags", "--only", text("parallelOnlyTags", "experimental", { disabled: !p.parallel })),
         ),
-        p.parallel ? null : h("span", { class: "hint" }, "Off: one specification after the other. “Run in Parallel” in the menu still uses these."),
+        p.parallel ? null : h("span", { class: "hint" }, "Off: one specification after the other."),
       ),
       group(
         "Failures",
@@ -386,7 +371,6 @@
             ["critical", "critical"],
           ]),
         ),
-        check("verbose", "Report every step", "--verbose", "Step level reporting on the console"),
         check("installPlugins", "Install missing plugins first", "--install-plugins", ""),
         field("arguments", "More arguments", "", text("arguments", "anything else gauge run takes")),
       ),
@@ -395,80 +379,64 @@
 
   const commandLine = () => {
     const model = state.model;
+    const whole = model.shape !== "run";
     return h(
       "div",
       { class: "command" },
       h("span", { class: "prompt" }, "$"),
-      h("code", { class: "line", title: "What a run of the whole project executes. A run of a file or a scenario adds its path." }, model.command),
-      h("span", { class: "target" }, "+ what you run"),
+      h("code", { class: "line", title: "What this configuration executes. A run of a file or a scenario adds its path." }, model.command),
+      whole ? null : h("span", { class: "target" }, "+ what you run"),
+      h("span", { class: "status", id: "status" }),
       h("button", { type: "button", class: "btn small", dataset: { act: "copy" }, onclick: copy }, state.copied ? "Copied" : "Copy"),
     );
   };
 
-  const header = () => {
-    const options = state.model.options;
-    const p = profile();
-    return h(
-      "div",
-      { class: "bar" },
-      h("span", { class: "title", title: state.model.root }, state.model.project),
-      h(
-        "span",
-        { class: "tabs" },
-        options.profiles.map((x) =>
-          h(
-            "button",
-            { type: "button", class: `tab${x.id === options.active ? " on" : ""}`, dataset: { profile: x.id }, title: x.id === options.active ? "In use for every run" : "Use this profile", onclick: () => choose(x.id) },
-            x.id === options.active ? h("span", { class: "dot" }) : null,
-            x.name,
-          ),
-        ),
-        h("button", { type: "button", class: "tab add", dataset: { act: "new" }, title: "New profile", onclick: () => fresh(null) }, "+"),
-      ),
-      h("span", { class: "spacer" }),
-      h("span", { class: "status", id: "status" }),
-      h("button", { type: "button", class: "btn run", dataset: { act: "run" }, title: "Run every specification with this profile", onclick: () => send({ op: "run-all", manifest: state.model.manifest }) }, "▶ Run all"),
-      h("button", { type: "button", class: "btn", dataset: { act: "debug" }, title: `Debug every specification\n${state.model.debugCommand}`, onclick: () => send({ op: "debug-all", manifest: state.model.manifest }) }, "Debug"),
-      h("button", { type: "button", class: "btn", dataset: { act: "failed" }, title: "gauge run --failed: with the options of the run that failed", onclick: () => send({ op: "run-failed", manifest: state.model.manifest }) }, "Rerun failed"),
-    );
+  /** A configuration whose command line has nothing to choose. */
+  const fixed = () => {
+    const text = {
+      failed: "gauge run --failed runs the scenarios that failed in the last run again, with the options of that run. Gauge takes no other option with it.",
+      repeat: "gauge run --repeat runs the last run again, with its options. Gauge takes no other option with it.",
+      other: "This configuration is not a run of specifications: it has no run options.",
+    }[state.model.shape];
+    return h("div", { class: "fixed" }, text);
   };
 
-  const profileRow = () => {
-    const options = state.model.options;
-    const p = profile();
-    return h(
-      "div",
-      { class: "profile" },
-      h("span", { class: "label" }, "Profile"),
-      h("input", {
-        type: "text",
-        class: "name",
-        value: p.name,
-        maxLength: 60,
-        dataset: { field: "name" },
-        oninput: (e) => {
-          p.name = e.target.value;
-          const tab = root.querySelector(`.tab[data-profile="${p.id}"]`);
-          if (tab) tab.lastChild.textContent = e.target.value || "…";
-          save();
-        },
-      }),
-      h("button", { type: "button", class: "btn small", dataset: { act: "duplicate" }, onclick: () => fresh(p) }, "Duplicate"),
-      options.profiles.length > 1
-        ? h("button", { type: "button", class: `btn small${state.confirmDelete ? " danger" : ""}`, dataset: { act: "delete" }, onclick: remove }, state.confirmDelete ? `Delete “${p.name}”?` : "Delete")
-        : null,
-      state.confirmDelete ? h("button", { type: "button", class: "btn small", onclick: () => ((state.confirmDelete = false), render()) }, "Keep") : null,
-      h("span", { class: "applies" }, "In use for every Gauge run: gutter ▶, Gauge tree, preview, mind map, Run commands."),
-    );
+  /** Where the results of this configuration go. */
+  const scope = () => {
+    const own = String(state.config?.id ?? "").startsWith("plugin:");
+    const text = own
+      ? `Project ${state.model.project} · runner ${state.model.runner || "?"}. Used by every Gauge run of this kind: gutter ▶, Gauge tree, preview, mind map, Run commands.`
+      : "A configuration you added: it runs from the IDE's Run menu and shows the log in the console. The test tree is filled by the Gauge configurations of the project.";
+    return h("div", { class: "scope" }, text);
   };
 
   const status = () => {
     const el = document.getElementById("status");
-    if (el) el.textContent = state.saved ? "Saved" : "Saving…";
+    if (el) el.textContent = state.saved ? "" : "…";
+  };
+
+  /** The dialog gives the form the room its fields need: one scroll bar (the dialog's), not two. */
+  let tall = 0;
+  const grow = () => {
+    const content = root.querySelector(".scroll");
+    if (!content || !api?.runConfig) return;
+    const height = Math.ceil([...content.children].reduce((sum, el) => sum + el.getBoundingClientRect().height + 12, 16));
+    if (Math.abs(height - tall) < 4) return;
+    tall = height;
+    api.runConfig.setHeight(height).catch(() => {});
+  };
+  window.addEventListener("resize", () => grow());
+
+  /** What stops a run is told to the IDE: it keeps OK and Run off until it is fixed. */
+  const problems = () => {
+    if (!state.model || state.model.error || !api?.runConfig) return;
+    const wrong = state.model.shape === "run" ? notes(profile()).filter(([key]) => ["tableRows", "randomSeed", "group"].includes(key)) : [];
+    api.runConfig.setErrors(Object.fromEntries(wrong)).catch(() => {});
   };
 
   /** The command line and the notes again, without touching the field being typed in. */
   const refresh = () => {
+    problems();
     root.querySelector(".command")?.replaceWith(commandLine());
     status();
     const bad = new Map(notes(profile()));
@@ -490,8 +458,10 @@
     // Drawn again while a field has the focus: the focus and the caret stay where they were.
     const active = document.activeElement;
     const focused = active?.dataset?.field && !active.dataset.value ? [active.dataset.field, active.selectionStart, active.selectionEnd] : null;
-    root.replaceChildren(header(), h("div", { class: "scroll" }, profileRow(), commandLine(), form()));
+    root.replaceChildren(h("div", { class: "scroll" }, commandLine(), scope(), model.shape === "run" ? form() : fixed()));
     root.querySelector(".scroll").scrollTop = scroll;
+    problems();
+    grow();
     if (focused) {
       const again = root.querySelector(`[data-field="${focused[0]}"]`);
       again?.focus();
@@ -511,7 +481,19 @@
     return;
   }
   api.onMessage(receive);
-  load();
-  // The page may be ready before the plugin is: ask once more if nothing came.
-  setTimeout(() => state.model || load(), 1500);
+  const start = async () => {
+    // In Edit Configurations the IDE hands the page the configuration it edits.
+    if (api.runConfig) {
+      try {
+        state.config = await api.runConfig.get();
+        api.runConfig.onChange(follow);
+      } catch (error) {
+        state.message = String(error?.message ?? error);
+      }
+    }
+    load();
+    // The page may be ready before the plugin is: ask once more if nothing came.
+    setTimeout(() => state.model || load(), 1500);
+  };
+  start();
 })();

@@ -26,7 +26,7 @@ use openidea_plugin::{
     host,
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 pub const SPECS_VIEW: &str = "specs";
@@ -38,8 +38,10 @@ pub const PREVIEW_VIEW: &str = "preview";
 pub const PANEL_VIEW: &str = "preview-panel";
 /// The mind map of the specifications: a page of the package (`web/mindmap`).
 pub const MINDMAP_VIEW: &str = "mindmap";
-/// The run options: the profiles of `gauge run` arguments and the one in use.
-pub const RUN_VIEW: &str = "run-options";
+/// The form of Gauge's run configurations in Run › Edit Configurations…
+pub const RUN_VIEW: &str = "run-config";
+/// The icon of a specification in the tree: the one its file has everywhere in the IDE.
+const SPEC_ICON: &str = "ext:fileIcon/sj96.gauge/spec";
 const OUTPUT: &str = "Gauge";
 
 /// Time an editor request gives to reading the project on.
@@ -139,7 +141,7 @@ impl Gauge {
                 return Ok(Place { path: paths::normalize(path), line });
             }
             if let Some((kind, rest)) = arg.split_once(':')
-                && matches!(kind, "spec" | "scenario" | "project")
+                && matches!(kind, "spec" | "scenario" | "project" | "dir")
             {
                 // An item of the specifications view.
                 let (path, line) = match kind {
@@ -190,6 +192,9 @@ impl Gauge {
             };
         }
         let located = located.ok_or_else(not_gauge)?;
+        // The log of the run is read with the specifications of the project (which file a
+        // heading is): they are read now if they were not yet.
+        located.gauge.pump(&located.host, Instant::now() + Duration::from_millis(1500));
         let gauge = &*located.gauge;
         let rel = gauge.relative(&place.path).unwrap_or_default().to_owned();
         let mut args = extra;
@@ -229,18 +234,10 @@ impl Gauge {
             );
             host::notify(NotificationLevel::Info, "Gauge", &body);
         }
-        // The options of the active profile go first; what this run asks for itself wins.
-        let purpose = match base {
-            run::RUN => Some(run::Purpose::Run),
-            run::PARALLEL => Some(run::Purpose::Parallel),
-            run::DEBUG => Some(run::Purpose::Debug),
-            _ => None,
-        };
-        let options = purpose
-            .map(|purpose| run::Options::load(&gauge.root()).active().arguments(purpose, &args))
-            .unwrap_or_default();
-        let args: Vec<String> = options.iter().cloned().chain(args).collect();
-        self.results.started(&id, options);
+        // The options of the run are the arguments of its configuration (Edit
+        // Configurations…); what this run asks for itself comes after them, and wins.
+        let _ = base;
+        self.results.started(&id, run::catalog(gauge));
         if let Err(error) = host::start_run(&id, &args, debug) {
             // The IDE reads a plugin's run configurations when it opens the project, and
             // only for a `gauge` it was allowed to run: right after installing the plugin
@@ -485,13 +482,6 @@ impl Gauge {
             Some(ctx) if ctx.kind == FileKind::Spec => {
                 let mut model = preview::model(&ctx);
                 model["reading"] = json!(ctx.gauge.is_some_and(|g| !g.is_complete()));
-                // What the run buttons of the page add to a run: the active profile.
-                if let Some(gauge) = ctx.gauge {
-                    let options = run::Options::load(&gauge.root());
-                    let args = options.active().arguments(run::Purpose::Run, &[]);
-                    let args: Vec<String> = args.iter().map(|a| run::quoted(a)).collect();
-                    model["profile"] = json!({ "name": options.active().name, "arguments": args.join(" ") });
-                }
                 model
             }
             _ if panel => json!({ "idle": true }),
@@ -550,37 +540,38 @@ impl Gauge {
         Ok(json!({ "projects": projects, "reading": reading }))
     }
 
-    /// What the run options page shows: the profiles of the Gauge project, what it can
-    /// choose from, and the command the active profile makes of a run of everything.
-    fn run_options_model(&mut self, save: Option<&Value>, ctx: &Invocation) -> Result<Value, Error> {
+    /// What the form of a run configuration shows (Run › Edit Configurations…): the options
+    /// its arguments say, what the project offers to choose from, and the command they make.
+    /// With `save`, the options as the user left them: the arguments they make come back.
+    fn run_form_model(&mut self, message: &Value, ctx: &Invocation) -> Result<Value, Error> {
         let project = ctx.project().ok_or_else(|| failed("Open a project first.", "Hãy mở một dự án trước."))?;
-        let Some(gauge) = self.projects_of(&project)?.into_iter().next() else {
-            let none = "No Gauge project here. Run 'Gauge: Initialize Project' to create one.";
-            return Ok(json!({ "error": none }));
-        };
+        let cwd = message["cwd"].as_str().unwrap_or_default().trim_matches('/').to_owned();
+        let mut projects = self.projects_of(&project)?;
+        let at = projects.iter().position(|g| g.prefix == cwd).unwrap_or(0);
+        if projects.is_empty() {
+            return Ok(json!({ "error": "No Gauge project here." }));
+        }
+        let gauge = projects.swap_remove(at);
         // The tags to choose from: what was read of the project so far.
         let reading = !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
-        let root = gauge.root();
-        let options = match save.and_then(|v| serde_json::from_value::<run::Options>(v.clone()).ok()) {
-            Some(options) => options.save(&root),
-            None => run::Options::load(&root),
+        let given: Vec<String> = serde_json::from_value(message["args"].clone()).unwrap_or_default();
+        let shape = run::shape(&given);
+        let (options, args) = match serde_json::from_value::<run::Profile>(message["options"].clone()) {
+            Ok(options) if shape == run::Shape::Run => {
+                let args = options.command();
+                (run::Profile::from_arguments(&args), args)
+            }
+            _ => (run::Profile::from_arguments(&given), given),
         };
-        let line = |purpose| {
-            let args = options.active().arguments(purpose, &[]);
-            let all = [run::PROGRAM.to_owned(), "run".to_owned()].into_iter().chain(args);
-            all.map(|a| run::quoted(&a)).collect::<Vec<_>>().join(" ")
-        };
-        let (_, debugger) = run::debugging(&gauge.config.runner);
+        let line = std::iter::once(run::PROGRAM.to_owned()).chain(args.iter().cloned());
         Ok(json!({
-            "project": if gauge.prefix.is_empty() { paths::name(&root).to_owned() } else { gauge.prefix.clone() },
-            "root": root,
-            "manifest": paths::join(&root, "manifest.json"),
+            "project": if gauge.prefix.is_empty() { paths::name(&gauge.root()).to_owned() } else { gauge.prefix.clone() },
             "runner": gauge.config.runner,
             "environments": gauge.config.environments,
             "tags": gauge.tags(),
-            "command": line(run::Purpose::Run),
-            "debugCommand": line(run::Purpose::Debug),
-            "attaches": debugger.is_some(),
+            "shape": shape,
+            "args": args,
+            "command": line.map(|a| run::quoted(&a)).collect::<Vec<_>>().join(" "),
             "reading": reading,
             "options": options,
         }))
@@ -597,7 +588,7 @@ impl Gauge {
         match op {
             "load" => {
                 let mut reply = match view {
-                    RUN_VIEW => self.run_options_model(None, ctx)?,
+                    RUN_VIEW => self.run_form_model(&message, ctx)?,
                     PREVIEW_VIEW | PANEL_VIEW => self.preview_model(view == PANEL_VIEW, ctx)?,
                     _ => self.mindmap_model(ctx)?,
                 };
@@ -611,29 +602,13 @@ impl Gauge {
                 }
                 Ok(())
             }
-            // The run options page: the profiles as the user left them. Kept, and the page
-            // gets back what was kept and the command it makes.
+            // The form of a run configuration: the options as the user left them. The page
+            // gets back the arguments they make, and gives them to the IDE.
             "save" if view == RUN_VIEW => {
-                let mut reply = self.run_options_model(Some(&message["options"]), ctx)?;
+                let mut reply = self.run_form_model(&message, ctx)?;
                 reply["op"] = json!("data");
                 reply["id"] = message["id"].clone();
-                host::post_view_message(view, &reply.to_string())?;
-                // The preview names the profile its run buttons use.
-                for other in [PREVIEW_VIEW, PANEL_VIEW] {
-                    let _ = host::post_view_message(other, r#"{"op":"changed"}"#);
-                }
-                Ok(())
-            }
-            "options" => host::reveal_view(RUN_VIEW),
-            "run-all" | "debug-all" | "run-failed" if view == RUN_VIEW => {
-                let manifest = message["manifest"].as_str().map(paths::normalize);
-                let path = manifest.ok_or_else(|| Error::Invalid("no project to run".into()))?;
-                let base = match op {
-                    "run-all" => run::RUN,
-                    "debug-all" => run::DEBUG,
-                    _ => run::FAILED,
-                };
-                self.start(base, &Place { path, line: None }, false, Vec::new()).map(|_| ())
+                host::post_view_message(view, &reply.to_string())
             }
             // Back to the code: the specification in the text editor, at the line asked for.
             "code" => {
@@ -812,7 +787,6 @@ impl Plugin for Gauge {
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
-            "run-options" => host::reveal_view(RUN_VIEW).map(|()| None),
             "preview" => {
                 host::reveal_view(PANEL_VIEW)?;
                 let _ = host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#);
@@ -1048,6 +1022,15 @@ impl ExecutionConfigurations for Gauge {
 
 impl TestResults for Gauge {
     fn parse(&mut self, config: &str, chunk: &str) -> Vec<PluginTestEvent> {
+        if self.results.needs_catalog(config) {
+            // A run the IDE started by itself (its toolbar, its test tree): the project of
+            // the configuration says which file a heading of the log is.
+            let bases = [run::RUN, run::PARALLEL, run::DEBUG, run::FAILED, run::REPEAT];
+            let own = |g: &&GaugeProject| bases.iter().any(|base| config.ends_with(&run::config_id(base, &g.prefix)));
+            if let Some(gauge) = self.workspace.known().filter(own).max_by_key(|g| g.prefix.len()) {
+                self.results.learn(config, run::catalog(gauge));
+            }
+        }
         self.results.parse(config, chunk)
     }
 
@@ -1255,13 +1238,55 @@ impl Views for Gauge {
                 let label = if gauge.prefix.is_empty() { "." } else { gauge.prefix.as_str() };
                 items.push(TreeItem::new(key, label).icon("folder").detail(&gauge.config.runner).expandable(true));
             }
-            for (file, spec) in gauge.specs() {
+            // Folder, then file: two specifications may have the same heading, and where a
+            // file is tells them apart. A folder with nothing but one folder in it is shown
+            // on one line with that one ("specs/orders").
+            let files: Vec<(&str, &crate::project::SpecFacts)> = gauge.specs().collect();
+            // For every folder: the folders and the specifications directly in it.
+            let mut folders: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+            for (file, _) in &files {
+                let mut dir = paths::parent(file);
+                folders.entry(dir).or_default().1 += 1;
+                while !dir.is_empty() && !folders.contains_key(paths::parent(dir)) {
+                    dir = paths::parent(dir);
+                    folders.entry(dir).or_default();
+                }
+            }
+            let inside: Vec<&str> = folders.keys().copied().filter(|d| !d.is_empty()).map(paths::parent).collect();
+            for dir in inside {
+                folders.entry(dir).or_default().0 += 1;
+            }
+            let shown =
+                |dir: &str| !dir.is_empty() && folders.get(dir).is_some_and(|(dirs, specs)| *specs > 0 || *dirs != 1);
+            let dir_key = |dir: &str| format!("dir:{}", gauge.absolute(dir));
+            // The folder shown that holds `dir`, if any.
+            fn holder_of<'a>(dir: &'a str, shown: &dyn Fn(&str) -> bool) -> Option<&'a str> {
+                let mut up = paths::parent(dir);
+                while !up.is_empty() && !shown(up) {
+                    up = paths::parent(up);
+                }
+                (!up.is_empty() && !dir.is_empty()).then_some(up)
+            }
+            let holder = |dir| holder_of(dir, &shown);
+            for dir in folders.keys().copied().filter(|d| shown(d)) {
+                let above = holder(dir);
+                let label = above.map_or(dir, |up| &dir[up.len() + 1..]);
+                let mut item = TreeItem::new(&dir_key(dir), label).icon("folder").expandable(true);
+                if let Some(up) = above.map(dir_key).or_else(|| parent.clone()) {
+                    item = item.parent(&up);
+                }
+                items.push(item);
+            }
+            for (file, spec) in files {
                 specs += 1;
                 let key = format!("spec:{}", gauge.absolute(file));
-                let label = if spec.heading.is_empty() { paths::name(file) } else { spec.heading.as_str() };
-                let mut item = TreeItem::new(&key, label).icon("file").detail(file).expandable(false);
-                if let Some(parent) = &parent {
-                    item = item.parent(parent);
+                let name = paths::name(file);
+                let label = if spec.heading.is_empty() { name } else { spec.heading.as_str() };
+                let mut item = TreeItem::new(&key, label).icon(SPEC_ICON).detail(name).expandable(false);
+                let dir = paths::parent(file);
+                let folder = if shown(dir) { Some(dir) } else { holder(dir) };
+                if let Some(up) = folder.map(dir_key).or_else(|| parent.clone()) {
+                    item = item.parent(&up);
                 }
                 items.push(item);
                 for scenario in &spec.scenarios {
@@ -1300,7 +1325,7 @@ impl Views for Gauge {
         match event {
             ViewEvent::Activate(key) => {
                 let place = Self::place(ctx, Some(&key))?;
-                if !key.starts_with("project:") {
+                if !key.starts_with("project:") && !key.starts_with("dir:") {
                     host::open_location(&place.path, place.line.unwrap_or(0) as u32, 0)?;
                 }
                 Ok(())
@@ -1426,46 +1451,61 @@ mod tests {
     }
 
     #[test]
-    fn the_active_profile_applies_to_every_run() {
+    fn the_form_of_a_run_configuration_reads_and_writes_its_arguments() {
         let (host, mut plugin) = project();
-        let ask = |text: &str| ViewEvent::Message(text.to_owned());
-        plugin.handle(RUN_VIEW, ask(r#"{"op":"load","id":"1"}"#), &host.invocation()).unwrap();
+        let ask = |message: Value| ViewEvent::Message(message.to_string());
+        // The form opens on a configuration: its arguments become fields.
+        let args = ["run", "--simple-console", "--verbose", "--hide-suggestion", "--env", "ci", "-p", "--color"];
+        plugin.handle(RUN_VIEW, ask(json!({ "op": "load", "id": "1", "args": args })), &host.invocation()).unwrap();
         let model = posted(&host, RUN_VIEW);
-        // Until the user saves something: one profile made of the settings.
-        assert_eq!(model["options"]["profiles"][0]["name"], "Default");
-        assert_eq!(model["command"], "gauge run");
-        let save = json!({ "op": "save", "id": "2", "options": { "active": "fast", "profiles": [
-            { "id": "default", "name": "Default" },
-            { "id": "fast", "name": "Smoke, staging", "environments": ["staging", "ci"], "tags": "smoke & !slow",
-              "tableRows": "1-3", "parallel": true, "streams": 4, "strategy": "eager", "retries": 2,
-              "sort": "random", "randomSeed": "7", "verbose": true, "arguments": "--simple-console; rm" },
-        ]}});
-        plugin.handle(RUN_VIEW, ask(&save.to_string()), &host.invocation()).unwrap();
+        assert_eq!(model["shape"], "run");
+        assert_eq!(model["options"]["environments"], json!(["ci"]));
+        assert_eq!(model["options"]["parallel"], true);
+        // What the form has no field for is kept.
+        assert_eq!(model["options"]["arguments"], "--color");
+        // The user changes fields: the arguments of the configuration follow.
+        let options = json!({ "environments": ["staging", "ci"], "tags": "smoke & !slow", "tableRows": "1-3",
+            "parallel": true, "streams": 4, "strategy": "eager", "retries": 2, "sort": "random", "randomSeed": "7",
+            "arguments": "--color 'a b'" });
+        let save = json!({ "op": "save", "id": "2", "args": args, "options": options });
+        plugin.handle(RUN_VIEW, ask(save), &host.invocation()).unwrap();
         let model = posted(&host, RUN_VIEW);
         assert_eq!(
             model["command"],
-            "gauge run --env staging,ci --tags 'smoke & !slow' --table-rows 1-3 --parallel -n 4 --strategy=eager \
-             --max-retries-count 2 --sort=random --random-seed 7 --verbose '--simple-console;' rm"
+            "gauge run --simple-console --verbose --hide-suggestion --env staging,ci --tags 'smoke & !slow' \
+             --table-rows 1-3 --parallel -n 4 --strategy=eager --max-retries-count 2 --sort=random --random-seed 7 \
+             --color 'a b'"
         );
-        // One process to attach to: a debug run is never parallel.
-        assert!(!model["debugCommand"].as_str().unwrap().contains("--parallel"));
-        // Kept: asked again, the same profiles come back.
-        plugin.handle(RUN_VIEW, ask(r#"{"op":"load","id":"3"}"#), &host.invocation()).unwrap();
-        assert_eq!(posted(&host, RUN_VIEW)["options"]["active"], "fast");
+        assert_eq!(model["args"][4], "--env");
+        assert_eq!(model["args"].as_array().unwrap().last().unwrap(), "a b");
+        // Read again from those arguments, the form shows the same.
+        let again = json!({ "op": "load", "id": "3", "args": model["args"] });
+        plugin.handle(RUN_VIEW, ask(again), &host.invocation()).unwrap();
+        let read = posted(&host, RUN_VIEW);
+        assert_eq!(read["options"]["tags"], "smoke & !slow");
+        assert_eq!(read["options"]["sort"], "random");
+        assert_eq!(read["options"]["arguments"], "--color 'a b'");
+        // `gauge run --failed` takes no other option: nothing to change there.
+        let failed =
+            json!({ "op": "save", "id": "4", "args": ["run", "--failed", "--simple-console"], "options": options });
+        plugin.handle(RUN_VIEW, ask(failed), &host.invocation()).unwrap();
+        let model = posted(&host, RUN_VIEW);
+        assert_eq!(model["shape"], "failed");
+        assert_eq!(model["args"], json!(["run", "--failed", "--simple-console"]));
+    }
 
-        let argument = features::place_argument("/project/specs/login.spec", 7);
-        plugin.run_command("run-at", &host.invocation(), Some(&argument)).unwrap();
-        // What a run asks for itself (the row chosen in the preview) replaces the profile's.
+    #[test]
+    fn what_a_run_asks_for_comes_after_the_configuration() {
+        let (host, mut plugin) = project();
+        let ask = |text: &str| ViewEvent::Message(text.to_owned());
         let row = r#"{"op":"run","line":7,"rows":"2","file":"/project/specs/login.spec"}"#;
         plugin.handle(PREVIEW_VIEW, ask(row), &host.invocation()).unwrap();
         plugin.run_command("run-failed", &host.invocation(), None).unwrap();
         let runs = host.configuration_runs();
         let line = |i: usize| runs[i].2.join(" ");
-        assert!(line(0).starts_with("--env staging,ci --tags smoke & !slow --table-rows 1-3 --parallel -n 4"));
-        assert!(line(0).ends_with("specs/login.spec:7"));
-        assert!(line(1).contains("--table-rows 2 specs/login.spec") && !line(1).contains("1-3"), "{}", line(1));
+        assert!(line(0).contains("--table-rows 2 specs/login.spec"), "{}", line(0));
         // `gauge run --failed` takes no other option.
-        assert_eq!(line(2), "");
+        assert_eq!(line(1), "");
     }
 
     #[test]
@@ -1491,13 +1531,45 @@ mod tests {
         let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
         let Body::Tree(items) = view.body else { panic!("a tree") };
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(labels, ["Login", "Good", "Bad"]);
-        assert_eq!(items[2].key, "scenario:/project/specs/login.spec:6");
+        // The folder, the specification (with its file name beside), its scenarios.
+        assert_eq!(labels, ["specs", "Login", "Good", "Bad"]);
+        assert_eq!(
+            (items[1].detail.as_deref(), items[1].parent.as_deref()),
+            (Some("login.spec"), Some("dir:/project/specs"))
+        );
+        assert_eq!(items[3].key, "scenario:/project/specs/login.spec:6");
         assert_eq!(view.status.as_deref(), Some("1 specifications, 2 scenarios"));
-        plugin.handle(SPECS_VIEW, ViewEvent::Activate(items[2].key.clone()), &host.invocation()).unwrap();
+        plugin.handle(SPECS_VIEW, ViewEvent::Activate(items[3].key.clone()), &host.invocation()).unwrap();
         assert_eq!(host.opened_locations().len(), 1);
-        plugin.run_command("run-item", &host.invocation(), Some(&items[2].key)).unwrap();
+        plugin.run_command("run-item", &host.invocation(), Some(&items[3].key)).unwrap();
         assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+    }
+
+    #[test]
+    fn specifications_with_the_same_heading_are_told_apart_by_where_they_are() {
+        let (host, mut plugin) = project();
+        host.add_file("specs/shop/web/account/login.spec", "# Login\n\n## Customer signs in\n* Open \"home\" page\n");
+        host.add_file("specs/shop/web/admin/login.spec", "# Login\n\n## Admin signs in\n* Open \"home\" page\n");
+        let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        let Body::Tree(items) = view.body else { panic!("a tree") };
+        let line = |i: &TreeItem| {
+            let parent = i.parent.as_deref().unwrap_or("").replace("/project/", "");
+            format!("{} [{}] < {}", i.label, i.detail.as_deref().unwrap_or(""), parent)
+        };
+        let lines: Vec<String> = items.iter().filter(|i| !i.key.starts_with("scenario:")).map(line).collect();
+        assert_eq!(
+            lines,
+            [
+                "specs [] < ",
+                // A folder with only a folder in it takes no line of its own.
+                "shop/web [] < dir:specs",
+                "account [] < dir:specs/shop/web",
+                "admin [] < dir:specs/shop/web",
+                "Login [login.spec] < dir:specs",
+                "Login [login.spec] < dir:specs/shop/web/account",
+                "Login [login.spec] < dir:specs/shop/web/admin",
+            ]
+        );
     }
 
     fn posted(host: &MockHost, view: &str) -> Value {

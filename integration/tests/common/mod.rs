@@ -82,11 +82,30 @@ impl Ide {
         Self::start_with(false).await
     }
 
+    /// The project of `integration/gauge/project` with the real `gauge` (and its Java
+    /// runner, html-report and json-report) that `integration/gauge/setup.sh` installs:
+    /// specifications are really run.
+    pub async fn start_real() -> Self {
+        let tools = gauge_tools();
+        let gauge = tools.join("bin/gauge");
+        assert!(gauge.is_file(), "no Gauge at {}: run integration/gauge/setup.sh first", gauge.display());
+        Self::start_project(true, &repo().join("integration/gauge/project"), "shop", &gauge).await
+    }
+
     async fn start_with(trusted: bool) -> Self {
+        let stub = repo().join("integration/fixtures/gauge");
+        Self::start_project(trusted, &repo().join("tools/visual/shop"), "shop", &stub).await
+    }
+
+    async fn start_project(trusted: bool, project: &Path, name: &str, gauge: &Path) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
-        let root = base.join("shop");
-        copy_dir(&repo().join("tools/visual/shop"), &root);
+        let root = base.join(name);
+        copy_dir(project, &root);
+        // What an earlier run left behind is not part of the project.
+        for made in ["reports", "logs", "gauge_bin", ".gauge"] {
+            let _ = std::fs::remove_dir_all(root.join(made));
+        }
         let package = base.join("package");
         stage_package(&package);
 
@@ -126,10 +145,9 @@ impl Ide {
         set_editor_providers(Some(&plugins));
         plugins.install_from_dir(&package, &Consent::all()).expect("the IDE refuses the package");
 
-        // The `gauge` the user approved for this project: the stand-in.
+        // The `gauge` the user approved for this project.
         let gauge_log = base.join("gauge-calls.log");
-        let stub = repo().join("integration/fixtures/gauge");
-        plugins.choose_program(ID, "process:gauge", Some(&root), Some(&stub)).expect("approve gauge");
+        plugins.choose_program(ID, "process:gauge", Some(&root), Some(gauge)).expect("approve gauge");
         // The IDE asks for the run configurations when it lists them.
         plugins.refresh_run_configurations(&root);
         Self { host, plugins, root, events, gauge_log, _tmp: tmp }
@@ -275,12 +293,22 @@ impl Ide {
         serde_json::json!({ "line": line, "path": self.path(rel) }).to_string()
     }
 
-    /// What `gauge run --machine-readable` printed in a sample run of the shop, with the
-    /// paths of this project.
-    pub fn sample_output(&self) -> String {
-        let input = std::fs::read_to_string(repo().join("tools/visual/panels-input.json")).unwrap();
-        let input: Value = serde_json::from_str(&input).unwrap();
-        input["req"]["panels"]["output"].as_str().unwrap().replace("/project", &self.root.to_string_lossy())
+    /// Runs what the window was asked to run (`request`, of [`Ide::run_request`]) the way
+    /// the IDE's Run tool window does: that program, those arguments, in that directory.
+    /// What it printed, stdout then stderr.
+    pub fn execute(&self, request: &Value) -> String {
+        let config = &request["config"];
+        let args: Vec<&str> = config["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
+        let tools = gauge_tools();
+        let path = format!("{}:{}", tools.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+        let output = std::process::Command::new(tools.join("bin/gauge"))
+            .args(&args)
+            .current_dir(config["cwd"].as_str().map_or(self.root.clone(), PathBuf::from))
+            .env("GAUGE_HOME", tools.join("home"))
+            .env("PATH", path)
+            .output()
+            .expect("gauge runs");
+        format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
     }
 
     pub fn gauge_calls(&self) -> Vec<String> {
@@ -292,4 +320,11 @@ impl Ide {
 fn find_view_message(event: &Value, view: &str) -> Option<String> {
     let inner = event.get("viewMessage").or_else(|| event.get("ViewMessage")).unwrap_or(event);
     (inner.get("view")?.as_str()? == view).then(|| inner.get("message")?.as_str().map(str::to_owned)).flatten()
+}
+
+/// Where `integration/gauge/setup.sh` put Gauge: `$GAUGE_TOOLS`, or `~/gauge-tools`.
+pub fn gauge_tools() -> PathBuf {
+    std::env::var_os("GAUGE_TOOLS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("gauge-tools"))
 }

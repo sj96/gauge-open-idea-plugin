@@ -1,11 +1,11 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.4.2"
+version = "0.5.0"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.4.2 — found in OpenIDEA's own window: a run started before the IDE has loaded Gauge's run configurations (right after installing into an open project) now says what to do instead of an internal error, and from the gutter says it at all; the Gauge Preview and Gauge Run Options buttons show their icons. 0.4.1 — the Gauge tree, the preview and the mind map follow files as they are saved or changed (the plugin did not ask the IDE for those events). 0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
+change-notes = "0.5.0 — the console of a run shows Gauge's log as messages (gauge run --simple-console --verbose) and the test tree is read from that log, no JSON; run options moved into the IDE's Run › Edit Configurations…: Gauge's configurations get a form for the arguments of gauge run (the Gauge Run Options tool window and its profiles are gone); the Gauge tool window is a tree of folders, then specifications (heading with file name), then scenarios, so that specifications with the same heading are told apart, also in the test tree; the mind map exports the whole map as a PNG or SVG image; the official Gauge mark is the icon of the plugin, its tool window, .spec and .cpt files; tested with real Gauge against its json-report and html-report. 0.4.2 — found in OpenIDEA's own window: a run started before the IDE has loaded Gauge's run configurations (right after installing into an open project) now says what to do instead of an internal error, and from the gutter says it at all; the Gauge Preview and Gauge Run Options buttons show their icons. 0.4.1 — the Gauge tree, the preview and the mind map follow files as they are saved or changed (the plugin did not ask the IDE for those events). 0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"
@@ -18,7 +18,7 @@ activation = [
   "on-view:mindmap",
   "on-view:preview",
   "on-view:preview-panel",
-  "on-view:run-options",
+  "on-view:run-config",
   "on-command:*",
 ]
 
@@ -63,11 +63,13 @@ tooltip = "Usages of this step"
 id = "spec"
 patterns = ["*.spec"]
 icon = "icons/spec.svg"
+iconDark = "icons/spec_dark.svg"
 
 [[contributes.fileIcons]]
 id = "concept"
 patterns = ["*.cpt"]
 icon = "icons/concept.svg"
+iconDark = "icons/concept_dark.svg"
 
 [[contributes.fileTemplates]]
 id = "specification"
@@ -96,6 +98,23 @@ schema = "settings.schema.json"
 [[contributes.runConfigurations]]
 files = ["manifest.json"]
 
+# The options of a run are the arguments of its run configuration. In Run › Edit
+# Configurations… the Gauge configurations get a form for them (environments, tags, table
+# rows, parallel streams, retries, order, …) in place of a bare Arguments field: a page of
+# the package that reads and writes the configuration through `openidea.runConfig`.
+[[contributes.runConfigTypes]]
+id = "run-config"
+label = "Gauge"
+description = "Run Gauge specifications"
+icon = "icons/gauge.svg"
+iconDark = "icons/gauge_dark.svg"
+web = "web/run/index.html"
+layout = "embedded"
+height = 520
+command = "gauge"
+args = ["run", "--simple-console", "--verbose", "--hide-suggestion"]
+matchConfigPrefix = "gauge."
+
 [[contributes.runAnything]]
 prefix = "gauge"
 title = "Gauge"
@@ -103,7 +122,8 @@ title = "Gauge"
 [[contributes.views]]
 id = "specs"
 title = "Gauge"
-icon = "icons/gauge.svg"
+# One colour the IDE swaps for the theme's own: a tool window icon has no dark variant.
+icon = "icons/gauge_tool.svg"
 location = "left"
 
 # The specifications as a mind map: the project, its specifications, their scenarios. A page
@@ -119,14 +139,6 @@ web = "web/mindmap/index.html"
 # - "Gauge: Preview" (the icon in the editor's tab bar, the editor menu, Ctrl+Alt+P) shows it
 #   beside the code, following the specification in the focused editor;
 # - Open With > Gauge Preview shows it alone in a tab; its Code button goes back to the code.
-# The options of `gauge run`, kept as named profiles; the active one applies to every run.
-[[contributes.views]]
-id = "run-options"
-title = "Gauge Run Options"
-icon = "icons/options.svg"
-location = "bottom"
-web = "web/run/index.html"
-
 [[contributes.views]]
 id = "preview-panel"
 title = "Gauge Preview"
@@ -323,12 +335,6 @@ title = "Gauge: Debug"
 category = "Gauge"
 
 [[contributes.commands]]
-id = "run-options"
-title = "Gauge: Run Options…"
-category = "Gauge"
-icon = "icons/options.svg"
-
-[[contributes.commands]]
 id = "preview"
 title = "Gauge: Preview Specification"
 category = "Gauge"
@@ -412,10 +418,6 @@ command = "run-all"
 
 [[contributes.menus]]
 menu = "tools"
-command = "run-options"
-
-[[contributes.menus]]
-menu = "tools"
 command = "run-parallel"
 
 [[contributes.menus]]
@@ -434,13 +436,13 @@ command = "init"
 menu = "viewItem.context"
 view = "specs"
 command = "run-item"
-when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project"
+when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project || viewItemKind == dir"
 
 [[contributes.menus]]
 menu = "viewItem.context"
 view = "specs"
 command = "debug-item"
-when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project"
+when = "viewItemKind == spec || viewItemKind == scenario || viewItemKind == project || viewItemKind == dir"
 
 # --- MCP tools for AI agents -------------------------------------------------------------
 

@@ -88,7 +88,7 @@ if (!quick)
   add(
     "integration",
     "Integration tests",
-    "The packaged plugin installed in OpenIDEA's real backend (`integration/`). `gauge` is a stand-in script.",
+    "The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script.",
     () => sh("cargo test --no-fail-fast 2>&1", path.join(ROOT, "integration")),
     (text) => cargoTests(text, (_, binary) => ({ package: "1 Package", editor: "2 Editor", editor_requests: "2 Editor", views: "3 Tool windows and pages", run: "4 Running", lifecycle: "5 Over time" })[binary] ?? binary).sort((a, b) => a.group.localeCompare(b.group)),
   );
@@ -96,12 +96,12 @@ if (!quick)
   add(
     "desktop",
     "Desktop: the plugin in OpenIDEA's window",
-    "The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). `gauge` is a stand-in script.",
+    "The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report.",
     () => sh("node integration/desktop/run.js 2>&1"),
     (text) => visualChecks(text, "desktop"),
   );
 add("pages", "Pages: preview and mind map", "The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`).", () => sh("node tools/visual/run.js 2>&1"), (text) => visualChecks(text, "pages"));
-add("options", "Pages: run options", "The run options page, step by step (`tools/visual/options.js`).", () => sh("node tools/visual/options.js 2>&1"), (text) => visualChecks(text, "options"));
+add("options", "Pages: run configuration form", "The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`).", () => sh("node tools/visual/options.js 2>&1"), (text) => visualChecks(text, "options"));
 
 // ---------------------------------------------------------------- what changed
 

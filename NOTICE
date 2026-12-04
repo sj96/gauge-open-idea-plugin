@@ -1,0 +1,15 @@
+Gauge for OpenIDEA
+Copyright sj96 and contributors. Licensed under the Apache License, Version 2.0.
+
+Gauge logo
+----------
+icons/gauge.svg, gauge_dark.svg, gauge_tool.svg, spec.svg, spec_dark.svg, concept.svg and
+concept_dark.svg contain the Gauge mark, redrawn as a vector outline from Gauge-Logo.png of
+https://github.com/getgauge/gauge (Apache License 2.0). Gauge and the Gauge logo belong to
+their owners (the Gauge project, originally ThoughtWorks Inc.); they are used here only to
+mark Gauge files and features. This plugin is not an official Gauge product.
+
+Test fixtures
+-------------
+integration/gauge/console-verbose.txt and console-parallel.txt are console logs of Gauge
+1.6.44 running integration/gauge/project (this repository's own sample).

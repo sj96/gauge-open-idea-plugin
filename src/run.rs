@@ -1,12 +1,18 @@
-//! Running specifications: the run configurations of a Gauge project, and the test results
-//! read from what `gauge run --machine-readable` prints.
+//! Running specifications: the run configurations of a Gauge project and the test results of
+//! their runs (read from the log, see [`crate::console`]).
+//!
+//! The options of a run are the arguments of its run configuration: the user changes them
+//! where the IDE keeps run configurations (Run › Edit Configurations…), in the form the
+//! plugin contributes for them (`web/run`). The settings give the arguments a configuration
+//! starts with.
 
+use crate::console::{Catalog, Console, SpecEntry};
 use crate::i18n::tr;
 use crate::paths;
 use crate::project::{GaugeProject, Workspace};
 use openidea_plugin::{
-    Debugger, Location, OutputMode, PluginExecutionConfiguration, PluginLaunchConfiguration, PluginRunConfiguration,
-    PluginTestEvent, Position, Range, TestFailed, TestOutput, TestPassed, TestSkipped, TestStart, host,
+    Debugger, OutputMode, PluginExecutionConfiguration, PluginLaunchConfiguration, PluginRunConfiguration,
+    PluginTestEvent, host,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -29,10 +35,6 @@ pub fn config_id(base: &str, prefix: &str) -> String {
     let safe: String =
         prefix.chars().take(40).map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     format!("{base}--{safe}")
-}
-
-fn words(text: &str) -> Vec<String> {
-    text.split_whitespace().map(str::to_owned).collect()
 }
 
 /// One set of `gauge run` options the user keeps under a name: "local, rows 1-3",
@@ -66,21 +68,12 @@ pub struct Profile {
     pub sort: String,
     /// `--random-seed`, with `--sort=random`; empty for a new order every run.
     pub random_seed: String,
-    pub verbose: bool,
     pub fail_safe: bool,
     pub install_plugins: bool,
     /// `--log-level`; empty for Gauge's `info`.
     pub log_level: String,
     /// Anything else, as typed on a command line.
     pub arguments: String,
-}
-
-/// The profiles of a Gauge project and the one in use.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Options {
-    pub active: String,
-    pub profiles: Vec<Profile>,
 }
 
 /// What a run is started for: decides which options of the profile apply.
@@ -105,8 +98,8 @@ pub fn valid_rows(rows: &str) -> bool {
 }
 
 impl Profile {
-    /// The profile the settings describe: what every run used before profiles existed.
-    fn from_settings() -> Self {
+    /// The options the settings describe: what a run configuration starts with.
+    pub fn from_settings() -> Self {
         let text = |key: &str| host::setting_string(key).map(|v| v.trim().to_owned()).unwrap_or_default();
         let number = |key: &str| host::setting_number(key).filter(|n| *n >= 1.0).map_or(0, |n| n as u32);
         let environment = text("environment");
@@ -130,7 +123,7 @@ impl Profile {
     }
 
     /// What came from the page, made safe to put on a command line.
-    fn tidy(mut self) -> Self {
+    pub fn tidy(mut self) -> Self {
         self.id = clean(&self.id, 40);
         self.name = clean(&self.name.replace('\n', " "), 60);
         self.environments = self.environments.iter().map(|e| clean(e, 80)).filter(|e| !e.is_empty()).collect();
@@ -199,9 +192,6 @@ impl Profile {
                 flag("--random-seed", Some(self.random_seed.clone()));
             }
         }
-        if self.verbose {
-            flag("--verbose", None);
-        }
         if self.fail_safe {
             flag("--fail-safe", None);
         }
@@ -217,53 +207,111 @@ impl Profile {
     }
 }
 
-impl Options {
-    fn key(root: &str) -> String {
-        format!("run-options:{root}")
-    }
+/// What kind of command line a configuration has: decides what its form can change.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shape {
+    /// `gauge run` with options.
+    Run,
+    /// `gauge run --failed`: Gauge takes no other option with it.
+    Failed,
+    /// `gauge run --repeat`: the same.
+    Repeat,
+    /// Not a run (`gauge validate`).
+    Other,
+}
 
-    /// The options kept for the Gauge project at `root`; until the user saves some, one
-    /// profile made of the settings.
-    pub fn load(root: &str) -> Self {
-        let stored = host::storage::get(&Self::key(root)).ok().flatten();
-        let options: Option<Options> = stored.and_then(|json| serde_json::from_str(&json).ok());
-        options.unwrap_or_default().tidy()
+/// The kind of command line `args` are.
+pub fn shape(args: &[String]) -> Shape {
+    let has = |names: &[&str]| args.iter().any(|a| names.contains(&a.as_str()));
+    match args.first().map(String::as_str) {
+        Some("run") if has(&["--failed", "-f"]) => Shape::Failed,
+        Some("run") if has(&["--repeat"]) => Shape::Repeat,
+        Some("run") => Shape::Run,
+        _ => Shape::Other,
     }
+}
 
-    pub fn save(self, root: &str) -> Self {
-        let options = self.tidy();
-        if let Ok(json) = serde_json::to_string(&options) {
-            let _ = host::storage::set(&Self::key(root), &json);
-        }
-        options
-    }
-
-    /// Always at least one profile, unique ids, and an active one that exists.
-    fn tidy(mut self) -> Self {
-        self.profiles.truncate(LIMIT);
-        self.profiles = self.profiles.into_iter().map(Profile::tidy).collect();
-        if self.profiles.is_empty() {
-            self.profiles.push(Profile::from_settings());
-        }
-        let mut seen = std::collections::HashSet::new();
-        for (i, profile) in self.profiles.iter_mut().enumerate() {
-            if profile.id.is_empty() || !seen.insert(profile.id.clone()) {
-                profile.id = format!("profile-{i}");
-                seen.insert(profile.id.clone());
+impl Profile {
+    /// The options the arguments of a run configuration say: what its form shows. What
+    /// the form has no field for stays, as typed, in "more arguments".
+    pub fn from_arguments(args: &[String]) -> Self {
+        let mut p = Profile::default();
+        let mut rest: Vec<String> = Vec::new();
+        let mut args = args.iter().skip_while(|a| a.as_str() == "run").peekable();
+        while let Some(arg) = args.next() {
+            let (name, inline) = match arg.split_once('=') {
+                Some((name, value)) if name.starts_with('-') => (name, Some(value.to_owned())),
+                _ => (arg.as_str(), None),
+            };
+            let mut value = |inline: Option<String>| inline.or_else(|| args.next().cloned()).unwrap_or_default();
+            let number = |text: String| text.trim().parse::<u32>().unwrap_or(0);
+            match name {
+                // What every run of the IDE has: the log the test tree is read from.
+                "--simple-console" | "--verbose" | "-v" | "--hide-suggestion" => {}
+                "--env" | "-e" => {
+                    let value = value(inline);
+                    p.environments.extend(value.split(',').map(str::trim).filter(|e| !e.is_empty()).map(str::to_owned));
+                }
+                "--tags" | "-t" => p.tags = value(inline),
+                "--table-rows" | "-r" => p.table_rows = value(inline),
+                "--scenario" => {
+                    let value = value(inline);
+                    p.scenarios = if p.scenarios.is_empty() { value } else { format!("{}\n{value}", p.scenarios) };
+                }
+                "--parallel" | "-p" => p.parallel = inline.as_deref() != Some("false"),
+                "-n" | "--n" => p.streams = number(value(inline)),
+                "--group" | "-g" => p.group = number(value(inline)),
+                // `--strategy` and `--sort` take their value only after `=`.
+                "--strategy" => p.strategy = inline.filter(|s| s == "eager").unwrap_or_default(),
+                "--only" => p.parallel_only_tags = value(inline),
+                "--max-retries-count" | "-c" => p.retries = number(value(inline)),
+                "--retry-only" => p.retry_only_tags = value(inline),
+                "--sort" | "-s" => p.sort = inline.filter(|s| s == "random").unwrap_or_else(|| "alpha".to_owned()),
+                "--random-seed" => p.random_seed = value(inline),
+                "--fail-safe" => p.fail_safe = inline.as_deref() != Some("false"),
+                "--install-plugins" | "-i" => p.install_plugins = inline.as_deref() != Some("false"),
+                "--log-level" | "-l" => p.log_level = value(inline),
+                _ => rest.push(quoted(arg)),
             }
-            if profile.name.is_empty() {
-                profile.name = format!("Profile {}", i + 1);
-            }
         }
-        if !self.profiles.iter().any(|p| p.id == self.active) {
-            self.active = self.profiles[0].id.clone();
-        }
-        self
+        p.arguments = rest.join(" ");
+        p
     }
 
-    pub fn active(&self) -> &Profile {
-        self.profiles.iter().find(|p| p.id == self.active).unwrap_or(&self.profiles[0])
+    /// The arguments of a run configuration with these options.
+    pub fn command(self) -> Vec<String> {
+        base().into_iter().chain(self.tidy().arguments(Purpose::Run, &[])).collect()
     }
+}
+
+/// Splits what was typed on a command line: quotes keep words together.
+fn words(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut open = false;
+    let mut quote = None;
+    for c in text.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                open = true;
+            }
+            None if c.is_whitespace() => {
+                if open || !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                }
+                open = false;
+            }
+            None => word.push(c),
+        }
+    }
+    if open || !word.is_empty() {
+        out.push(word);
+    }
+    out
 }
 
 /// How a command line shows `arg`: quoted when a shell would split or expand it.
@@ -306,7 +354,7 @@ pub fn debugging(runner: &str) -> (Vec<(String, String)>, Option<Debugger>) {
 }
 
 fn base() -> Vec<String> {
-    words("run --machine-readable --hide-suggestion")
+    words("run --simple-console --verbose --hide-suggestion")
 }
 
 fn configuration(
@@ -341,22 +389,23 @@ fn configuration(
 /// The configurations of every Gauge project in the IDE project at `root`.
 pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecutionConfiguration> {
     let mut out = Vec::new();
-    // Only what every run needs: the options of the active profile are added when a run
-    // starts, so that a change of profile applies at once.
-    let with = |extra: Vec<String>| base().into_iter().chain(extra).collect::<Vec<_>>();
+    // What the settings ask for is where a configuration starts; the user's own version of
+    // it (Edit Configurations…) replaces it.
+    let settings = Profile::from_settings();
+    let with = |purpose: Purpose| base().into_iter().chain(settings.arguments(purpose, &[])).collect::<Vec<_>>();
     for gauge in workspace.all_in(&paths::join(&paths::normalize(root), "manifest.json")) {
         let gauge = &*gauge;
         let (env, debugger) = debugging(&gauge.config.runner);
         let run = tr("Gauge: Specifications", "Gauge: Chạy specification");
-        out.push(configuration(gauge, RUN, run, with(Vec::new()), true, Vec::new(), None));
+        out.push(configuration(gauge, RUN, run, with(Purpose::Run), true, Vec::new(), None));
         let parallel = tr("Gauge: Specifications in Parallel", "Gauge: Chạy song song");
-        out.push(configuration(gauge, PARALLEL, parallel, with(Vec::new()), true, Vec::new(), None));
+        out.push(configuration(gauge, PARALLEL, parallel, with(Purpose::Parallel), true, Vec::new(), None));
         let failed = tr("Gauge: Failed Scenarios", "Gauge: Chạy lại scenario lỗi");
         out.push(configuration(
             gauge,
             FAILED,
             failed,
-            words("run --failed --machine-readable"),
+            words("run --failed --simple-console --verbose"),
             true,
             Vec::new(),
             None,
@@ -366,125 +415,55 @@ pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecut
             gauge,
             REPEAT,
             repeat,
-            words("run --repeat --machine-readable"),
+            words("run --repeat --simple-console --verbose"),
             true,
             Vec::new(),
             None,
         ));
         let debug = tr("Gauge: Debug Specifications", "Gauge: Gỡ lỗi specification");
-        out.push(configuration(gauge, DEBUG, debug, with(Vec::new()), true, env, debugger));
+        out.push(configuration(gauge, DEBUG, debug, with(Purpose::Debug), true, env, debugger));
         let validate = tr("Gauge: Validate", "Gauge: Kiểm tra dự án");
         out.push(configuration(gauge, VALIDATE, validate, words("validate"), false, Vec::new(), None));
     }
     out
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Failure {
-    text: String,
-    filename: String,
-    message: String,
-    #[serde(rename = "lineNo")]
-    line: String,
-    #[serde(rename = "stackTrace")]
-    stack: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Table {
-    text: String,
-    #[serde(rename = "rowIndex")]
-    row: i64,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Outcome {
-    status: String,
-    time: i64,
-    out: String,
-    errors: Vec<Failure>,
-    #[serde(rename = "beforeHookFailure")]
-    before: Option<Failure>,
-    #[serde(rename = "afterHookFailure")]
-    after: Option<Failure>,
-    table: Option<Table>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Line {
-    #[serde(rename = "type")]
-    kind: String,
-    id: String,
-    #[serde(rename = "parentId")]
-    parent: String,
-    name: String,
-    filename: String,
-    line: i64,
-    message: String,
-    result: Option<Outcome>,
-}
-
-#[derive(Default)]
-struct Run {
-    /// The options the run was started with.
-    options: Vec<String>,
-    /// Output that did not end with a line break yet.
-    pending: String,
-    /// The scenario that is running, which the runner's output belongs to.
-    current: Option<String>,
-    /// The suites announced, by id.
-    suites: HashMap<String, String>,
-    /// Suite name → file, and (suite name, test name) → `file:line`: what to run again.
-    files: HashMap<String, String>,
-    scenarios: HashMap<(String, String), String>,
+/// The specifications of a Gauge project, for reading the log of a run in it.
+pub fn catalog(gauge: &GaugeProject) -> Catalog {
+    let specs = gauge.specs().map(|(rel, spec)| SpecEntry {
+        file: gauge.absolute(rel),
+        rel: rel.to_owned(),
+        heading: spec.heading.clone(),
+        line: spec.line,
+        scenarios: spec.scenarios.iter().map(|s| (s.heading.clone(), s.line)).collect(),
+    });
+    Catalog { root: gauge.root(), specs: specs.collect() }
 }
 
 /// The test results of the runs, by configuration.
 #[derive(Default)]
 pub struct Results {
-    runs: HashMap<String, Run>,
-}
-
-fn place(file: &str, line: i64) -> Option<Location> {
-    let line = u32::try_from(line.max(1) - 1).ok()?;
-    let at = Position::new(line, 0);
-    (!file.is_empty()).then(|| Location { path: paths::normalize(file), range: Range { start: at, end: at } })
-}
-
-fn describe(failure: &Failure) -> String {
-    let mut out = String::new();
-    for piece in [&failure.text, &failure.message, &failure.stack] {
-        let piece = piece.trim();
-        if !piece.is_empty() {
-            if !out.is_empty() {
-                out.push('\n');
-            }
-            out.push_str(piece);
-        }
-    }
-    out
+    runs: HashMap<String, Console>,
 }
 
 impl Results {
     /// A run of `config` starts: what the last one said is forgotten.
-    /// `options`: what the profile added, used again when some of its tests are rerun.
-    pub fn started(&mut self, config: &str, options: Vec<String>) {
-        self.runs.insert(config.to_owned(), Run { options, ..Run::default() });
+    pub fn started(&mut self, config: &str, catalog: Catalog) {
+        self.runs.insert(config.to_owned(), Console::new(catalog));
+    }
+
+    /// Whether the run of `config` still needs the specifications of its project: a run
+    /// the IDE started by itself (from its toolbar) was not announced.
+    pub fn needs_catalog(&self, config: &str) -> bool {
+        self.runs.get(config).is_none_or(|run| !run.known)
+    }
+
+    pub fn learn(&mut self, config: &str, catalog: Catalog) {
+        self.runs.entry(config.to_owned()).or_default().learn(catalog);
     }
 
     pub fn parse(&mut self, config: &str, chunk: &str) -> Vec<PluginTestEvent> {
-        let run = self.runs.entry(config.to_owned()).or_default();
-        run.pending.push_str(chunk);
-        let mut events = Vec::new();
-        while let Some(end) = run.pending.find('\n') {
-            let line: String = run.pending.drain(..=end).collect();
-            run.line(line.trim(), &mut events);
-        }
-        events
+        self.runs.entry(config.to_owned()).or_default().parse(chunk)
     }
 
     /// The arguments that run only the tests with these name paths again.
@@ -504,115 +483,9 @@ impl Results {
         if targets.is_empty() {
             return None;
         }
-        Some(base().into_iter().chain(run.options.iter().cloned()).chain(targets).collect())
-    }
-}
-
-impl Run {
-    fn line(&mut self, line: &str, events: &mut Vec<PluginTestEvent>) {
-        if line.is_empty() {
-            return;
-        }
-        let Ok(event) = serde_json::from_str::<Line>(line) else {
-            // Not Gauge's: what a runner printed outside the protocol.
-            self.output(line, events);
-            return;
-        };
-        match event.kind.as_str() {
-            "specStart" => {
-                self.suites.insert(event.id.clone(), event.name.clone());
-                self.files.insert(event.name.clone(), event.filename.clone());
-                events.push(PluginTestEvent::SuiteStarted(TestStart {
-                    id: event.id,
-                    parent: None,
-                    name: event.name,
-                    location: place(&event.filename, event.line),
-                }));
-            }
-            "scenarioStart" => {
-                // A scenario run for each row of a data table is one test per row.
-                let row = event.result.as_ref().and_then(|r| r.table.as_ref());
-                let name = match row {
-                    Some(table) if !table.text.trim().is_empty() => format!("{} [{}]", event.name, table.row + 1),
-                    _ => event.name.clone(),
-                };
-                if let Some(suite) = self.suites.get(&event.parent) {
-                    let target = format!("{}:{}", event.filename, event.line);
-                    self.scenarios.insert((suite.clone(), name.clone()), target);
-                }
-                let id = self.test_id(&event, row);
-                self.current = Some(id.clone());
-                events.push(PluginTestEvent::TestStarted(TestStart {
-                    id,
-                    parent: Some(event.parent).filter(|p| self.suites.contains_key(p)),
-                    name,
-                    location: place(&event.filename, event.line),
-                }));
-            }
-            "scenarioEnd" => {
-                let outcome = event.result.as_ref();
-                let id = self.test_id(&event, outcome.and_then(|r| r.table.as_ref()));
-                self.current = None;
-                let Some(outcome) = outcome else { return };
-                let duration_ms = u32::try_from(outcome.time).ok();
-                if !outcome.out.trim().is_empty() {
-                    events.push(PluginTestEvent::Output(TestOutput {
-                        id: id.clone(),
-                        text: format!("{}\n", outcome.out),
-                    }));
-                }
-                let failures: Vec<&Failure> =
-                    outcome.before.iter().chain(&outcome.errors).chain(outcome.after.iter()).collect();
-                events.push(match outcome.status.as_str() {
-                    "pass" => PluginTestEvent::Passed(TestPassed { id, duration_ms }),
-                    "skip" => {
-                        let reason = failures.first().map(|f| describe(f)).filter(|r| !r.is_empty());
-                        PluginTestEvent::Skipped(TestSkipped { id, reason })
-                    }
-                    _ => {
-                        let first = failures.first();
-                        let line = first.and_then(|f| f.line.trim().parse::<i64>().ok());
-                        let file = first.map(|f| f.filename.as_str()).filter(|f| !f.is_empty());
-                        PluginTestEvent::Failed(TestFailed {
-                            id,
-                            duration_ms,
-                            message: failures.iter().map(|f| describe(f)).collect::<Vec<_>>().join("\n\n"),
-                            expected: None,
-                            actual: None,
-                            location: file.zip(line).and_then(|(file, line)| place(file, line)),
-                        })
-                    }
-                });
-            }
-            "specEnd" | "suiteEnd" => {
-                let outcome = event.result.as_ref();
-                let hooks = outcome.into_iter().flat_map(|r| r.before.iter().chain(r.after.iter()));
-                let text: Vec<String> = hooks.map(describe).collect();
-                if !text.is_empty() && self.suites.contains_key(&event.id) {
-                    events.push(PluginTestEvent::Output(TestOutput {
-                        id: event.id,
-                        text: format!("{}\n", text.join("\n")),
-                    }));
-                }
-            }
-            "out" | "error" | "warning" | "info" | "debug" => self.output(&event.message, events),
-            _ => {}
-        }
-    }
-
-    fn test_id(&self, event: &Line, row: Option<&Table>) -> String {
-        match row {
-            Some(table) if !table.text.trim().is_empty() => format!("{}#{}", event.id, table.row),
-            _ => event.id.clone(),
-        }
-    }
-
-    fn output(&self, text: &str, events: &mut Vec<PluginTestEvent>) {
-        if let Some(id) = &self.current
-            && !text.trim().is_empty()
-        {
-            events.push(PluginTestEvent::Output(TestOutput { id: id.clone(), text: format!("{text}\n") }));
-        }
+        // The IDE takes these in place of the configuration's own: what the settings ask for.
+        let settings = Profile::from_settings().arguments(Purpose::Run, &[]);
+        Some(base().into_iter().chain(settings).chain(targets).collect())
     }
 }
 
@@ -620,51 +493,6 @@ impl Run {
 mod tests {
     use super::*;
     use openidea_plugin::mock::MockHost;
-
-    const OUTPUT: &str = concat!(
-        "{\"type\":\"suiteStart\"}\n",
-        "{\"type\":\"specStart\",\"id\":\"/p/specs/a.spec\",\"name\":\"Login\",\"filename\":\"/p/specs/a.spec\",\"line\":1}\n",
-        "{\"type\":\"scenarioStart\",\"id\":\"/p/specs/a.spec:3\",\"parentId\":\"/p/specs/a.spec\",\"filename\":\"/p/specs/a.spec\",\"line\":4,\"name\":\"Good\",\"result\":{\"time\":0}}\n",
-        "{\"type\":\"out\",\"message\":\"hello\"}\n",
-        "{\"type\":\"scenarioEnd\",\"id\":\"/p/specs/a.spec:3\",\"parentId\":\"/p/specs/a.spec\",\"filename\":\"/p/specs/a.spec\",\"line\":4,\"name\":\"Good\",\"result\":{\"status\":\"pass\",\"time\":12}}\n",
-        "{\"type\":\"scenarioStart\",\"id\":\"/p/specs/a.spec:8\",\"parentId\":\"/p/specs/a.spec\",\"filename\":\"/p/specs/a.spec\",\"line\":9,\"name\":\"Bad\",\"result\":{\"time\":0}}\n",
-        "{\"type\":\"scenarioEnd\",\"id\":\"/p/specs/a.spec:8\",\"parentId\":\"/p/specs/a.spec\",\"filename\":\"/p/specs/a.spec\",\"line\":9,\"name\":\"Bad\",\"result\":{\"status\":\"fail\",\"time\":5,\"errors\":[{\"text\":\"Step: Fail\",\"filename\":\"/p/specs/a.spec\",\"message\":\"boom\",\"lineNo\":\"10\",\"stackTrace\":\"at A.java:3\"}]}}\n",
-        "{\"type\":\"specEnd\",\"id\":\"/p/specs/a.spec\",\"name\":\"Login\",\"filename\":\"/p/specs/a.spec\",\"line\":1,\"result\":{\"status\":\"fail\",\"time\":0}}\n",
-        "{\"type\":\"suiteEnd\",\"result\":{\"status\":\"fail\",\"time\":0}}\n",
-    );
-
-    #[test]
-    fn reads_test_results_from_chunks() {
-        let _host = MockHost::install();
-        let mut results = Results::default();
-        let (first, second) = OUTPUT.split_at(OUTPUT.len() / 2 + 7);
-        let mut events = results.parse("gauge.run", first);
-        events.extend(results.parse("gauge.run", second));
-        let kinds: Vec<&str> = events
-            .iter()
-            .map(|e| match e {
-                PluginTestEvent::SuiteStarted(_) => "suite",
-                PluginTestEvent::TestStarted(_) => "test",
-                PluginTestEvent::Passed(_) => "pass",
-                PluginTestEvent::Failed(_) => "fail",
-                PluginTestEvent::Output(_) => "out",
-                _ => "other",
-            })
-            .collect();
-        assert_eq!(kinds, ["suite", "test", "out", "pass", "test", "fail"]);
-        let PluginTestEvent::Failed(failed) = &events[5] else { panic!() };
-        assert_eq!(failed.message, "Step: Fail\nboom\nat A.java:3");
-        assert_eq!(failed.location.as_ref().unwrap().range.start.line, 9);
-        let PluginTestEvent::TestStarted(test) = &events[1] else { panic!() };
-        assert_eq!(test.parent.as_deref(), Some("/p/specs/a.spec"));
-        assert_eq!(test.location.as_ref().unwrap().range.start.line, 3);
-
-        let again = results.select("gauge.run", &[vec!["Login".into(), "Bad".into()]]).unwrap();
-        assert_eq!(again, ["run", "--machine-readable", "--hide-suggestion", "/p/specs/a.spec:9"]);
-        let spec = results.select("gauge.run", &[vec!["Login".into()]]).unwrap();
-        assert_eq!(spec.last().unwrap(), "/p/specs/a.spec");
-        assert!(results.select("gauge.run", &[vec!["Unknown".into()]]).is_none());
-    }
 
     #[test]
     fn offers_configurations_with_the_settings() {
@@ -677,16 +505,15 @@ mod tests {
         let all = configurations(&mut workspace, "/project");
         let find = |id: &str| all.iter().find(|c| c.launch.config.id == id).unwrap();
         let run = find("gauge.run");
-        // The options are not part of a configuration: the active profile adds them when a
-        // run starts. Until the user saves profiles, the settings are the profile.
-        assert_eq!(run.launch.config.args, ["run", "--machine-readable", "--hide-suggestion"]);
-        let options = Options::load("/project");
-        assert_eq!(options.active().arguments(Purpose::Run, &[]), ["--env", "ci"]);
-        assert_eq!(options.active().arguments(Purpose::Parallel, &[]), ["--env", "ci", "--parallel", "-n", "4"]);
-        assert_eq!(options.active().arguments(Purpose::Run, &["--env".to_owned()]), [] as [&str; 0]);
+        // The log a person reads, not machine-readable events; then what the settings ask for.
+        assert_eq!(
+            run.launch.config.args,
+            ["run", "--simple-console", "--verbose", "--hide-suggestion", "--env", "ci"]
+        );
+        assert_eq!(find("gauge.parallel").launch.config.args[4..], ["--env", "ci", "--parallel", "-n", "4"]);
         assert_eq!(run.launch.config.cwd, None);
         assert!(run.launch.config.test && run.launch.config.framework.as_deref() == Some("plugin"));
-        assert_eq!(find("gauge.failed").launch.config.args, ["run", "--failed", "--machine-readable"]);
+        assert_eq!(find("gauge.failed").launch.config.args, ["run", "--failed", "--simple-console", "--verbose"]);
         assert!(
             matches!(&find("gauge.debug").launch.debugger, Some(Debugger::AttachChild { kind, .. }) if kind == "node")
         );

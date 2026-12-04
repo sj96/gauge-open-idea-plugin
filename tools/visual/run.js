@@ -430,6 +430,39 @@ async function mindmap(browser) {
     ["Thu một spec: số node scenario giảm", afterOne < before, `${before} → ${afterOne}`],
     ["Thu hết: không còn node scenario, nút tròn ghi số scenario", (await page.locator(".node.scenario").count()) === 0 && /\d/.test(await page.locator(".fold text").first().textContent()), ""],
   ], "thu-gon");
+
+  scenario("M6", "Xuất mindmap ra ảnh", "Cần đưa bản đồ spec vào tài liệu / slide / chat: lưu toàn bộ bản đồ đang hiển thị thành ảnh, không phải chụp màn hình từng phần.");
+  await page.locator(".bar .btn", { hasText: "Expand all" }).click();
+  await page.click('[data-act="export"]');
+  await page.waitForSelector(".export.open .menu");
+  const kinds = await page.locator(".export .menu button").allInnerTexts();
+  await step(v, "Bấm **Export ▾** trên thanh công cụ.", [
+    ["Có hai lựa chọn: PNG image, SVG image", kinds.join(",") === "PNG image,SVG image", kinds.join(",")],
+  ], "export-menu");
+  await page.click('[data-export="png"]');
+  await page.waitForSelector(".exportnote:not([hidden])");
+  const png = v.files["project-mindmap.png"];
+  const size = png ? { w: png.readUInt32BE(16), h: png.readUInt32BE(20) } : {};
+  const mapSize = await page.evaluate(() => { const b = document.querySelector("svg.map > g").getBBox(); return { w: b.width, h: b.height }; });
+  if (png) fs.writeFileSync(path.join(OUT, "mindmap-export.png"), png);
+  await step(v, "Chọn **PNG image** → hộp thoại lưu của IDE (ở đây: test nhận file, IDE thật mở hộp thoại Save).", [
+    ["File đề xuất tên theo dự án: `project-mindmap.png`", !!png, Object.keys(v.files).join(",")],
+    ["Là ảnh PNG thật", !!png && png.subarray(1, 4).toString() === "PNG", ""],
+    ["Ảnh chứa toàn bộ bản đồ (lớn hơn khung nhìn 330px), nét gấp đôi màn hình", size.w >= mapSize.w * 2 && size.h >= mapSize.h * 2, `${size.w}×${size.h}px cho bản đồ ${Math.round(mapSize.w)}×${Math.round(mapSize.h)}`],
+    ["Trang báo đã lưu ở đâu", (await text(v, ".exportnote")).includes("project-mindmap.png"), await text(v, ".exportnote")],
+  ], "export-png");
+  await page.click('[data-act="export"]');
+  await page.click('[data-export="svg"]');
+  await page.waitForFunction(() => document.querySelector(".exportnote")?.textContent.includes(".svg"));
+  const svgFile = v.files["project-mindmap.svg"]?.toString("utf8") ?? "";
+  const nodesShown = await page.locator(".node").count();
+  if (svgFile) fs.writeFileSync(path.join(OUT, "mindmap-export.svg"), svgFile);
+  await step(v, "**Export ▾ → SVG image**.", [
+    ["File SVG độc lập: không còn class/CSS của trang, có nền", svgFile.startsWith("<?xml") && !svgFile.includes("class=") && svgFile.includes("<rect"), `${svgFile.length} ký tự`],
+    ["Đủ mọi node đang hiển thị, có tên spec", (svgFile.match(/<g transform="translate\([-\d. ]+\)" fill/g) ?? []).length >= nodesShown && svgFile.includes("Mã giảm giá"), `${nodesShown} node`],
+    ["Không kèm nút điều khiển (▶ chạy, nút thu gọn)", !svgFile.includes("<title>"), ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ]);
   await v.close();
 
   const big = bigProject(120);

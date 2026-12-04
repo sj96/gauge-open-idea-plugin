@@ -986,6 +986,11 @@ impl Workspace {
         Some(Located { host, gauge, rel })
     }
 
+    /// Every Gauge project known so far.
+    pub fn known(&self) -> impl Iterator<Item = &GaugeProject> {
+        self.projects.iter().flat_map(|p| p.gauge.iter())
+    }
+
     /// The Gauge project at the root of the IDE project `root`, if it is one.
     pub fn at_root(&mut self, root: &str) -> Option<Located<'_>> {
         let located = self.locate(&paths::join(&paths::normalize(root), "manifest.json"))?;

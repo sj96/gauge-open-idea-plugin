@@ -368,3 +368,54 @@ svg.map.dragging {
 .stage.clipped .clipnote {
   display: block;
 }
+
+/* Export: a button with the two kinds of image under it. */
+.export {
+  position: relative;
+  flex: none;
+}
+.export .menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 130px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.export.open .menu {
+  display: grid;
+}
+.export .menu button {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.export .menu button:hover {
+  background: var(--bg-hover);
+}
+.exportnote {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  max-width: 70%;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exportnote.bad {
+  border-color: var(--danger);
+  color: var(--danger);
+}

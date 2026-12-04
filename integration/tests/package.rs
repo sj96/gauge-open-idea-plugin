@@ -38,7 +38,7 @@ async fn every_contribution_of_the_manifest_is_registered() {
             .push(c["label"].as_str().unwrap().to_owned());
     }
     let labels = |point: &str| points.get(point).cloned().unwrap_or_default();
-    assert_eq!(labels("views"), ["Gauge", "Gauge Mind Map", "Gauge Run Options", "Gauge Preview"]);
+    assert_eq!(labels("views"), ["Gauge", "Gauge Mind Map", "Gauge Preview"]);
     assert_eq!(labels("runAnything"), ["Gauge"]);
     assert_eq!(labels("settings"), ["Gauge"]);
     assert_eq!(labels("snippets"), ["gauge", "gauge-concept"]);
@@ -47,7 +47,9 @@ async fn every_contribution_of_the_manifest_is_registered() {
     {
         assert!(!labels(point).is_empty(), "nothing registered for {point}: {:?}", points.keys());
     }
-    for command in ["Gauge: Run Options…", "Gauge: Preview Specification", "Gauge: Rerun Failed Scenarios"] {
+    // The form of Gauge's run configurations in Run › Edit Configurations…
+    assert_eq!(labels("runConfigTypes"), ["Gauge"], "{:?}", points.keys());
+    for command in ["Gauge: Preview Specification", "Gauge: Rerun Failed Scenarios"] {
         assert!(labels("commands").iter().any(|c| c == command), "{command} in {:?}", labels("commands"));
     }
 }

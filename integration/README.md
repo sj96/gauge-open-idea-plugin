@@ -21,8 +21,9 @@ later runs take about two minutes. Last results: [`docs/integration/results.txt`
 | | |
 |---|---|
 | Real | manifest validation and install from a directory; the component's link against the host API; the WASM sandbox and its limits; languages joined to the IDE's registry; documents opened, edited and saved by the IDE; the IDE's completion request; project trust (Restricted Mode); run configurations as the IDE lists them; the run request the window receives (program, arguments, environment, working directory); test-result parsing calls; view rendering and page messages; plugin storage on disk; reload, disable, enable; MCP tools |
-| Stand-in | `gauge` is `fixtures/gauge`, a script: **no specification is executed**. The run output parsed is a sample of `gauge run --machine-readable` |
-| Not covered | the desktop window itself (pixels, menus, keymaps as drawn, the web view hosting the pages); a real Gauge runner. The pages are exercised separately in a browser (`tools/visual`) |
+| Real Gauge | `tests/gauge.rs` runs the specifications of `gauge/project` with the real `gauge` CLI, its Java runner, html-report and json-report (`gauge/setup.sh` installs them) |
+| Stand-in | in the other test files `gauge` is `fixtures/gauge`, a script: they check what the IDE is asked to run, not a run |
+| Not covered | the desktop window itself (pixels, menus, keymaps as drawn, the web view hosting the pages): see `desktop/` below. The pages are exercised separately in a browser (`tools/visual`) |
 
 ## Layers
 
@@ -30,9 +31,10 @@ later runs take about two minutes. Last results: [`docs/integration/results.txt`
 |---|---|---|
 | 1 Package | `tests/package.rs` | Does the IDE accept the package, without warnings, with every contribution registered and every referenced file shipped? |
 | 2 Editor | `tests/editor.rs`, `tests/editor_requests.rs` | Does a `.spec` open as Gauge, get coloured with kinds the schemes colour, and get structure, folds, completion, hover, navigation, markers, links, problems, run buttons, quick fixes and formatting — also through the IDE's own completion request? |
-| 3 Tool windows and pages | `tests/views.rs` | Is the tree what the project holds? Do the preview, mind map and run-options pages get their data, do their clicks reach the IDE (open in editor, open location), and do run options survive a restart of the plugin? |
-| 4 Running | `tests/run.rs` | What exactly is the IDE asked to start from the gutter, the caret, a file, the project, the preview's row button and the run options — with the active profile? Is Restricted Mode respected? Does run output become test events, and "rerun" the right scenario? |
-| 5 Over time | `tests/lifecycle.rs` | Do a save and a focus change reach the tree and the pages? Do AI agents get the project over MCP? Does the plugin stay within the IDE's limits (no error, crash or slow call) and come back after disable/enable? |
+| 3 Tool windows and pages | `tests/views.rs` | Is the tree what the project holds? Is the tree what the project holds, folder by folder? Do the preview and mind map pages get their data, and do their clicks reach the IDE (open in editor, open location)? |
+| 4 Running | `tests/run.rs` | What exactly is the IDE asked to start from the gutter, the caret, a file, the project, the preview's row button? Does the form of a run configuration (Edit Configurations) turn arguments into fields and back? Is Restricted Mode respected? |
+| 5 Real Gauge | `tests/gauge.rs` | Run by the real `gauge`: is the console a log of messages (no JSON)? Does the test tree built from it agree with Gauge's **json-report** (totals, every scenario, the failed one, its message and line) and **html-report**? Are two specifications with the same heading told apart? Does one scenario / one data row run alone? |
+| 6 Over time | `tests/lifecycle.rs` | Do a save and a focus change reach the tree and the pages? Do AI agents get the project over MCP? Does the plugin stay within the IDE's limits (no error, crash or slow call) and come back after disable/enable? |
 
 The harness is `tests/common/mod.rs`: `Ide::start()` builds the backend in a temporary
 directory with a copy of the sample project (`tools/visual/shop`), records every event the
@@ -53,6 +55,8 @@ plugin host sends to the window, and answers run requests as the window does.
 - Languages declared by the plugin only apply once joined to the IDE's registry (harness wiring, as the app does).
 - Run Anything suggests specifications only after the project was read by another feature (by design: nothing is read while typing).
 - Rerunning one scenario from the test tree passes the absolute path Gauge reported.
+- **With real Gauge:** a run started before the project had been read had no file for a heading of the log — two specifications headed "Login" became one suite, and "rerun" had no target. The project is now read before a run starts (0.5.0).
+- Gauge's json-report lists the rows `--table-rows` left out as skipped scenarios, while its totals do not count them.
 
 ## In the window: `desktop/`
 
@@ -63,10 +67,14 @@ plugin through the window with WebDriver (`tauri-driver` + `WebKitWebDriver`): r
 and keys, checks on what the window shows, and a picture after every step. The pictures and
 their checks are written to `docs/desktop-ide/README.md` and shown in `docs/TEST-REPORT.md`.
 
-Stand-ins: `gauge` (`desktop/gauge` prints the events of a recorded run), the virtual screen,
-and the folder dialog of the operating system (the IDE's action is given the folder).
+Gauge is the real one here too (`gauge/setup.sh`): the scenes run the specifications of
+`gauge/project`, compare the IDE's test tree with `reports/json-report/result.json`, and take
+a picture of `reports/html-report/index.html`. Stand-ins: the virtual screen, and the folder
+dialog of the operating system (the IDE's action is given the folder). The save dialog of the
+mind map's export is the operating system's own, driven with `xdotool`.
 
-Set-up, once: `apt-get install libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb dbus-x11`,
+Set-up, once: `apt-get install libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb dbus-x11 xdotool`,
+`integration/gauge/setup.sh` (Go, Java and Maven needed; Gauge is built from source into `~/gauge-tools`),
 `cargo install tauri-driver --locked`, `pnpm install` in the OpenIDEA checkout, and
 `CARGO_TARGET_DIR=<this repo>/integration/target cargo build -p openidea` there
 (`OPENIDEA_SRC` names the checkout).

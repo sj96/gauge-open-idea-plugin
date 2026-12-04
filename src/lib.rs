@@ -1,5 +1,6 @@
 //! Gauge test framework support for OpenIDEA.
 
+pub mod console;
 pub mod editor;
 pub mod gauge;
 pub mod i18n;
@@ -7,7 +8,7 @@ pub mod paths;
 pub mod plugin;
 pub mod preview;
 pub mod project;
-pub mod run;
+mod run;
 
 openidea_plugin::register_plugin!(
     plugin::Gauge,
