@@ -1,0 +1,12 @@
+#!/bin/sh
+# A stand-in for the gauge CLI, for the pictures taken in OpenIDEA's window: Gauge and a
+# language runner are not installed where they are taken. `gauge run` prints the events a
+# real run of the sample project reports (gauge-output.jsonl), so the IDE has results to show.
+here=$(dirname "$(readlink -f "$0")")
+[ -n "$GAUGE_STUB_LOG" ] && printf '%s\n' "$*" >> "$GAUGE_STUB_LOG"
+case "$1" in
+  version) printf 'Gauge version: 1.6.9 (stand-in)\n' ;;
+  validate) printf 'No errors found.\n' ;;
+  run) sed "s#/project#$PWD#g" "$here/gauge-output.jsonl" ;;
+esac
+exit 0

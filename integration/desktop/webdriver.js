@@ -8,6 +8,8 @@ class Session {
   constructor(base, id) {
     this.base = base;
     this.id = id;
+    /** Where the frame being worked in sits in the window: added to pointer positions. */
+    this.offset = [0, 0];
   }
 
   static async start(base, application, args = []) {
@@ -56,8 +58,23 @@ class Session {
     await this.clickAt(at[0], at[1], { button, count });
   }
 
+  /** Clicks the element whose own text is exactly `text` (the last one: dialogs come after the page). */
+  async clickText(text, css = "button, [role=tab], [role=menuitem], [role=option], [role=treeitem], a") {
+    const started = Date.now();
+    for (;;) {
+      const at = await this.run(
+        "const [css, text] = arguments; const all = [...document.querySelectorAll(css)].filter((e) => (e.innerText || e.textContent || '').trim() === text && e.getBoundingClientRect().width > 0); const e = all[all.length - 1]; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];",
+        css,
+        text,
+      );
+      if (at) return this.clickAt(at[0], at[1]);
+      if (Date.now() - started > 15000) throw new Error(`nothing to click with the text "${text}"`);
+      await sleep(150);
+    }
+  }
+
   async clickAt(x, y, { button = 0, count = 1 } = {}) {
-    const actions = [{ type: "pointerMove", duration: 0, x, y }];
+    const actions = [{ type: "pointerMove", duration: 0, x: Math.round(x + this.offset[0]), y: Math.round(y + this.offset[1]) }];
     for (let i = 0; i < count; i += 1) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
     await this.cmd("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
   }
@@ -69,7 +86,13 @@ class Session {
   /** Types keys; WebDriver's own codes ( Enter,  Control…) pass through. */
   async keys(text) {
     const actions = [];
-    for (const key of text) actions.push({ type: "keyDown", value: key }, { type: "keyUp", value: key });
+    // WebKit's driver presses the key a character sits on and leaves Shift to the caller.
+    const shifted = { "*": "8", "<": ",", ">": ".", '"': "'", ":": ";", "#": "3", "|": "\\", "_": "-" };
+    for (const key of text) {
+      const base = shifted[key] ?? (/^[A-Z]$/.test(key) ? key.toLowerCase() : null);
+      if (base) actions.push({ type: "keyDown", value: "\uE008" }, { type: "keyDown", value: base }, { type: "keyUp", value: base }, { type: "keyUp", value: "\uE008" });
+      else actions.push({ type: "keyDown", value: key }, { type: "keyUp", value: key });
+    }
     await this.cmd("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
   }
 
@@ -110,6 +133,6 @@ async function call(method, url, body) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const KEY = { enter: "", escape: "", control: "", shift: "", alt: "", meta: "", tab: "", down: "", up: "", space: "", backspace: "", f: (n) => String.fromCharCode(0xe030 + n) };
+const KEY = { end: "\uE010", enter: "", escape: "", control: "", shift: "", alt: "", meta: "", tab: "", down: "", up: "", space: "", backspace: "", f: (n) => String.fromCharCode(0xe030 + n) };
 
 module.exports = { Session, sleep, KEY };

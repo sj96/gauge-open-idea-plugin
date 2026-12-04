@@ -53,3 +53,25 @@ plugin host sends to the window, and answers run requests as the window does.
 - Languages declared by the plugin only apply once joined to the IDE's registry (harness wiring, as the app does).
 - Run Anything suggests specifications only after the project was read by another feature (by design: nothing is read while typing).
 - Rerunning one scenario from the test tree passes the absolute path Gauge reported.
+
+## In the window: `desktop/`
+
+`node integration/desktop/run.js` goes one step further than the tests above: it starts the
+OpenIDEA desktop application itself (a debug build of the checkout, on a virtual screen),
+installs the package through the IDE's own *Install Plugin from Disk…* flow, and uses the
+plugin through the window with WebDriver (`tauri-driver` + `WebKitWebDriver`): real clicks
+and keys, checks on what the window shows, and a picture after every step. The pictures and
+their checks are written to `docs/desktop-ide/README.md` and shown in `docs/TEST-REPORT.md`.
+
+Stand-ins: `gauge` (`desktop/gauge` prints the events of a recorded run), the virtual screen,
+and the folder dialog of the operating system (the IDE's action is given the folder).
+
+Set-up, once: `apt-get install libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb dbus-x11`,
+`cargo install tauri-driver --locked`, `pnpm install` in the OpenIDEA checkout, and
+`CARGO_TARGET_DIR=<this repo>/integration/target cargo build -p openidea` there
+(`OPENIDEA_SRC` names the checkout).
+
+What it found that the tests above could not: a run started right after installing into an
+open project failed with the IDE's internal words (the tests refresh run configurations
+themselves); two tool window buttons had no icon (the IDE redraws the `<svg>` element and
+keeps only what is on its children).

@@ -1,0 +1,111 @@
+[
+ {
+  "title": "D1 Install the plugin from disk",
+  "pictures": [
+   {
+    "file": "01-install-consent.png",
+    "did": "Open the project, run **Install Plugin from Disk…** on the package folder (the folder dialog of the operating system is skipped: the action is given the folder)."
+   },
+   {
+    "file": "02-installed.png",
+    "did": "Allow the optional permission and press **Install**."
+   },
+   {
+    "file": "03-settings-plugins.png",
+    "did": "Open **Settings › Plugins › Installed**."
+   }
+  ]
+ },
+ {
+  "title": "D2 Run right after installing",
+  "pictures": [
+   {
+    "file": "04-run-before-reopen.png",
+    "did": "Open the **Gauge** tool window and press ▶ **Run all** without reopening the project."
+   }
+  ]
+ },
+ {
+  "title": "D3 A specification in the editor",
+  "pictures": [
+   {
+    "file": "05-editor.png",
+    "did": "Open `specs/orders/checkout.spec` from the Project tree."
+   },
+   {
+    "file": "06-hover.png",
+    "did": "Rest the pointer on the step `* Kiểm tra hạng <tier> của khách <name>`."
+   }
+  ]
+ },
+ {
+  "title": "D4 Preview mode",
+  "pictures": [
+   {
+    "file": "07-preview-beside-code.png",
+    "did": "Press **Gauge: Preview Specification** at the top right of the editor."
+   },
+   {
+    "file": "08-preview-next-row.png",
+    "did": "Press **›** (next row) in the row bar."
+   },
+   {
+    "file": "09-preview-own-tab.png",
+    "did": "Right-click the editor tab and choose **Open With › Gauge Preview**."
+   },
+   {
+    "file": "10-back-to-code.png",
+    "did": "Press **Code** in the preview's top bar."
+   }
+  ]
+ },
+ {
+  "title": "D5 The Gauge tool window",
+  "pictures": [
+   {
+    "file": "11-gauge-tree.png",
+    "did": "Open the **Gauge** tool window."
+   }
+  ]
+ },
+ {
+  "title": "D6 Run a scenario",
+  "pictures": [
+   {
+    "file": "12-run-scenario.png",
+    "did": "Press ▶ in the gutter at the scenario “Áp dụng ưu đãi theo hạng thành viên”. (The stand-in `gauge` answers every run with the same recorded events: three scenarios of this specification, one failing.)"
+   }
+  ]
+ },
+ {
+  "title": "D7 Run options",
+  "pictures": [
+   {
+    "file": "13-run-options.png",
+    "did": "Open **Gauge Run Options** and tick **Run in parallel**."
+   },
+   {
+    "file": "14-run-with-options.png",
+    "did": "Run the same scenario again from the gutter."
+   }
+  ]
+ },
+ {
+  "title": "D8 The mind map",
+  "pictures": [
+   {
+    "file": "15-mind-map.png",
+    "did": "Open the **Gauge Mind Map** tool window."
+   }
+  ]
+ },
+ {
+  "title": "D9 Completion while writing a step",
+  "pictures": [
+   {
+    "file": "16-completion.png",
+    "did": "Put the caret after a step, start a new line with `* Ki` and press Ctrl+Space."
+   }
+  ]
+ }
+]

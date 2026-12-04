@@ -241,7 +241,23 @@ impl Gauge {
             .unwrap_or_default();
         let args: Vec<String> = options.iter().cloned().chain(args).collect();
         self.results.started(&id, options);
-        host::start_run(&id, &args, debug)?;
+        if let Err(error) = host::start_run(&id, &args, debug) {
+            // The IDE reads a plugin's run configurations when it opens the project, and
+            // only for a `gauge` it was allowed to run: right after installing the plugin
+            // into an open project, or without Gauge installed, it has none. Its own words
+            // ("no owned run configuration with this id") tell the user nothing, and a
+            // gutter click shows no error at all.
+            let text = error.to_string();
+            if !text.contains("run configuration") {
+                return Err(error);
+            }
+            let body = tr(
+                "OpenIDEA has not loaded Gauge's run configurations for this project yet. Reopen the project (or restart the IDE) and run again. If it still fails, check that Gauge is installed and allowed in Settings \u{203a} Plugins \u{203a} Gauge.",
+                "OpenIDEA chưa nạp cấu hình chạy của Gauge cho project này. Hãy mở lại project (hoặc khởi động lại IDE) rồi chạy lại. Nếu vẫn lỗi, kiểm tra Gauge đã được cài và được cho phép trong Settings \u{203a} Plugins \u{203a} Gauge.",
+            );
+            host::notify(NotificationLevel::Warning, "Gauge", body);
+            return Err(Error::Failed(body.to_owned()));
+        }
         Ok(None)
     }
 

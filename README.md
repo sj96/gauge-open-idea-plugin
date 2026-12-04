@@ -177,6 +177,12 @@ so với lần báo cáo trước (`docs/test-report.json` giữ kết quả đ�
   (`plugin.toml` + `dist/plugin.wasm` + trang web) được cài vào **backend thật của OpenIDEA**
   (v0.1.57) và được điều khiển như IDE làm: cài đặt, editor, tool window và trang web, chạy,
   sự kiện, MCP, giới hạn. `gauge` là script thay thế nên không chạy specification thật.
+- **Kiểm thử trên cửa sổ OpenIDEA thật** (`integration/desktop/run.js`, ảnh ở
+  [`docs/desktop-ide/`](docs/desktop-ide/README.md)): mở ứng dụng desktop OpenIDEA (build từ
+  source) trên màn hình ảo, cài gói plugin qua *Install Plugin from Disk…*, rồi thao tác như
+  người dùng — mở spec, rê chuột, preview, chạy scenario, đổi run options, mind map, gợi ý
+  step — mỗi bước kiểm tra nội dung cửa sổ và chụp một ảnh. Không có gì được vẽ lại; chỉ
+  `gauge` là script giả lập và hộp thoại chọn thư mục của hệ điều hành được bỏ qua.
 - **Kiểm thử giao diện** (`tools/visual/`): các trang web của plugin trong trình duyệt, có ảnh chụp.
 
 ## Giới hạn đã biết

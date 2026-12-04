@@ -1,8 +1,8 @@
 // Runs every test suite and writes one file to read: docs/TEST-REPORT.md.
 //
 //   node tools/test-report.js            every suite
-//   node tools/test-report.js --quick    without the integration suite (it needs the IDE's
-//                                        backend built: about 20 minutes the first time)
+//   node tools/test-report.js --quick    without the integration and desktop suites (they need
+//                                        OpenIDEA built: about 20 minutes each the first time)
 //
 // The report says what ran, what passed, what failed with the failure's own words, and
 // what changed since the report before it (tests added, removed, fixed or broken).
@@ -92,6 +92,14 @@ if (!quick)
     () => sh("cargo test --no-fail-fast 2>&1", path.join(ROOT, "integration")),
     (text) => cargoTests(text, (_, binary) => ({ package: "1 Package", editor: "2 Editor", editor_requests: "2 Editor", views: "3 Tool windows and pages", run: "4 Running", lifecycle: "5 Over time" })[binary] ?? binary).sort((a, b) => a.group.localeCompare(b.group)),
   );
+if (!quick)
+  add(
+    "desktop",
+    "Desktop: the plugin in OpenIDEA's window",
+    "The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). `gauge` is a stand-in script.",
+    () => sh("node integration/desktop/run.js 2>&1"),
+    (text) => visualChecks(text, "desktop"),
+  );
 add("pages", "Pages: preview and mind map", "The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`).", () => sh("node tools/visual/run.js 2>&1"), (text) => visualChecks(text, "pages"));
 add("options", "Pages: run options", "The run options page, step by step (`tools/visual/options.js`).", () => sh("node tools/visual/options.js 2>&1"), (text) => visualChecks(text, "options"));
 
@@ -130,7 +138,7 @@ const dirty = git("status --short").split("\n").filter(Boolean);
 const files = before ? git(`diff --stat ${before.commit} -- . ':!docs' 2>/dev/null | tail -1`) : "";
 const out = [];
 out.push("# Test report", "");
-out.push(`**${good ? "✅ All passed" : "❌ Not all passed"}** — ${total - failures.length}/${total} checks in ${suites.length} suites${quick ? " (quick: integration suite not run)" : ""}.`, "");
+out.push(`**${good ? "✅ All passed" : "❌ Not all passed"}** — ${total - failures.length}/${total} checks in ${suites.length} suites${quick ? " (quick: integration and desktop suites not run)" : ""}.`, "");
 out.push(`Plugin ${now.version} · commit \`${now.commit}\`${dirty.length ? ` + ${dirty.length} uncommitted file(s)` : ""} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, "");
 out.push("| Suite | Passed | Failed | Time | What it is |", "|---|---|---|---|---|");
 for (const s of suites) {
@@ -177,13 +185,17 @@ for (const s of suites) {
     out.push("");
     continue;
   }
+  // The desktop suite took a picture at each step: shown under the scene they belong to.
+  const scenesFile = path.join(ROOT, "docs", "desktop-ide", "scenes.json");
+  const pictures = s.id === "desktop" && fs.existsSync(scenesFile) ? JSON.parse(fs.readFileSync(scenesFile, "utf8")) : [];
   for (const [group, tests] of groups) {
     out.push(`**${group}**`, "");
     for (const t of tests) out.push(`- ${t.ok ? "✅" : "❌"} ${s.id === "integration" ? sentence(t.name) : t.name}`);
     out.push("");
+    for (const picture of pictures.find((p) => p.title === group)?.pictures ?? []) out.push(`${picture.did}`, "", `![${group}](desktop-ide/${picture.file})`, "");
   }
 }
-out.push("---", "", "Written by `node tools/test-report.js`. Screenshots of the pages: `docs/evidence/`, `docs/run-options/`, `docs/desktop/`, `docs/editor/`.", "");
+out.push("---", "", "Written by `node tools/test-report.js`. Pictures of OpenIDEA's window: `docs/desktop-ide/`. Pictures of the pages in a browser: `docs/evidence/`, `docs/run-options/`, `docs/desktop/`, `docs/editor/`.", "");
 
 fs.mkdirSync(path.dirname(REPORT), { recursive: true });
 fs.writeFileSync(REPORT, out.join("\n"));
