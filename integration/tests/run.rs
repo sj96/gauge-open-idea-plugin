@@ -137,3 +137,45 @@ async fn run_anything_suggests_and_runs_gauge_lines() {
     // Lines of another program never reach the plugin.
     assert!(ide.plugins.run_anything_suggest(ID, WINDOW, root.clone(), "npm", "npm run").is_err());
 }
+
+/// The Project view's menu: Run / Debug on what is selected there, a folder or several files.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_selection_of_the_project_view_runs_as_one_run_of_the_ide() {
+    let ide = Ide::start().await;
+    let manifest = std::fs::read_to_string(common::repo().join("plugin.toml")).unwrap();
+    for command in ["run-selection", "debug-selection"] {
+        let entry = format!("menu = \"projectView.context\"\ncommand = \"{command}\"\nwhen");
+        assert!(manifest.contains(&entry), "{command} is directly in the Project view's menu, not in a submenu");
+    }
+    let selected = |paths: &[&str]| {
+        let mut invocation = ide.invocation(None);
+        invocation.selected_paths = paths.iter().map(|rel| ide.path(rel)).collect();
+        invocation
+    };
+    let first = |rel: &str| ide.path(rel).to_string_lossy().into_owned();
+
+    // A folder: everything in it.
+    let request = ide.run_request("run-selection", Some(&first("specs/orders")), selected(&["specs/orders"])).unwrap();
+    assert_eq!(request["config"]["id"], "plugin:sj96.gauge:gauge.run");
+    assert_eq!(request["config"]["isTest"], true, "the IDE's test tree, Rerun and Stop");
+    assert_eq!(args_of(&request), with(&["specs/orders"]));
+
+    // Several files and a folder, selected together: one run for all of them. What is not a
+    // specification is left out and said; a file inside a selected folder is not run twice.
+    let many = ["specs/orders/checkout.spec", "specs/account/login.spec", "specs/account", "data/customers.csv"];
+    let request = ide.run_request("run-selection", Some(&first(many[0])), selected(&many)).unwrap();
+    assert_eq!(args_of(&request), with(&["specs/orders/checkout.spec", "specs/account"]));
+    assert_eq!(request["debug"], false);
+
+    // Debug, the same way.
+    let two = ["specs/orders/checkout.spec", "specs/orders/discount.spec"];
+    let request = ide.run_request("debug-selection", Some(&first(two[0])), selected(&two)).unwrap();
+    assert_eq!(request["config"]["id"], "plugin:sj96.gauge:gauge.debug");
+    let args = args_of(&request);
+    assert!(args.ends_with(&["specs/orders/checkout.spec".to_owned(), "specs/orders/discount.spec".to_owned()]), "{args:?}");
+
+    // Nothing of Gauge in the selection: said, nothing started.
+    let none = ["data/customers.csv", "README.md"];
+    let error = ide.run_request("run-selection", Some(&first(none[0])), selected(&none)).unwrap_err();
+    assert!(error.contains("Nothing to run in the selection"), "{error}");
+}

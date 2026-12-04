@@ -15,6 +15,7 @@
     message: "",
     saved: true,
     copied: false,
+    more: null, // the options few runs need are shown; null: decided when the configuration opens
   };
 
   const h = (tag, props, ...children) => {
@@ -78,6 +79,7 @@
     edits = sent = 0;
     state.saved = true;
     state.model = null;
+    state.more = null;
     load();
   };
   /** Keeps what was typed once the user pauses; the command line follows. */
@@ -128,13 +130,13 @@
     }
   };
   /** What decides which controls exist: the switches of the options. */
-  const shape = (p) => JSON.stringify([p.parallel, p.sort, p.environments, p.retries > 1, state.model?.tags?.length ?? 0, state.model?.shape]);
+  const shape = (p) => JSON.stringify([p.parallel, p.sort, p.environments, p.retries > 1 || !!p.retryOnlyTags, advancedSet(p) > 0, state.model?.tags?.length ?? 0, state.model?.shape]);
 
   const profile = () => state.model.options;
 
   // ---------------------------------------------------------------- what the user does
 
-  const set = (key, value, redraw) => {
+  const setOption = (key, value, redraw) => {
     profile()[key] = value;
     save(redraw ? 0 : 250);
     if (redraw) render();
@@ -193,14 +195,15 @@
 
   // ---------------------------------------------------------------- drawing
 
+  /** One line of the form: the name and the flag on the left, the control on the right. */
   const field = (key, label, flag, control, hint) => {
     const note = notes(profile()).find(([k]) => k === key);
     return h(
       "label",
-      { class: `field${note ? " bad" : ""}`, dataset: { key } },
+      { class: `field${note ? " bad" : ""}`, dataset: { key }, title: hint },
       h("span", { class: "label" }, label, flag ? h("code", { class: "flag" }, flag) : null),
-      control,
-      note ? h("span", { class: "note" }, note[1]) : hint ? h("span", { class: "hint" }, hint) : null,
+      h("span", { class: "control" }, control),
+      note ? h("span", { class: "note" }, note[1]) : null,
     );
   };
 
@@ -211,7 +214,7 @@
       value: profile()[key] ?? "",
       placeholder,
       dataset: { field: key },
-      oninput: (e) => set(key, e.target.value),
+      oninput: (e) => setOption(key, e.target.value),
       ...props,
     });
 
@@ -223,7 +226,7 @@
       value: profile()[key] > 0 ? profile()[key] : "",
       placeholder,
       dataset: { field: key },
-      oninput: (e) => set(key, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+      oninput: (e) => setOption(key, Math.max(0, Math.floor(Number(e.target.value) || 0))),
       ...props,
     });
 
@@ -231,9 +234,8 @@
     h(
       "label",
       { class: "check", title },
-      h("input", { type: "checkbox", checked: !!profile()[key], dataset: { field: key }, onchange: (e) => set(key, e.target.checked, redraw) }),
+      h("input", { type: "checkbox", checked: !!profile()[key], dataset: { field: key }, onchange: (e) => setOption(key, e.target.checked, redraw) }),
       h("span", null, label),
-      h("code", { class: "flag" }, flag),
     );
 
   const seg = (key, choices, redraw) =>
@@ -243,7 +245,7 @@
       choices.map(([value, label, title]) =>
         h(
           "button",
-          { type: "button", class: (profile()[key] ?? "") === value ? "on" : null, title, dataset: { field: key, value }, onclick: () => set(key, value, true) },
+          { type: "button", class: (profile()[key] ?? "") === value ? "on" : null, title, dataset: { field: key, value }, onclick: () => setOption(key, value, true) },
           label,
         ),
       ),
@@ -260,120 +262,156 @@
     );
   };
 
-  const group = (title, hint, ...children) =>
-    h("section", { class: "group" }, h("h2", null, title, h("span", { class: "hint" }, hint)), ...children);
+  /** The options few runs need: how many of them are set is said while they are folded. */
+  const ADVANCED = ["tableRows", "scenarios", "strategy", "group", "parallelOnlyTags", "retries", "retryOnlyTags", "failSafe", "sort", "randomSeed", "logLevel", "installPlugins", "arguments"];
+  const isSet = (p, key) => (key === "retries" ? p.retries > 1 : typeof p[key] === "number" ? p[key] > 0 : !!String(p[key] ?? "").trim() && p[key] !== false);
+  const advancedSet = (p) => ADVANCED.filter((key) => isSet(p, key)).length;
 
   const form = () => {
     const p = profile();
     const model = state.model;
     const environments = [...new Set([...(model.environments ?? []), ...p.environments])];
+    const set = advancedSet(p);
+    // Folded until asked for; a configuration that uses one of them opens with them shown.
+    if (state.more == null) state.more = set > 0;
     return h(
       "div",
       { class: "groups" },
-      group(
-        "What runs",
-        "less to run is the fastest run",
-        field(
-          "environments",
-          "Environments",
-          "--env",
-          environments.length
-            ? h(
-                "span",
-                { class: "chips" },
-                environments.map((name) => {
-                  const at = p.environments.indexOf(name);
-                  return h(
-                    "button",
-                    {
-                      type: "button",
-                      class: `chip${at >= 0 ? " on" : ""}`,
-                      dataset: { env: name },
-                      title: at >= 0 ? "In use. Where two define a property, the first wins." : "Use this environment",
-                      onclick: () => toggleEnvironment(name),
-                    },
-                    at >= 0 && p.environments.length > 1 ? h("b", null, at + 1) : null,
-                    name,
-                  );
-                }),
-              )
-            : h("span", { class: "hint" }, "No env directory in this project."),
-          p.environments.length ? null : "None chosen: Gauge uses env/default.",
-        ),
-        field("tags", "Tags", "--tags", [text("tags", "smoke & !slow"), tagChips("tags")]),
-        field("tableRows", "Data table rows", "--table-rows", text("tableRows", "all rows · 1-3 · 1,4"), "The preview's ▶ Row button overrides this."),
-        field(
-          "scenarios",
-          "Scenario names",
-          "--scenario",
-          h("textarea", {
-            rows: 2,
-            spellcheck: false,
-            value: p.scenarios ?? "",
-            placeholder: "one name per line",
-            dataset: { field: "scenarios" },
-            oninput: (e) => set("scenarios", e.target.value),
-          }),
-        ),
+      field(
+        "environments",
+        "Environments",
+        "--env",
+        environments.length
+          ? h(
+              "span",
+              { class: "chips" },
+              environments.map((name) => {
+                const at = p.environments.indexOf(name);
+                return h(
+                  "button",
+                  {
+                    type: "button",
+                    class: `chip${at >= 0 ? " on" : ""}`,
+                    dataset: { env: name },
+                    title: at >= 0 ? "In use. Where two define a property, the first wins." : "Use this environment",
+                    onclick: () => toggleEnvironment(name),
+                  },
+                  at >= 0 && p.environments.length > 1 ? h("b", null, at + 1) : null,
+                  name,
+                );
+              }),
+            )
+          : h("span", { class: "hint" }, "No env directory in this project."),
+        "None chosen: Gauge uses env/default.",
       ),
-      group(
-        "Speed",
-        "several specifications at once",
-        check("parallel", "Run in parallel", "--parallel", "Specifications are divided over several runner processes", true),
+      field("tags", "Tags", "--tags", [text("tags", "all · smoke & !slow"), tagChips("tags")], "A tag expression. Click a tag of the project to add it."),
+      h(
+        "div",
+        { class: "field", dataset: { key: "parallel" } },
+        h("span", { class: "label" }, "Parallel", h("code", { class: "flag" }, "--parallel -n")),
         h(
-          "div",
-          { class: `sub${p.parallel ? "" : " off"}` },
-          field("streams", "Streams", "-n", number("streams", "CPU cores", { disabled: !p.parallel })),
-          field(
-            "strategy",
-            "Strategy",
-            "--strategy",
-            seg("strategy", [
-              ["", "lazy", "A stream takes the next specification when it is free"],
-              ["eager", "eager", "Specifications are divided before the run starts"],
-            ]),
+          "span",
+          { class: "control inline" },
+          h(
+            "label",
+            { class: "check", title: "Specifications are divided over several runner processes" },
+            h("input", { type: "checkbox", checked: !!p.parallel, dataset: { field: "parallel" }, onchange: (e) => setOption("parallel", e.target.checked, true) }),
+            h("span", null, "Run in parallel"),
           ),
-          field("group", "Only group", "--group", number("group", "all", { disabled: !p.parallel }), "For a CI job that runs one share of -n."),
-          field("parallelOnlyTags", "Parallel only for tags", "--only", text("parallelOnlyTags", "experimental", { disabled: !p.parallel })),
+          p.parallel ? [number("streams", "CPU cores", { title: "Streams (-n): how many runner processes" }), h("span", { class: "hint" }, "streams")] : null,
         ),
-        p.parallel ? null : h("span", { class: "hint" }, "Off: one specification after the other."),
       ),
-      group(
-        "Failures",
-        "flaky scenarios and exit code",
-        field("retries", "Runs of a failing scenario", "--max-retries-count", number("retries", "1 (no retry)")),
-        field("retryOnlyTags", "Retry only tags", "--retry-only", [text("retryOnlyTags", "flaky"), tagChips("retryOnlyTags")]),
-        check("failSafe", "Exit code 0 even with failures", "--fail-safe", "For pipelines that must go on"),
+      h(
+        "button",
+        {
+          type: "button",
+          class: `more${state.more ? " open" : ""}`,
+          dataset: { act: "more" },
+          onclick: () => {
+            state.more = !state.more;
+            render();
+          },
+        },
+        state.more ? "▾ " : "▸ ",
+        "More options",
+        set ? h("span", { class: "count" }, `${set} set`) : h("span", { class: "hint" }, "rows, scenarios, retries, order, log level…"),
       ),
-      group(
-        "Order and output",
-        "",
-        field(
-          "sort",
-          "Order of specifications",
-          "--sort",
-          seg("sort", [
-            ["", "default", "Gauge's own order"],
-            ["alpha", "alpha", "By file name"],
-            ["random", "random", "Shuffled: finds scenarios that depend on each other"],
-          ]),
-        ),
-        p.sort === "random" ? field("randomSeed", "Random seed", "--random-seed", text("randomSeed", "new order every run")) : null,
-        field(
-          "logLevel",
-          "Log level",
-          "--log-level",
-          seg("logLevel", [
-            ["debug", "debug"],
-            ["", "info"],
-            ["warning", "warning"],
-            ["error", "error"],
-            ["critical", "critical"],
-          ]),
-        ),
-        check("installPlugins", "Install missing plugins first", "--install-plugins", ""),
-        field("arguments", "More arguments", "", text("arguments", "anything else gauge run takes")),
-      ),
+      state.more
+        ? h(
+            "div",
+            { class: "advanced" },
+            field("tableRows", "Data table rows", "--table-rows", text("tableRows", "all · 1-3 · 1,4"), "The preview's ▶ Row button overrides this."),
+            field(
+              "scenarios",
+              "Scenario names",
+              "--scenario",
+              h("textarea", {
+                rows: 1,
+                spellcheck: false,
+                value: p.scenarios ?? "",
+                placeholder: "all · one name per line",
+                dataset: { field: "scenarios" },
+                oninput: (e) => {
+                  e.target.rows = Math.min(4, Math.max(1, e.target.value.split("\n").length));
+                  setOption("scenarios", e.target.value);
+                  grow();
+                },
+              }),
+            ),
+            p.parallel
+              ? [
+                  field(
+                    "strategy",
+                    "Parallel strategy",
+                    "--strategy",
+                    seg("strategy", [
+                      ["", "lazy", "A stream takes the next specification when it is free"],
+                      ["eager", "eager", "Specifications are divided before the run starts"],
+                    ]),
+                  ),
+                  field("group", "Only group", "--group", number("group", "all"), "For a CI job that runs one share of -n."),
+                  field("parallelOnlyTags", "Parallel only tags", "--only", text("parallelOnlyTags", "all")),
+                ]
+              : null,
+            field("retries", "Runs of a failing scenario", "--max-retries-count", number("retries", "1"), "1: no retry."),
+            field("retryOnlyTags", "Retry only tags", "--retry-only", text("retryOnlyTags", "all")),
+            field(
+              "sort",
+              "Order",
+              "--sort",
+              seg("sort", [
+                ["", "default", "Gauge's own order"],
+                ["alpha", "alpha", "By file name"],
+                ["random", "random", "Shuffled: finds scenarios that depend on each other"],
+              ]),
+            ),
+            p.sort === "random" ? field("randomSeed", "Random seed", "--random-seed", text("randomSeed", "new order every run")) : null,
+            field(
+              "logLevel",
+              "Log level",
+              "--log-level",
+              seg("logLevel", [
+                ["debug", "debug"],
+                ["", "info"],
+                ["warning", "warning"],
+                ["error", "error"],
+                ["critical", "critical"],
+              ]),
+            ),
+            h(
+              "div",
+              { class: "field" },
+              h("span", { class: "label" }, "Also"),
+              h(
+                "span",
+                { class: "control inline" },
+                check("failSafe", "Exit code 0 on failures", "--fail-safe", "For pipelines that must go on"),
+                check("installPlugins", "Install missing plugins", "--install-plugins", ""),
+              ),
+            ),
+            field("arguments", "More arguments", "", text("arguments", "anything else gauge run takes")),
+          )
+        : null,
     );
   };
 
@@ -404,10 +442,15 @@
   /** Where the results of this configuration go. */
   const scope = () => {
     const own = String(state.config?.id ?? "").startsWith("plugin:");
-    const text = own
-      ? `Project ${state.model.project} · runner ${state.model.runner || "?"}. Used by every Gauge run of this kind: gutter ▶, Gauge tree, preview, mind map, Run commands.`
+    const long = own
+      ? "Used by every Gauge run of this kind: gutter ▶, Gauge tree, preview, mind map, Run commands."
       : "A configuration you added: it runs from the IDE's Run menu and shows the log in the console. The test tree is filled by the Gauge configurations of the project.";
-    return h("div", { class: "scope" }, text);
+    return h(
+      "div",
+      { class: "scope", title: long },
+      `Project ${state.model.project} · runner ${state.model.runner || "?"}`,
+      own ? " · used by every Gauge run of this kind" : " · your own configuration: log only, no test tree",
+    );
   };
 
   const status = () => {
@@ -420,12 +463,14 @@
   const grow = () => {
     const content = root.querySelector(".scroll");
     if (!content || !api?.runConfig) return;
-    const height = Math.ceil([...content.children].reduce((sum, el) => sum + el.getBoundingClientRect().height + 12, 16));
+    const height = Math.ceil([...content.children].reduce((sum, el) => sum + el.getBoundingClientRect().height + 8, 14));
     if (Math.abs(height - tall) < 4) return;
     tall = height;
     api.runConfig.setHeight(height).catch(() => {});
   };
   window.addEventListener("resize", () => grow());
+  // Whatever changes the height of what is shown (a line that wraps, a note under a field).
+  if (window.ResizeObserver) new ResizeObserver(() => grow()).observe(root);
 
   /** What stops a run is told to the IDE: it keeps OK and Run off until it is fixed. */
   const problems = () => {
@@ -439,8 +484,12 @@
     problems();
     root.querySelector(".command")?.replaceWith(commandLine());
     status();
+    const count = root.querySelector(".more .count");
+    if (count) count.textContent = `${advancedSet(profile())} set`;
+    // A longer command line wraps: the form asks the dialog for the room again.
+    grow();
     const bad = new Map(notes(profile()));
-    for (const el of root.querySelectorAll(".field")) {
+    for (const el of root.querySelectorAll(".field[data-key]")) {
       const note = bad.get(el.dataset.key);
       el.classList.toggle("bad", !!note);
       const old = el.querySelector(".note");

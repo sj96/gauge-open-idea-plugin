@@ -1,11 +1,11 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.5.0"
+version = "0.6.0"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.5.0 — the console of a run shows Gauge's log as messages (gauge run --simple-console --verbose) and the test tree is read from that log, no JSON; run options moved into the IDE's Run › Edit Configurations…: Gauge's configurations get a form for the arguments of gauge run (the Gauge Run Options tool window and its profiles are gone); the Gauge tool window is a tree of folders, then specifications (heading with file name), then scenarios, so that specifications with the same heading are told apart, also in the test tree; the mind map exports the whole map as a PNG or SVG image; the official Gauge mark is the icon of the plugin, its tool window, .spec and .cpt files; tested with real Gauge against its json-report and html-report. 0.4.2 — found in OpenIDEA's own window: a run started before the IDE has loaded Gauge's run configurations (right after installing into an open project) now says what to do instead of an internal error, and from the gutter says it at all; the Gauge Preview and Gauge Run Options buttons show their icons. 0.4.1 — the Gauge tree, the preview and the mind map follow files as they are saved or changed (the plugin did not ask the IDE for those events). 0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
+change-notes = "0.6.0 — the preview shows a data table one way at a time: the chosen row (its values), or all rows to choose from, never both; the mind map reads one way, left to right, and has themes (IDE, colour per specification, Paper, Night, Outline) that the exported image follows; Run Gauge Specifications / Debug Gauge Specifications in the menu of the Project view and of an editor tab run everything selected there (several files, folders) as one run of the IDE; the form in Edit Configurations is short (environments, tags, parallel; the rest under More options); the output of a test in the console is one plain line per line Gauge printed, without indentation or empty lines between; Ctrl/Cmd+click on a <file:…> or <table:…> parameter in the preview opens the file, as in the code editor. 0.5.0 — the console of a run shows Gauge's log as messages (gauge run --simple-console --verbose) and the test tree is read from that log, no JSON; run options moved into the IDE's Run › Edit Configurations…: Gauge's configurations get a form for the arguments of gauge run (the Gauge Run Options tool window and its profiles are gone); the Gauge tool window is a tree of folders, then specifications (heading with file name), then scenarios, so that specifications with the same heading are told apart, also in the test tree; the mind map exports the whole map as a PNG or SVG image; the official Gauge mark is the icon of the plugin, its tool window, .spec and .cpt files; tested with real Gauge against its json-report and html-report. 0.4.2 — found in OpenIDEA's own window: a run started before the IDE has loaded Gauge's run configurations (right after installing into an open project) now says what to do instead of an internal error, and from the gutter says it at all; the Gauge Preview and Gauge Run Options buttons show their icons. 0.4.1 — the Gauge tree, the preview and the mind map follow files as they are saved or changed (the plugin did not ask the IDE for those events). 0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"
@@ -186,10 +186,16 @@ category = "Gauge"
 icon = "debug"
 
 [[contributes.commands]]
-id = "run-folder"
-title = "Gauge: Run Specifications Here"
+id = "run-selection"
+title = "Run Gauge Specifications"
 category = "Gauge"
 icon = "run"
+
+[[contributes.commands]]
+id = "debug-selection"
+title = "Debug Gauge Specifications"
+category = "Gauge"
+icon = "debug"
 
 [[contributes.commands]]
 id = "run-all"
@@ -389,15 +395,27 @@ command = "format"
 submenu = "Gauge"
 when = "editorLangId == gauge || editorLangId == gauge-concept"
 
+# Run and Debug where the IDE has its own: directly in the menu of the Project view and of an
+# editor tab, for the folder or for every file selected. The run is the IDE's (Run tool
+# window, test tree, Rerun, Stop, Edit Configurations).
 [[contributes.menus]]
 menu = "editorTab.context"
-command = "run-file"
+command = "run-selection"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "editorTab.context"
+command = "debug-selection"
 when = "workspaceContains:manifest.json"
 
 [[contributes.menus]]
 menu = "projectView.context"
-command = "run-folder"
-submenu = "Gauge"
+command = "run-selection"
+when = "workspaceContains:manifest.json"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "debug-selection"
 when = "workspaceContains:manifest.json"
 
 [[contributes.menus]]

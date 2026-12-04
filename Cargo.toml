@@ -1,6 +1,6 @@
 [package]
 name = "openidea-plugin-gauge"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 description = "Gauge test framework support for OpenIDEA"
 license = "Apache-2.0"

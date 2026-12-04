@@ -19,11 +19,21 @@
     all: false, // every chosen tag, not any of them
     tagQuery: "",
     showTags: true,
+    look: "ide", // the theme of the map: the IDE's colours, or one of LOOKS
     folded: new Map(), // specification file → folded by the user
     selected: null, // node id
     view: { x: 0, y: 0, k: 1 },
     moved: false, // the user placed the map: keep it there
   };
+
+  /** The themes of the map. "ide" follows the IDE; the others bring their own colours. */
+  const LOOKS = [
+    ["ide", "IDE theme", "The colours of the IDE's theme"],
+    ["branches", "Colour per specification", "Each specification and its scenarios in a colour of their own"],
+    ["paper", "Paper", "Light and warm, the same in a light and in a dark IDE"],
+    ["night", "Night", "Dark blue, the same in a light and in a dark IDE"],
+    ["outline", "Outline", "Black on white, for printing"],
+  ];
 
   const h = (tag, props, ...children) => {
     const el = document.createElement(tag);
@@ -92,6 +102,8 @@
     if (message.op === "changed") return loadSoon();
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
     const first = !state.model?.projects;
+    // The theme chosen before, kept by the plugin: a page has no storage of its own.
+    if (first && LOOKS.some(([id]) => id === message.look)) state.look = message.look;
     state.model = message;
     if (message.reading && retries < 40) {
       retries += 1;
@@ -191,7 +203,7 @@
     return { text, tagText: shownTags, w: Math.ceil(width) + size.pad * 2, h: size.h };
   };
 
-  /** Places the nodes: specifications on both sides of the project, scenarios beyond them. */
+  /** Places the nodes from left to right: the project, its specifications, their scenarios. */
   const layout = (shown, filtering) => {
     const nodes = [];
     const links = [];
@@ -205,15 +217,9 @@
         const inner = rows.reduce((sum, row) => sum + row.box.h, 0) + Math.max(0, rows.length - 1) * GAP.rows;
         return { spec, scenarios, folded, rows, box: label("spec", spec.name, spec.tags), height: Math.max(SIZES.spec.h, inner) };
       });
-      // Both sides about as tall, in the order of the specifications: right first, then left.
-      const whole = blocks.reduce((sum, block) => sum + block.height + GAP.blocks, 0);
-      const sides = [[], []];
-      let run = 0;
-      for (const block of blocks) {
-        const side = blocks.length > 3 && run >= whole / 2 ? 1 : 0;
-        sides[side].push(block);
-        run += block.height + GAP.blocks;
-      }
+      // One direction, left to right: the project, its specifications below one another in
+      // the order of the files, their scenarios to the right. Read like a tree, top to bottom.
+      const sides = [blocks];
       const heights = sides.map((side) => side.reduce((sum, block) => sum + block.height, 0) + Math.max(0, side.length - 1) * GAP.blocks);
       const tall = Math.max(SIZES.root.h, ...heights);
       const rootBox = label("root", project.name);
@@ -223,16 +229,18 @@
       sides.forEach((side, index) => {
         const dir = index === 0 ? 1 : -1;
         let y = cy - heights[index] / 2;
+        let branch = -1;
         for (const block of side) {
+          branch = (branch + 1) % 8;
           const { spec, box } = block;
           const specX = dir > 0 ? rootBox.w / 2 + GAP.rootSpec : -rootBox.w / 2 - GAP.rootSpec - box.w;
           const specY = y + block.height / 2 - box.h / 2;
           const specId = `spec:${spec.file}`;
           nodes.push({
-            id: specId, kind: "spec", x: specX, y: specY, ...box, dir, name: spec.name, detail: spec.path, file: spec.file, line: spec.line,
+            id: specId, kind: "spec", branch, x: specX, y: specY, ...box, dir, name: spec.name, detail: spec.path, file: spec.file, line: spec.line,
             tags: spec.tags, count: block.scenarios.length, total: spec.scenarios.length, folded: block.folded,
           });
-          links.push({ kind: "spec", dir, from: [dir > 0 ? rootBox.w / 2 : -rootBox.w / 2, cy], to: [dir > 0 ? specX : specX + box.w, specY + box.h / 2] });
+          links.push({ kind: "spec", branch, dir, from: [dir > 0 ? rootBox.w / 2 : -rootBox.w / 2, cy], to: [dir > 0 ? specX : specX + box.w, specY + box.h / 2] });
           const inner = block.rows.reduce((sum, row) => sum + row.box.h, 0) + Math.max(0, block.rows.length - 1) * GAP.rows;
           let rowY = y + (block.height - inner) / 2;
           // Past the fold button of the specification.
@@ -240,11 +248,11 @@
           for (const { scenario, box: rowBox } of block.rows) {
             const x = dir > 0 ? edge + GAP.specScenario - 18 : edge - GAP.specScenario + 18 - rowBox.w;
             nodes.push({
-              id: `scenario:${spec.file}:${scenario.line}`, kind: "scenario", x, y: rowY, ...rowBox, dir, name: scenario.name,
+              id: `scenario:${spec.file}:${scenario.line}`, kind: "scenario", branch, x, y: rowY, ...rowBox, dir, name: scenario.name,
               detail: `${spec.path}:${scenario.line + 1}`, file: spec.file, line: scenario.line, scenario: true,
               tags: [...new Set([...spec.tags, ...scenario.tags])], parent: spec.name,
             });
-            links.push({ kind: "scenario", dir, from: [edge, specY + box.h / 2], to: [dir > 0 ? x : x + rowBox.w, rowY + rowBox.h / 2] });
+            links.push({ kind: "scenario", branch, dir, from: [edge, specY + box.h / 2], to: [dir > 0 ? x : x + rowBox.w, rowY + rowBox.h / 2] });
             rowY += rowBox.h + GAP.rows;
           }
           y += block.height + GAP.blocks;
@@ -290,8 +298,8 @@
     const tall = (b.y1 - b.y0) * k > height - pad * 2;
     state.view = {
       k,
-      // The project is at x = 0: a map too wide is centred on it.
-      x: wide ? width / 2 : width / 2 - ((b.x0 + b.x1) / 2) * k,
+      // The map reads from the left: one too wide starts at the project, on the left edge.
+      x: wide ? pad - b.x0 * k : width / 2 - ((b.x0 + b.x1) / 2) * k,
       // A map too tall starts at its (first) project, in the middle of the view.
       y: tall ? height / 2 - (rootNode ? rootNode.y + rootNode.h / 2 : (b.y0 + b.y1) / 2) * k : height / 2 - ((b.y0 + b.y1) / 2) * k,
     };
@@ -349,7 +357,7 @@
     const group = s(
       "g",
       {
-        class: `node ${node.kind}${node.id === state.selected ? " sel" : ""}`,
+        class: `node ${node.kind}${node.branch != null ? ` b${node.branch}` : ""}${node.id === state.selected ? " sel" : ""}`,
         transform: `translate(${node.x} ${node.y})`,
         "data-id": node.id,
         onclick: (e) => {
@@ -397,7 +405,7 @@
     return s(
       "g",
       {
-        class: "fold",
+        class: `fold b${node.branch}`,
         transform: `translate(${x} ${node.y + node.h / 2})`,
         onclick: (e) => {
           e.stopPropagation();
@@ -420,7 +428,7 @@
 
   /**
    * The whole map as it is shown now (filter, folds, tags) as a standalone SVG: every node,
-   * not only the part in view, on the background of the IDE's theme.
+   * not only the part in view, in the theme the map has.
    */
   const picture = () => {
     const b = current.bounds;
@@ -453,7 +461,7 @@
     for (const el of selected) el.classList.add("sel");
     for (const el of copy.querySelectorAll("[data-drop]")) el.remove();
     copy.setAttribute("transform", `translate(${pad - b.x0} ${pad - b.y0})`);
-    const background = getComputedStyle(document.body).backgroundColor || "#ffffff";
+    const background = getComputedStyle(stage).backgroundColor || "#ffffff";
     const image = s("svg", { xmlns: SVG, width, height, viewBox: `0 0 ${width} ${height}` }, s("rect", { width, height, fill: background }), copy);
     return { text: `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(image)}`, width, height };
   };
@@ -549,7 +557,7 @@
     viewport = s(
       "g",
       null,
-      current.links.map((link) => s("path", { class: `link ${link.kind}`, d: curve(link) })),
+      current.links.map((link) => s("path", { class: `link ${link.kind} b${link.branch}`, d: curve(link) })),
       current.nodes.map((node) => [nodeEl(node, shown.needle), foldEl(node)]),
     );
     svg.replaceChildren(viewport);
@@ -705,7 +713,46 @@
       // The map as an image, for a document, a slide or a chat: the whole map as shown now.
       h(
         "span",
-        { class: "export" },
+        { class: "drop look" },
+        h(
+          "button",
+          {
+            class: "btn",
+            title: t("The colours of the map, on screen and in the exported image"),
+            "data-act": "look",
+            onclick: (e) => {
+              e.stopPropagation();
+              closeMenus(e.currentTarget.parentElement);
+              e.currentTarget.parentElement.classList.toggle("open");
+            },
+          },
+          `${t("Theme")} ▾`,
+        ),
+        h(
+          "span",
+          { class: "menu" },
+          LOOKS.map(([id, name, hint]) =>
+            h(
+              "button",
+              {
+                class: id === state.look ? "on" : null,
+                "data-look": id,
+                title: t(hint),
+                onclick: () => {
+                  state.look = id;
+                  send({ op: "look", look: id });
+                  render();
+                },
+              },
+              h("span", { class: "tick" }, id === state.look ? "✓" : ""),
+              t(name),
+            ),
+          ),
+        ),
+      ),
+      h(
+        "span",
+        { class: "drop export" },
         h(
           "button",
           {
@@ -714,6 +761,7 @@
             "data-act": "export",
             onclick: (e) => {
               e.stopPropagation();
+              closeMenus(e.currentTarget.parentElement);
               e.currentTarget.parentElement.classList.toggle("open");
             },
           },
@@ -731,7 +779,7 @@
     svg = s("svg", { class: "map" });
     stage = h(
       "div",
-      { class: "stage" },
+      { class: "stage", "data-look": state.look },
       svg,
       h("div", { class: "empty" }),
       h("div", { class: "clipnote" }, t("Part of the map is outside the view: drag to move, or press Fit.")),
@@ -791,7 +839,10 @@
 
   window.addEventListener("resize", () => state.moved || fit());
   // A click anywhere closes the export menu.
-  document.addEventListener("click", () => root.querySelector(".export.open")?.classList.remove("open"));
+  const closeMenus = (but) => {
+    for (const el of root.querySelectorAll(".drop.open")) if (el !== but) el.classList.remove("open");
+  };
+  document.addEventListener("click", () => closeMenus());
 
   window.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);

@@ -188,6 +188,7 @@ input {
 }
 
 .stage {
+  background: var(--bg);
   flex: 1;
   min-height: 0;
   position: relative;
@@ -370,11 +371,11 @@ svg.map.dragging {
 }
 
 /* Export: a button with the two kinds of image under it. */
-.export {
+.drop {
   position: relative;
   flex: none;
 }
-.export .menu {
+.drop .menu {
   display: none;
   position: absolute;
   right: 0;
@@ -387,10 +388,10 @@ svg.map.dragging {
   background: var(--bg-elevated);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
-.export.open .menu {
+.drop.open .menu {
   display: grid;
 }
-.export .menu button {
+.drop .menu button {
   border: 0;
   background: transparent;
   text-align: left;
@@ -399,7 +400,7 @@ svg.map.dragging {
   cursor: pointer;
   white-space: nowrap;
 }
-.export .menu button:hover {
+.drop .menu button:hover {
   background: var(--bg-hover);
 }
 .exportnote {
@@ -418,4 +419,99 @@ svg.map.dragging {
 .exportnote.bad {
   border-color: var(--danger);
   color: var(--danger);
+}
+
+/* The theme menu: the one in use is ticked. */
+.drop .menu button .tick {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--accent);
+}
+.drop .menu button.on {
+  font-weight: 600;
+}
+
+/* Themes of the map. They set the same variables the IDE's theme sets, for the stage only:
+   the toolbar stays the IDE's. The exported image takes what is drawn, so it follows. */
+.stage[data-look="paper"] {
+  --bg: #fbf6ea;
+  --bg-elevated: #f3ead6;
+  --bg-hover: #eadfc5;
+  --bg-selected: #f6dfb0;
+  --fg: #3d3526;
+  --fg-strong: #241e12;
+  --fg-muted: #857a63;
+  --border: #d3c6a6;
+  --accent: #b4571b;
+  --on-accent: #fffaf0;
+  --success: #3f8f4f;
+}
+.stage[data-look="night"] {
+  --bg: #0f1b2d;
+  --bg-elevated: #18283f;
+  --bg-hover: #213552;
+  --bg-selected: #27457a;
+  --fg: #d5dfef;
+  --fg-strong: #f3f7ff;
+  --fg-muted: #8a9bb8;
+  --border: #33486b;
+  --accent: #5ea2ff;
+  --on-accent: #08111f;
+  --success: #45b871;
+}
+.stage[data-look="outline"] {
+  --bg: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #f0f0f0;
+  --bg-selected: #e4e4e4;
+  --fg: #111111;
+  --fg-strong: #000000;
+  --fg-muted: #555555;
+  --border: #111111;
+  --accent: #000000;
+  --on-accent: #ffffff;
+}
+.stage[data-look="outline"] .node.root rect.box {
+  fill: #ffffff;
+  stroke-width: 2.5;
+}
+.stage[data-look="outline"] .node.root text {
+  fill: #000000;
+}
+.stage[data-look="outline"] .link,
+.stage[data-look="outline"] .link.spec,
+.stage[data-look="outline"] .node.spec rect.box,
+.stage[data-look="outline"] .fold circle {
+  stroke: #111111;
+}
+.stage:not([data-look="ide"]) .clipnote {
+  color: var(--fg-muted);
+}
+
+/* A colour for each specification with its scenarios; eight, then they come round again. */
+.stage[data-look="branches"] .b0 { --branch: #3574f0; }
+.stage[data-look="branches"] .b1 { --branch: #1a9e77; }
+.stage[data-look="branches"] .b2 { --branch: #d9730d; }
+.stage[data-look="branches"] .b3 { --branch: #a24bd6; }
+.stage[data-look="branches"] .b4 { --branch: #d63a6a; }
+.stage[data-look="branches"] .b5 { --branch: #0f9bb5; }
+.stage[data-look="branches"] .b6 { --branch: #8a8f1a; }
+.stage[data-look="branches"] .b7 { --branch: #c2552f; }
+.stage[data-look="branches"] .link,
+.stage[data-look="branches"] .link.spec {
+  stroke: var(--branch);
+}
+.stage[data-look="branches"] .node.spec rect.box {
+  stroke: var(--branch);
+  fill: color-mix(in srgb, var(--branch) 16%, var(--bg));
+}
+.stage[data-look="branches"] .node.scenario rect.box {
+  stroke: color-mix(in srgb, var(--branch) 65%, var(--border));
+}
+.stage[data-look="branches"] .fold circle {
+  stroke: var(--branch);
+}
+.stage[data-look="branches"] .node.sel rect.box {
+  stroke-width: 2.5;
+  fill: color-mix(in srgb, var(--branch) 30%, var(--bg));
 }

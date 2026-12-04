@@ -36,7 +36,16 @@ trong sandbox của IDE; không cần Gauge language server.
   hiện **log dạng message** (heading, step, dòng in của step, `Failed Step` / `Error Message`), không
   phải JSON. Scenario chạy
   theo bảng dữ liệu hiện từng dòng. Hỗ trợ **Rerun Failed Tests** và chạy lại từng mục.
-- Lệnh: chạy theo tag, chạy với môi trường, chạy thư mục, mở báo cáo HTML, validate,
+- **Chuột phải trong Project view (hoặc trên tab editor) › Run Gauge Specifications / Debug Gauge
+  Specifications**: chạy mọi thứ đang chọn — một thư mục, hoặc nhiều file / thư mục chọn bằng
+  Ctrl/Shift+click — thành **một lần chạy của IDE** (tab trong Run tool window, cây test, Rerun,
+  Stop, Rerun Failed). Mục đã chọn không phải specification bị bỏ qua và được báo; file nằm
+  trong thư mục cũng được chọn không bị chạy hai lần.
+- **Console**: output của mỗi test là từng dòng Gauge in ra, không thụt đầu dòng, không dòng
+  trống chen giữa. Tự cuộn (**Scroll to End**) và ngắt dòng (**Soft-Wrap**) là hai công tắc của
+  chính Run tool window (Soft-Wrap cũng ở *Settings › Console › Use soft wraps*); IDE không cho
+  plugin bật thay người dùng.
+- Lệnh: chạy theo tag, chạy với môi trường, mở báo cáo HTML, validate,
   cài plugin còn thiếu, khởi tạo dự án (`gauge init`), xem phiên bản.
 - Tool window **Gauge**: cây **thư mục → specification → scenario**. Mỗi specification hiện
   heading kèm tên file bên cạnh, nên hai spec trùng tên (ví dụ hai file `# Login` ở
@@ -52,12 +61,12 @@ Tuỳ chọn của `gauge run` là **đối số của run configuration** mà I
 cửa sổ riêng của plugin. Mở **Run › Edit Configurations…**, chọn một cấu hình *Gauge: …*:
 plugin thêm vào đó một form thay cho việc gõ tay ô Arguments.
 
-- Các nhóm tuỳ chọn, mỗi ô ghi rõ cờ của Gauge CLI:
-  - *What runs*: `--env` (nhiều môi trường, theo thứ tự bấm), `--tags`, `--table-rows`, `--scenario`.
-  - *Speed*: `--parallel`, `-n`, `--strategy`, `--group`, `--only`.
-  - *Failures*: `--max-retries-count`, `--retry-only`, `--fail-safe`.
-  - *Order and output*: `--sort`, `--random-seed`, `--log-level`, `--install-plugins`, và ô
-    *More arguments* cho mọi cờ khác (cờ form không có ô vẫn được giữ nguyên).
+- Form ngắn, mỗi tuỳ chọn một dòng (tên + cờ của Gauge CLI bên trái, ô nhập bên phải). Luôn
+  hiện ba thứ hay dùng: `--env` (nhiều môi trường, theo thứ tự bấm), `--tags`, `--parallel` / `-n`.
+- **More options** (gập sẵn, tự mở khi cấu hình đang dùng một trong số đó, kèm số mục đã đặt):
+  `--table-rows`, `--scenario`, `--strategy`, `--group`, `--only`, `--max-retries-count`,
+  `--retry-only`, `--sort`, `--random-seed`, `--log-level`, `--fail-safe`, `--install-plugins`, và
+  ô *More arguments* cho mọi cờ khác (cờ form không có ô vẫn được giữ nguyên).
 - Môi trường và tag của dự án được đưa ra để bấm chọn. **Dòng lệnh** `gauge run …` cập nhật theo
   từng phím gõ và có nút Copy.
 - Giá trị sai (ví dụ rows `1..3`) được báo ngay tại ô, không đưa vào lệnh, và IDE khoá OK / Run
@@ -79,13 +88,15 @@ File `.spec` có hai chế độ: **code** (mặc định — mở file là vào
 | Preview → code | Bấm vào code (vẫn nằm bên cạnh), bấm tên file / số dòng / tên scenario trên preview để nhảy tới đúng chỗ, hoặc ẩn tool window. |
 | Preview riêng một tab (toàn màn hình) | Chuột phải file hoặc tab › **Open With › Gauge Preview**. Công tắc **Code \| Preview** ở góc trái đưa về lại code. |
 
-- **Chuyển qua lại giữa các dòng dữ liệu**: bảng dữ liệu của specification (bảng viết trong
-  file hoặc `table: file.csv`) hiện kèm thanh `‹ Dòng n / N ›` và **bản ghi của dòng đang chọn** (mọi cột kèm giá trị, ô
-  trống ghi *rỗng*) luôn nằm trên cùng dù đã cuộn xuống; bấm vào một dòng của bảng, gõ số
-  dòng, hoặc dùng phím ← → / Home / End. Cạnh đó là **▶ Dòng n** và **▶ Tất cả**. Giá trị của dòng đang chọn được
-  điền vào các tham số `<động>` trong context step, step của scenario và tear down. Scenario
-  có bảng riêng thì có thanh chọn dòng riêng; giá trị của bảng scenario được ưu tiên trước
-  bảng của specification.
+- **Chuyển qua lại giữa các dòng dữ liệu**: specification có bảng dữ liệu (bảng viết trong file
+  hoặc `table: file.csv`) thì có thanh `‹ Row n / N ›` luôn nằm trên cùng dù đã cuộn xuống, kèm
+  nguồn bảng, kích thước, **▶ Row n** và **▶ All**. Bảng được hiện **một kiểu tại một thời
+  điểm**, không bao giờ cả hai: mặc định là **dòng đang chọn** (mọi cột kèm giá trị, ô trống ghi
+  *empty*); bấm **▸ All rows** thì bảng đầy đủ thay vào chỗ đó (dòng đang chọn được tô, bấm một
+  dòng để chọn, có ô lọc), bấm **▾ Chosen row only** để quay lại. Đổi dòng bằng ‹ ›, gõ số dòng,
+  hoặc phím ← → / Home / End. Giá trị của dòng đang chọn được điền vào các tham số `<động>` trong
+  context step, step của scenario và tear down. Scenario có bảng riêng thì có thanh chọn dòng
+  riêng, cùng cách hiện; giá trị của bảng scenario được ưu tiên trước bảng của specification.
 - **Cả hai / Giá trị / Tham số**: mặc định mỗi giá trị trong step kèm tên tham số và mang
   màu của cột nó đến từ (cùng màu ở bản ghi và đầu bảng); có thể chỉ xem giá trị, hoặc tên
   tham số như viết trong file. Rê chuột lên một giá trị thì cột nguồn sáng lên; tham số không khớp cột nào được gạch chân cảnh báo.
@@ -96,14 +107,16 @@ File `.spec` có hai chế độ: **code** (mặc định — mở file là vào
 - **Concept**: bấm ▸ để mở concept ra các step bên trong, tham số của concept được thay bằng
   đối số của step gọi nó (và tiếp tục điền theo dòng dữ liệu). Nút **Concept** mở / thu tất cả.
 - Step chưa có cài đặt được đánh dấu; bấm số dòng, tên scenario, `→ impl`, nhãn *concept* hay
-  tên file dữ liệu để nhảy tới đó.
+  tên file dữ liệu để nhảy tới đó. **Giữ Ctrl / ⌘ và bấm** vào `<file:…>` / `<table:…>` để mở
+  file đó ra sửa — giống trong trình soạn thảo code, nơi Ctrl/⌘+click lên tên file ở
+  `table: file.csv`, `<file:…>`, `<table:…>` cũng mở file.
 - **▶ Chạy dòng n** chạy specification với đúng dòng đang xem (`gauge run --table-rows n`);
   ▶ ở mỗi scenario chạy scenario đó.
 
 ### Mindmap các specification
 
 Tool window **Gauge Mind Map** (lệnh **Gauge: Show Specifications Mind Map**, hoặc nút *Mind
-Map* trong tool window Gauge): dự án ở giữa, cấp 1 là specification, cấp 2 là scenario.
+Map* trong tool window Gauge): vẽ **một chiều từ trái sang phải**: dự án, rồi specification, rồi scenario.
 
 - **Tìm theo tên**: ô tìm kiếm khớp tên specification, đường dẫn file hoặc tên scenario, không
   phân biệt hoa thường và dấu tiếng Việt (`dang nhap` tìm ra `Đăng nhập`); phần khớp được tô đậm.
@@ -112,6 +125,9 @@ Map* trong tool window Gauge): dự án ở giữa, cấp 1 là specification, c
 - Bấm để chọn node, bấm đúp (hoặc Enter) để mở file tại đúng dòng, ▶ để chạy specification /
   scenario. Nút tròn cạnh specification để thu / mở các scenario; kéo để di chuyển, Ctrl + lăn
   chuột để thu phóng, *Vừa khung* để xem toàn bộ.
+- **Theme ▾**: *IDE theme* (theo màu của IDE), *Colour per specification* (mỗi specification
+  và scenario của nó một màu), *Paper*, *Night*, *Outline* (đen trắng để in). Theme được nhớ
+  cho lần mở sau và ảnh xuất ra theo đúng theme đang dùng.
 - **Export ▾ → PNG image / SVG image**: lưu **toàn bộ** bản đồ đang hiển thị (theo bộ lọc, trạng
   thái thu gọn hiện tại — không chỉ phần trong khung nhìn) thành ảnh qua hộp thoại lưu của IDE.
   PNG nét gấp đôi màn hình để dán vào tài liệu / slide / chat; SVG để phóng to tuỳ ý hoặc chỉnh sửa.
@@ -250,7 +266,7 @@ WebAssembly component written in Rust. No language server is needed.
   `<file:…>` parameters, inline tables and `"""` blocks in place; run the specification on
   the row shown (`--table-rows`).
 - **Mind map**: a tool window with the project's specifications and their scenarios as a
-  two-level mind map, with search by name (case and accent insensitive), tag filter (any /
+  two-level mind map drawn left to right, with colour themes, with search by name (case and accent insensitive), tag filter (any /
   all), open, run, fold, pan and zoom.
 - **Experimental Gauge features**: `allow_multiline_step`,
   `allow_filtered_parallel_execution` (`--only`), `enable_multithreading`.

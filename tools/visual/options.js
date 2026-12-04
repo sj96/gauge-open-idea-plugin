@@ -39,15 +39,18 @@ const PROJECT = path.join(__dirname, "shop");
 
   await page.waitForSelector(".groups");
   check("Opens on the configuration's arguments", (await command()) === HEAD && effects.filter((e) => e.patch).length === 0, await command());
-  await shot("1-first-open", "Opens Run › Edit Configurations… and selects “Gauge: Specifications”.", "The options of gauge run as fields, each with its flag, and the command the configuration executes. Nothing is changed by opening it.");
+  const firstOpen = await page.evaluate(() => ({ fields: [...document.querySelectorAll(".field[data-key]")].map((el) => el.dataset.key), tall: Math.round(document.querySelector(".groups").getBoundingClientRect().bottom), asked: window.__height ?? 0 }));
+  check("Short: three options and “More options”, in under 240 px", firstOpen.fields.join() === "environments,tags,parallel" && firstOpen.tall < 240 && (await page.locator(".more").innerText()).includes("More options"), JSON.stringify(firstOpen));
+  await shot("1-first-open", "Opens Run › Edit Configurations… and selects “Gauge: Specifications”.", "The command the configuration executes, and the three options most runs need: environments, tags, parallel. The rest is folded under “More options”. Nothing is changed by opening it.");
 
   // Scenario A: writing a data-driven scenario, wants each try to be quick.
+  await page.click('[data-act="more"]');
   await page.fill('[data-field="tableRows"]', "1-3");
   await page.fill('[data-field="tags"]', "!slow");
   await page.waitForTimeout(600);
   check("Typing keeps the focus and updates the command", (await command()) === `${HEAD} --tags '!slow' --table-rows 1-3`, await command());
   check("The IDE's configuration gets the arguments", (await args()) === "run --simple-console --verbose --hide-suggestion --tags !slow --table-rows 1-3", await args());
-  await shot("2-rows-and-tags", "Types rows 1-3 and tags !slow.", "The command line follows; the configuration the IDE keeps has the same arguments (it saves them on OK/Apply).");
+  await shot("2-rows-and-tags", "Opens “More options”, types rows 1-3, and tags !slow.", "The command line follows; the configuration the IDE keeps has the same arguments (it saves them on OK/Apply).");
 
   // Scenario B: the smoke suite on staging, as fast as the machine allows.
   await page.fill('[data-field="tableRows"]', "");
@@ -102,7 +105,7 @@ const PROJECT = path.join(__dirname, "shop");
   await dark.page.waitForSelector(".groups");
   await dark.page.waitForTimeout(400);
   await dark.page.screenshot({ path: path.join(OUT, "8-narrow-dark.png") });
-  steps.push({ name: "8-narrow-dark", does: "A narrow dialog (620 px), dark scheme.", sees: "The groups stack; nothing is cut off." });
+  steps.push({ name: "8-narrow-dark", does: "A narrow dialog (620 px), dark scheme.", sees: "One option per line still; “More options” opens by itself only when the configuration uses one of them (here it does not)." });
   check("No script errors", errors.length + dark.errors.length === 0, [...errors, ...dark.errors].join("; "));
   await dark.page.context().close();
   await page.context().close();

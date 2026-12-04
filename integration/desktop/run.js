@@ -132,8 +132,16 @@ const inPage = async (s, page, work) => {
     await s.frame(null);
   }
 };
+/** The Project view, shown: a window that just opened restores its tool windows a moment later. */
+const showProject = async (s) => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.getBoundingClientRect().width > 0);")) return;
+    if (!(await onScreen(s, '[data-toolwindow="project"]'))) await s.click('[data-stripe-button="project"]').catch(() => {});
+    await sleep(1500);
+  }
+};
 const openFile = async (s, folders, file) => {
-  if (!(await onScreen(s, '[data-toolwindow="project"]'))) await s.click('[data-stripe-button="project"]');
+  await showProject(s);
   for (const name of [...folders, file]) {
     if (name !== file && (await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === arguments[0] && e.getAttribute('aria-expanded') === 'true');", name))) continue;
     await until(`${name} in the Project tree`, () => s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === arguments[0]);", name), 20000).catch(async (error) => {
@@ -150,11 +158,28 @@ const openFile = async (s, folders, file) => {
   }
   await s.wait(".cm-content");
 };
+/** The middle of a row of the Project tree. */
+const projectRow = async (s, name) => {
+  await until(`${name} in the Project tree`, () => s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === arguments[0]);", name), 20000);
+  await s.run("[...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]).scrollIntoView({ block: 'nearest' });", name);
+  return s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
+};
+/** The lines of the console of the Run tool window, as drawn. */
+const consoleLines = (s) => s.run("return [...document.querySelectorAll('[data-toolwindow=run] [data-index]')].map((e) => e.textContent);");
+/** The Run tool window with its test tree complete: passed tests are hidden until asked for. */
+const runTree = async (s) => {
+  await until("the totals of the run", async () => /passed|fail/.test(await text(s, '[data-toolwindow="run"]')), 30000).catch(() => {});
+  if ((await text(s, '[data-toolwindow="run"]')).includes("Passed tests are hidden") || !(await s.run("return [...document.querySelectorAll('[data-toolwindow=run] [role=treeitem]')].length;"))) {
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+  }
+  await sleep(1200);
+  return text(s, '[data-toolwindow="run"]');
+};
 /** What Gauge's json-report says of the last run. */
 const jsonReport = () => {
   const report = JSON.parse(fs.readFileSync(REPORT, "utf8"));
   const scenarios = report.specResults.flatMap((spec) => spec.scenarios.map((sc) => ({ spec: spec.specHeading, file: path.relative(PROJECT, spec.fileName), name: sc.scenarioHeading, status: sc.executionStatus })));
-  return { passed: report.passedScenariosCount, failed: report.failedScenariosCount, skipped: report.skippedScenariosCount, scenarios: scenarios.filter((sc) => sc.status !== "skipped") };
+  return { files: [...new Set(report.specResults.map((spec) => path.relative(PROJECT, spec.fileName)))].sort(), passed: report.passedScenariosCount, failed: report.failedScenariosCount, skipped: report.skippedScenariosCount, scenarios: scenarios.filter((sc) => sc.status !== "skipped") };
 };
 /** Waits for the run that is starting now to write its report, and for the IDE to show its end. */
 const finished = async (s, since) => {
@@ -308,6 +333,8 @@ async function main() {
 
     // ------------------------------------------------------------ D3
     heading("D3", "A specification in the editor", "Opening a .spec file: colours tell headings, tags, parameters and tables apart; each scenario can be run from the gutter; each step shows whether it has an implementation.");
+    await s.wait(stripe("specs"), null, 30000);
+    await sleep(2500);
     await closePane(s, "specs");
     await openFile(s, ["specs", "orders"], "checkout.spec");
     await s.wait("button.cm-plugin-gutter-action", null, 30000);
@@ -344,6 +371,24 @@ async function main() {
       "hover",
     );
     await s.hover(700, 20);
+    const csvAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('table:')); const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const i = n.textContent.indexOf('customers'); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 6); const b = r.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; } } return null;");
+    await s.clickAt(csvAt[0], csvAt[1], { keys: [KEY.control] });
+    await s.wait("[role=tab][aria-selected=true]", "customers.csv", 10000).catch(() => {});
+    await sleep(800);
+    const csvTab = await text(s, "[role=tab][aria-selected=true]");
+    const csvText = await text(s, ".cm-content");
+    await step(
+      s,
+      "Hold **Ctrl** and click the file name in `table: customers.csv` (line 4 of the specification).",
+      [
+        ["The data file opens in the editor, ready to edit", csvTab.includes("customers.csv"), csvTab || "no tab"],
+        ["It is the file of the project (its header row is name, tier, total)", /name\s*,\s*tier\s*,\s*total/.test(csvText), csvText.slice(0, 120)],
+      ],
+      "ctrl-click-data-file",
+    );
+    await s.clickText("checkout.spec", "[role=tab]");
+    await s.wait("[role=tab][aria-selected=true]", "checkout.spec", 10000);
+    await sleep(600);
 
     // ------------------------------------------------------------ D4
     heading("D4", "Preview mode", "The same file as its reader sees it: values of the data table filled in, a row to choose. Beside the code, or in a tab of its own with a switch back to the code.");
@@ -379,6 +424,23 @@ async function main() {
       ],
       "preview-next-row",
     );
+    const one = await inPage(s, "preview", async () => {
+      const closed = { record: await count(s, ".rowbar .record"), table: await count(s, "table.pick") };
+      await s.click(".rowbar .btn.toggle");
+      await sleep(800);
+      return { closed, open: { record: await count(s, ".record"), table: await count(s, ".rowbar table.pick"), chosen: await text(s, "tr.sel") } };
+    });
+    await step(
+      s,
+      "Press **▸ All rows** in the row bar.",
+      [
+        ["Before: only the chosen row is shown (its values), not the table", one.closed.record === 1 && one.closed.table === 0, JSON.stringify(one.closed)],
+        ["After: the table takes the place of the chosen row's values — never both", one.open.record === 0 && one.open.table === 1, JSON.stringify(one.open)],
+        ["The chosen row (2, Binh) is the marked row of the table", one.open.chosen.includes("Binh"), one.open.chosen],
+      ],
+      "preview-all-rows",
+    );
+    await inPage(s, "preview", () => s.click(".rowbar .btn.toggle"));
     await closePane(s, "preview-panel");
     await s.click("[role=tab][aria-selected=true]", "checkout.spec", { button: 2 });
     await s.clickText("Open With", "[role=menuitem], [role=menu] *");
@@ -464,6 +526,32 @@ async function main() {
       ],
       "failed-test-log",
     );
+    const lines = await consoleLines(s);
+    const wrapOf = () => s.run("const c = document.querySelector('[data-toolwindow=run] [data-index]'); let e = c; while (e && !/console/i.test(e.className || '')) e = e.parentElement; return e ? [getComputedStyle(c).whiteSpace, /wrap/i.test(e.className)] : null;");
+    const toggle = async (label) => {
+      const css = `[data-toolwindow="run"] button[aria-label="${label}"], [data-toolwindow="run"] button[title="${label}"]`;
+      if (await count(s, css)) return s.click(css);
+      // A narrow toolbar keeps the two under "More".
+      await s.click('[data-toolwindow="run"] button[aria-label="More"], [data-toolwindow="run"] button[title="More"]').catch(() => {});
+      await s.clickText(label, "[role=menuitem], [role=menuitemcheckbox], [role=menu] *");
+    };
+    const wrapBefore = await wrapOf();
+    await toggle("Soft-Wrap").catch(() => {});
+    await sleep(800);
+    const wrapAfter = await wrapOf();
+    const scrollButton = await s.run("const b = [...document.querySelectorAll('[data-toolwindow=run] button')].find((b) => /Scroll to End/.test(b.getAttribute('aria-label') || b.title || '')); return b ? [b.getAttribute('aria-pressed'), b.getAttribute('aria-checked'), b.className].join('|') : '';");
+    await step(
+      s,
+      "Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it).",
+      [
+        ["Each line Gauge printed is one line of the console: no empty line between them", lines.length >= 4 && lines.filter((l) => l.trim() === "").length === 0, JSON.stringify(lines.slice(0, 12))],
+        ["No line starts with indentation or holds a tab", lines.every((l) => l === l.trimStart() && !l.includes("\t")), JSON.stringify(lines.filter((l) => l !== l.trimStart() || l.includes("\t")).slice(0, 5))],
+        ["The steps are there as text: “* Refund \"700\"”", lines.some((l) => l.startsWith("* Refund \"700\"")), JSON.stringify(lines.slice(0, 12))],
+        ["Soft-Wrap switches the console from one long line to wrapped lines", !!wrapBefore && !!wrapAfter && wrapBefore[0] !== wrapAfter[0] && /wrap/.test(wrapAfter[0]), `${JSON.stringify(wrapBefore)} → ${JSON.stringify(wrapAfter)}`],
+        ["The toolbar has the IDE's Scroll to End switch", scrollButton !== "", scrollButton || "not on the toolbar"],
+      ],
+      "console-lines-and-wrap",
+    );
     let html = "";
     await step(
       s,
@@ -500,20 +588,65 @@ async function main() {
     );
 
     // ------------------------------------------------------------ D7
-    heading("D7", "Run options in Edit Configurations", "The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.");
+    heading("D7", "Run or debug what is selected in the Project view", "Several files, or a folder: select them in the Project view as for any other IDE action, right-click, Run or Debug. One run of the IDE (its Run tool window, test tree, Rerun and Stop) for all of them.");
+    {
+      await showProject(s);
+      const a = await projectRow(s, "checkout.spec");
+      await s.clickAt(a[0], a[1]);
+      const b = await projectRow(s, "account");
+      await s.clickAt(b[0], b[1], { keys: [KEY.control] });
+      await sleep(500);
+      const marked = await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem][aria-selected=true]')].map((e) => e.innerText.trim());");
+      await s.clickAt(b[0], b[1], { button: 2 });
+      await s.wait("[role=menu]", "Run Gauge Specifications", 10000).catch(() => {});
+      const menu = await text(s, "[role=menu]");
+      await step(
+        s,
+        "In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.",
+        [
+          ["Both are selected", marked.includes("checkout.spec") && marked.includes("account"), marked.join(" | ")],
+          ["The menu offers **Run Gauge Specifications** and **Debug Gauge Specifications**, directly (not in a submenu)", menu.includes("Run Gauge Specifications") && menu.includes("Debug Gauge Specifications"), menu.replace(/\s+/g, " ").slice(0, 500)],
+        ],
+        "project-view-menu",
+      );
+      since = Date.now();
+      await s.clickText("Run Gauge Specifications", "[role=menuitem], [role=menu] *");
+      await finished(s, since).catch(() => {});
+      ran = await runTree(s);
+      report = jsonReport();
+      await step(
+        s,
+        "Choose **Run Gauge Specifications**.",
+        [
+          ["Gauge ran exactly the selection — the file and the folder's specification (json-report)", report.files.join() === "specs/account/login.spec,specs/orders/checkout.spec", report.files.join()],
+          ["One run in the IDE's Run tool window, with both specifications in its test tree", ran.includes("Gauge: Specifications") && ran.includes("Checkout") && ran.includes("Login") && !ran.includes("Refund"), ran.slice(0, 400)],
+          ["The tree's totals are the json-report's", new RegExp(`\\b${report.passed} passed`).test(ran), `${report.passed} passed in the report; ${ran.slice(0, 200)}`],
+        ],
+        "run-selection",
+      );
+    }
+
+    // ------------------------------------------------------------ D8
+    heading("D8", "Run options in Edit Configurations", "The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.");
     const mainWindow = await s.cmd("GET", "/window");
     await action(s, "run.editConfigs", `plugin:${PLUGIN}:gauge.run`);
     await sleep(2500);
     const dialogWindows = await s.windows();
     if (dialogWindows.length > 1) await s.window(dialogWindows.find((handle) => handle !== mainWindow));
     await s.wait("body", "Gauge: Specifications", 20000);
+    let compact = {};
     const form = await inPage(s, "run", async () => {
       await s.wait(".command", null, 20000);
       await sleep(600);
       const before = await text(s, ".command .line");
+      const fields = await s.run("return [...document.querySelectorAll('.field[data-key]')].map((e) => e.dataset.key);");
+      const tall = await s.run("return Math.round(document.querySelector('.groups').getBoundingClientRect().bottom);");
+      compact = { fields, tall, more: await text(s, ".more") };
       await s.click('[data-field="tags"]');
       await s.keys("smoke");
       await sleep(1500);
+      await sleep(800);
+      compact.inView = await s.run("const r = document.querySelector('.more').getBoundingClientRect(); return r.bottom <= window.innerHeight + 1;");
       return { before, after: await text(s, ".command .line"), all: await body(s) };
     });
     const dialog = await body(s);
@@ -523,6 +656,8 @@ async function main() {
       [
         ["The IDE's Run/Debug Configurations dialog lists Gauge's configurations", ["Gauge: Specifications", "Gauge: Failed Scenarios", "Gauge: Debug Specifications"].every((n) => dialog.includes(n)), dialog.slice(0, 500)],
         ["The plugin's form is inside it, showing the command the configuration executes", form.before.startsWith("gauge run --simple-console --verbose"), form.before],
+        ["The form is short: environments, tags, parallel — the rest folded under “More options”", (compact.fields ?? []).join() === "environments,tags,parallel" && compact.tall < 260 && /More options/.test(compact.more ?? ""), JSON.stringify(compact)],
+        ["After typing (the command line wraps to one more line) “More options” is still in view, not cut off", compact.inView === true, JSON.stringify(compact.inView)],
         ["The environments and tags of the project are offered", form.all.includes("default") && form.all.includes("smoke") && form.all.includes("regression"), form.all.slice(0, 300)],
         ["Typing the tag puts `--tags smoke` on the command line", form.after.includes("--tags smoke") && !form.before.includes("--tags"), form.after],
       ],
@@ -553,24 +688,54 @@ async function main() {
     );
     await closePane(s, "specs");
 
-    // ------------------------------------------------------------ D8
-    heading("D8", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");
+    // ------------------------------------------------------------ D9
+    heading("D9", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");
     await openPane(s, "mindmap");
     const map = await inPage(s, "mindmap", async () => {
       await s.wait(".node.spec", null, 20000);
       await sleep(1200);
-      return { specs: await count(s, ".node.spec"), counts: await text(s, ".counts") };
+      const oneWay = await s.run("const x = (el) => Number(/translate\\(([-\\d.]+)/.exec(el.getAttribute('transform'))[1]); const root = x(document.querySelector('.node.root')); const specs = [...document.querySelectorAll('.node.spec')].map(x); const scs = [...document.querySelectorAll('.node.scenario')].map(x); return specs.every((v) => v > root) && scs.every((v) => v > Math.max(...specs));");
+      return { specs: await count(s, ".node.spec"), counts: await text(s, ".counts"), oneWay };
     });
     await step(
       s,
       "Open the **Gauge Mind Map** tool window.",
       [
         ["The map draws the 4 specifications", map.specs === 4, map.specs],
+        ["It reads one way, left to right: project, then specifications, then scenarios", map.oneWay, ""],
         ["It counts the scenarios shown (7 of 7)", /7 of 7/.test(map.counts), map.counts],
         ["The tool window's button in the side bar shows its icon", await stripeIcon("mindmap"), ""],
       ],
       "mind-map",
     );
+    const themed = await inPage(s, "mindmap", async () => {
+      const bg = () => s.run("return getComputedStyle(document.querySelector('.stage')).backgroundColor;");
+      const before = await bg();
+      await s.click('[data-act="look"]');
+      await s.wait(".drop.look.open .menu");
+      const names = await text(s, ".drop.look .menu");
+      await s.click('[data-look="night"]');
+      await sleep(900);
+      return { before, after: await bg(), names };
+    });
+    await step(
+      s,
+      "Press **Theme ▾** on the map's toolbar and choose **Night**.",
+      [
+        ["Five themes are offered", ["IDE theme", "Colour per specification", "Paper", "Night", "Outline"].every((n) => themed.names.includes(n)), themed.names.replace(/\s+/g, " ")],
+        ["The map changes colours (the IDE itself stays as it was)", themed.before !== themed.after && themed.after === "rgb(15, 27, 45)", `${themed.before} → ${themed.after}`],
+      ],
+      "mind-map-theme",
+    );
+    await closePane(s, "mindmap");
+    await sleep(600);
+    await openPane(s, "mindmap");
+    const kept = await inPage(s, "mindmap", async () => {
+      await s.wait(".node.spec", null, 20000);
+      await sleep(900);
+      return s.run("return document.querySelector('.stage').dataset.look;");
+    });
+    await step(s, "Close the tool window and open it again.", [["The theme chosen is still on (the plugin keeps it in its storage)", kept === "night", kept]], "mind-map-theme-kept");
     const exported = path.join(WORK, "export", "shop-mindmap.png");
     fs.mkdirSync(path.dirname(exported), { recursive: true });
     await inPage(s, "mindmap", async () => {
@@ -592,13 +757,14 @@ async function main() {
     const png = fs.existsSync(exported) ? fs.readFileSync(exported) : null;
     const size = png ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [0, 0];
     const note = await inPage(s, "mindmap", () => text(s, ".exportnote"));
+    const mapBox = await inPage(s, "mindmap", () => s.run("const b = document.querySelector('svg.map > g').getBBox(); return [Math.round(b.width), Math.round(b.height)];"));
     await step(
       s,
       "Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).",
       [
         ["The IDE's save dialog wrote the file", !!png, exported],
         ["It is a PNG image", !!png && png.subarray(1, 4).toString() === "PNG", ""],
-        ["It holds the whole map at twice the screen's density (wider than the tool window)", size[0] > 1600 && size[1] > 200, `${size[0]}×${size[1]} px`],
+        ["It holds the whole map at twice the screen's density", size[0] >= mapBox[0] * 2 && size[1] >= mapBox[1] * 2 && mapBox[0] > 300, `${size[0]}×${size[1]} px for a map of ${mapBox.join("×")}`],
         ["The map says where the image was saved", note.includes("shop-mindmap.png"), note],
       ],
       "mind-map-exported",
@@ -611,8 +777,11 @@ async function main() {
     }
     await closePane(s, "mindmap");
 
-    // ------------------------------------------------------------ D9
-    heading("D9", "Completion while writing a step", "Typing a step offers the steps the project already has, so wording stays consistent.");
+    // ------------------------------------------------------------ D10
+    heading("D10", "Completion while writing a step", "Typing a step offers the steps the project already has, so wording stays consistent.");
+    await s.clickText("refund.spec", "[role=tab]");
+    await s.wait("[role=tab][aria-selected=true]", "refund.spec", 10000);
+    await sleep(800);
     const end = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* The balance is')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + r.height / 2)];");
     await s.clickAt(end[0], end[1]);
     await s.keys(`${KEY.end}${KEY.enter}* P`);

@@ -20,7 +20,7 @@
     open: new Set(), // expanded concepts, by step path
     shut: new Set(), // special parameters whose content is folded, by step path
     concepts: false,
-    closed: new Set(), // data panels whose table is hidden
+    opened: new Set(), // tables showing every row; the others show the chosen row only
     filters: new Map(), // data panel → filter text
     message: "",
   };
@@ -276,91 +276,126 @@
     );
   };
 
-  /** The row the steps are filled with: it stays in view while the steps scroll. */
-  const rowBar = (data, row, setRow, runRow, runAll) =>
+  // One table is shown one way at a time: as the chosen row (a record), or as all its rows
+  // (the table, where a click chooses). Never both: the same values twice read as two things.
+
+  const sourceEl = (data) =>
+    data.kind === "csv"
+      ? h("span", { class: "src", title: t("Open the file"), onclick: () => open(0, data.file) }, `table: ${data.path}`)
+      : h("span", { class: "src", title: t("Go to line {0}", data.line + 1), onclick: () => open(data.line) }, t("inline table"));
+
+  const filterEl = (id) =>
+    h("input", {
+      class: "filter",
+      type: "search",
+      placeholder: t("Filter rows…"),
+      value: state.filters.get(id) ?? "",
+      dataset: { filter: id },
+      oninput: (e) => {
+        state.filters.set(id, e.target.value);
+        const at = e.target.selectionStart;
+        render();
+        // Drawn again so that the arrows and the count follow: typing goes on.
+        const again = root.querySelector(`input[data-filter="${id}"]`);
+        again?.focus();
+        again?.setSelectionRange(at, at);
+      },
+    });
+
+  const toggleEl = (id, closed) =>
     h(
+      "button",
+      {
+        class: "btn toggle",
+        title: closed ? t("Show every row of the table, to choose one") : t("Show only the chosen row"),
+        onclick: () => {
+          closed ? state.opened.add(id) : state.opened.delete(id);
+          render();
+        },
+      },
+      closed ? `▸ ${t("All rows")}` : `▾ ${t("Chosen row only")}`,
+    );
+
+  const outsideEl = (data, id, row, setRow) => {
+    const kept = matching(data, id);
+    return kept && kept.length && !kept.includes(row)
+      ? h(
+          "div",
+          { class: "more outside" },
+          t("Row {0}, which the steps show, does not match the filter.", row + 1),
+          " ",
+          h("button", { class: "btnlink", onclick: () => setRow(kept[0]) }, t("Go to row {0}", kept[0] + 1)),
+        )
+      : null;
+  };
+
+  /** The data of the specification: it stays in view while the steps scroll. */
+  const rowBar = (data, row, setRow, runRow, runAll) => {
+    const id = "spec";
+    const closed = !state.opened.has(id);
+    const rows = rowsOf(data);
+    return h(
       "div",
-      { class: "rowbar" },
+      { class: `rowbar${closed ? "" : " open"}` },
       h(
         "div",
         { class: "line" },
-        rowNav(data, row, setRow, "spec"),
+        rowNav(data, row, setRow, id),
+        sourceEl(data),
+        h("span", { class: "count", title: t("The specification runs once for each row.") }, count(data)),
         h("span", { class: "spacer" }),
+        rows.length > 8 && !closed ? filterEl(id) : null,
         h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
-        h("button", { class: "btn run all", title: t("Run the specification on every row"), onclick: runAll }, `▶ ${t("All rows")}`),
+        h("button", { class: "btn run all", title: t("Run the specification on every row"), onclick: runAll }, `▶ ${t("All")}`),
+        toggleEl(id, closed),
       ),
-      record(data, row, "spec"),
+      closed
+        ? record(data, row, id)
+        : [
+            outsideEl(data, id, row, setRow),
+            tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) }),
+            truncated(data),
+          ],
+    );
+  };
+
+  /** A table that the steps cannot be filled with yet: it has no rows, or could not be read. */
+  const brokenData = (data, label) =>
+    h(
+      "div",
+      { class: "data closed" },
+      h("div", { class: "datahead" }, h("span", { class: "what" }, label), sourceEl(data)),
+      data.error
+        ? h("div", { class: "more", style: "color: var(--danger)" }, data.error)
+        : h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")),
     );
 
-  /** The data table of the specification or of a scenario, with the row to fill the steps with. */
-  const dataPanel = (data, { id, label, row, setRow, hint, local }) => {
+  /** The data table of a scenario, with the row to fill its steps with. */
+  const dataPanel = (data, { id, label, row, setRow, hint }) => {
     const rows = rowsOf(data);
-    const closed = state.closed.has(id);
-    const source =
-      data.kind === "csv"
-        ? h("span", { class: "src", title: t("Open the file"), onclick: () => open(0, data.file) }, `table: ${data.path}`)
-        : h("span", { class: "src", title: t("Go to line {0}", data.line + 1), onclick: () => open(data.line) }, t("inline table"));
-    const head = h(
-      "div",
-      { class: "datahead" },
-      h("span", { class: "what" }, label),
-      source,
-      data.error ? null : h("span", { class: "count", title: hint }, count(data)),
-      h("span", { class: "spacer" }),
-      rows.length > 8 && !closed
-        ? h("input", {
-            class: "filter",
-            type: "search",
-            placeholder: t("Filter rows…"),
-            value: state.filters.get(id) ?? "",
-            dataset: { filter: id },
-            oninput: (e) => {
-              state.filters.set(id, e.target.value);
-              const at = e.target.selectionStart;
-              render();
-              // Drawn again so that the arrows and the count follow: typing goes on.
-              const again = root.querySelector(`input[data-filter="${id}"]`);
-              again?.focus();
-              again?.setSelectionRange(at, at);
-            },
-          })
-        : null,
-      local && rows.length ? rowNav(data, row, setRow, id) : null,
-      h(
-        "button",
-        {
-          class: "btn toggle",
-          title: closed ? t("Show the table") : t("Hide the table"),
-          onclick: () => {
-            closed ? state.closed.delete(id) : state.closed.add(id);
-            render();
-          },
-        },
-        closed ? `▸ ${t("Show the table")}` : `▾ ${t("Hide the table")}`,
-      ),
-    );
-    const table = () => tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) });
-    const kept = matching(data, id);
-    const outside =
-      kept && kept.length && !kept.includes(row) && !closed
-        ? h(
-            "div",
-            { class: "more outside" },
-            t("Row {0}, which the steps show, does not match the filter.", row + 1),
-            " ",
-            h("button", { class: "btnlink", onclick: () => setRow(kept[0]) }, t("Go to row {0}", kept[0] + 1)),
-          )
-        : null;
+    if (data.error || !rows.length) return brokenData(data, label);
+    const closed = !state.opened.has(id);
     return h(
       "div",
       { class: `data${closed ? " closed" : ""}` },
-      head,
-      outside,
-      data.error ? h("div", { class: "more", style: "color: var(--danger)" }, data.error) : null,
-      !data.error && !rows.length ? h("div", { class: "more" }, t("The table has no rows, so nothing runs on it.")) : null,
-      // A scenario's table that is hidden still says which row its steps are filled with.
-      local && rows.length && closed ? record(data, row, id) : null,
-      closed || data.error || !rows.length ? null : [table(), truncated(data)],
+      h(
+        "div",
+        { class: "datahead" },
+        h("span", { class: "what" }, label),
+        sourceEl(data),
+        h("span", { class: "count", title: hint }, count(data)),
+        h("span", { class: "spacer" }),
+        rows.length > 8 && !closed ? filterEl(id) : null,
+        rowNav(data, row, setRow, id),
+        toggleEl(id, closed),
+      ),
+      closed
+        ? record(data, row, id)
+        : [
+            outsideEl(data, id, row, setRow),
+            tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) }),
+            truncated(data),
+          ],
     );
   };
 
@@ -416,8 +451,10 @@
         "button",
         {
           class: `special${entry?.error ? " bad" : ""}${shown ? " on" : ""}`,
-          title: entry?.error ?? (shown ? t("Hide the content") : t("Show the content")),
-          onclick: () => {
+          title: entry?.error ?? `${shown ? t("Hide the content") : t("Show the content")}${entry?.file ? ` · ${t("Ctrl/Cmd+click: open the file")}` : ""}`,
+          onclick: (e) => {
+            // As in the code editor: with the navigation key held, a click goes to the file.
+            if ((e.ctrlKey || e.metaKey) && entry?.file) return open(0, entry.file);
             shown ? state.shut.add(key) : state.shut.delete(key);
             render();
           },
@@ -606,17 +643,8 @@
         tagsEl(model.tags),
       ),
     );
-    if (model.data) {
-      content.push(
-        dataPanel(model.data, {
-          id: "spec",
-          label: t("Data table"),
-          row: state.row,
-          setRow,
-          hint: t("The specification runs once for each row."),
-        }),
-      );
-    }
+    // With rows the table lives in the bar above; without, it says here why nothing runs on it.
+    if (model.data && !rowsOf(model.data).length) content.push(brokenData(model.data, t("Data table")));
     if (model.contexts.length) {
       content.push(h("div", { class: "section" }, h("h3", null, t("Before every scenario")), stepsEl(model.contexts, specScope, "ctx")));
     }
@@ -658,7 +686,6 @@
                     render();
                   },
                   hint: t("The scenario runs once for each row."),
-                  local: true,
                 })
               : null,
             stepsEl(scenario.steps, scope, id),
@@ -677,9 +704,9 @@
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
-    for (const box of scroll.querySelectorAll(".tablebox")) edges(box);
+    for (const box of root.querySelectorAll(".tablebox")) edges(box);
     // The chosen row stays in sight inside its table.
-    for (const chosen of scroll.querySelectorAll("tr.sel")) {
+    for (const chosen of root.querySelectorAll("tr.sel")) {
       const wrap = chosen.closest(".tablewrap");
       const top = chosen.offsetTop - 26;
       if (top < wrap.scrollTop || top + chosen.offsetHeight > wrap.scrollTop + wrap.clientHeight - 26) {

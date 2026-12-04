@@ -73,10 +73,16 @@ class Session {
     }
   }
 
-  async clickAt(x, y, { button = 0, count = 1 } = {}) {
+  async clickAt(x, y, { button = 0, count = 1, keys = [] } = {}) {
     const actions = [{ type: "pointerMove", duration: 0, x: Math.round(x + this.offset[0]), y: Math.round(y + this.offset[1]) }];
     for (let i = 0; i < count; i += 1) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
-    await this.cmd("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+    const pause = { type: "pause", duration: 60 };
+    // Keys held while clicking (Ctrl+click): pressed before the pointer moves, released after.
+    const held = [...keys.map((value) => ({ type: "keyDown", value })), ...actions.map(() => pause), ...keys.map((value) => ({ type: "keyUp", value }))];
+    const pointer = [...keys.map(() => pause), ...actions, ...keys.map(() => pause)];
+    const sources = [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: pointer }];
+    if (keys.length) sources.unshift({ type: "key", id: "keyboard", actions: held });
+    await this.cmd("POST", "/actions", { actions: sources });
   }
 
   async hover(x, y) {

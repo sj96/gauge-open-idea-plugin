@@ -221,16 +221,19 @@ h3 {
   font-weight: 600;
   color: var(--fg-strong);
 }
-.datahead .src {
+.datahead .src,
+.rowbar .src {
   font-family: var(--font-mono);
   font-size: 0.92em;
   color: var(--link);
   cursor: pointer;
 }
-.datahead .src:hover {
+.datahead .src:hover,
+.rowbar .src:hover {
   text-decoration: underline;
 }
-.datahead .count {
+.datahead .count,
+.rowbar .count {
   color: var(--fg-muted);
   font-size: 0.92em;
 }
@@ -769,7 +772,8 @@ td.hot {
 .tablebox.more-left .edge.left {
   display: flex;
 }
-.datahead .filter {
+.datahead .filter,
+.rowbar .filter {
   flex: 1 1 9em;
   min-width: 7em;
   max-width: 22em;
@@ -810,4 +814,17 @@ td.hot {
 .bar .seg button {
   padding-left: 7px;
   padding-right: 7px;
+}
+
+/* The bar holds the specification's data: the chosen row, or every row to choose from. */
+.rowbar.open .tablebox {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.rowbar .more {
+  padding: 0 2px;
+}
+.data.closed > .record {
+  border-bottom: 0;
 }

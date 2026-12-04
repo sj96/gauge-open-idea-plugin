@@ -217,8 +217,12 @@ impl Console {
             }
         }
         if !trimmed.is_empty() {
-            let line = text.strip_prefix("      ").unwrap_or(text);
-            events.push(PluginTestEvent::Output(TestOutput { id: test.id.clone(), text: format!("{line}\n") }));
+            // One event, one line of the console: the IDE ends every event with a new line
+            // itself, so none is sent (it would show as an empty line after each one). The
+            // text is as the runner printed it, without the indentation and the tabs Gauge
+            // lays its own report out with.
+            let line = trimmed.split('\t').map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+            events.push(PluginTestEvent::Output(TestOutput { id: test.id.clone(), text: line }));
         }
     }
 
@@ -389,11 +393,17 @@ mod tests {
         let place = failed.location.as_ref().unwrap();
         assert_eq!((place.path.as_str(), place.range.start.line), ("/p/specs/orders/refund.spec", 16));
         // The steps and what the runner printed are the output of the scenario.
-        let output: String = events
+        let output: Vec<&str> = events
             .iter()
             .filter_map(|e| if let PluginTestEvent::Output(o) = e { Some(o.text.as_str()) } else { None })
             .collect();
-        assert!(output.contains("* Sign in as \"An\"\nsigned in as An\n"));
+        // A line each, as printed: no indentation in front, no line break of its own (the
+        // IDE ends each with one; a second would show as an empty line).
+        assert!(output.windows(2).any(|w| w == ["* Sign in as \"An\"", "signed in as An"]), "{output:?}");
+        assert!(
+            output.iter().all(|line| !line.is_empty() && *line == line.trim() && !line.contains(['\n', '\t'])),
+            "{output:?}"
+        );
         // What to run again.
         assert_eq!(console.files["Login (specs/admin/login.spec)"], "/p/specs/admin/login.spec");
         let again = &console.scenarios[&("Refund".to_owned(), "Refund more than was paid".to_owned())];

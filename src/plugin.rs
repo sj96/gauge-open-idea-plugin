@@ -38,6 +38,8 @@ pub const PREVIEW_VIEW: &str = "preview";
 pub const PANEL_VIEW: &str = "preview-panel";
 /// The mind map of the specifications: a page of the package (`web/mindmap`).
 pub const MINDMAP_VIEW: &str = "mindmap";
+/// Where the theme of the mind map is kept between sessions.
+const MINDMAP_LOOK: &str = "mindmap.look";
 /// The form of Gauge's run configurations in Run › Edit Configurations…
 pub const RUN_VIEW: &str = "run-config";
 /// The icon of a specification in the tree: the one its file has everywhere in the IDE.
@@ -178,6 +180,34 @@ impl Gauge {
         scenario: bool,
         extra: Vec<String>,
     ) -> Result<Option<String>, Error> {
+        self.start_all(base, std::slice::from_ref(place), scenario, extra)
+    }
+
+    /// What a command of the Project view is about: every file and folder selected there
+    /// (the argument is the first of them), or the one path it was given.
+    fn selection(ctx: &Invocation, arg: Option<&str>) -> Result<Vec<Place>, Error> {
+        let mut paths: Vec<String> = ctx.selected_paths().iter().map(|p| paths::normalize(p)).collect();
+        let first = Self::place(ctx, arg)?;
+        if !paths.contains(&first.path) {
+            // Not run from a selection (the palette, a key): the file in the editor.
+            paths = vec![first.path];
+        }
+        // A folder covers what is selected inside it: Gauge would run those twice.
+        let within = |path: &String| paths.iter().any(|other| other != path && path.starts_with(&format!("{other}/")));
+        let kept: Vec<String> = paths.iter().filter(|path| !within(path)).cloned().collect();
+        Ok(kept.into_iter().map(|path| Place { path, line: None }).collect())
+    }
+
+    /// One run of configuration `base` for all of `places`: the IDE's run, with one tab,
+    /// one test tree, and Rerun / Stop / Rerun Failed for the whole of it.
+    fn start_all(
+        &mut self,
+        base: &str,
+        places: &[Place],
+        scenario: bool,
+        extra: Vec<String>,
+    ) -> Result<Option<String>, Error> {
+        let place = places.first().ok_or_else(not_gauge)?;
         let mut located = self.workspace.locate(&place.path);
         if located.is_none()
             && let Some(project) = host::project_of(&place.path)
@@ -196,15 +226,34 @@ impl Gauge {
         // heading is): they are read now if they were not yet.
         located.gauge.pump(&located.host, Instant::now() + Duration::from_millis(1500));
         let gauge = &*located.gauge;
-        let rel = gauge.relative(&place.path).unwrap_or_default().to_owned();
         let mut args = extra;
-        let whole = rel.is_empty() || rel == "manifest.json";
-        if !whole && !matches!(base, run::FAILED | run::REPEAT | run::VALIDATE) {
+        let several = places.len() > 1;
+        let mut skipped = 0;
+        let mut whole = false;
+        let mut targets = Vec::new();
+        for place in places {
+            // Of a selection, what is in this Gauge project and can be run is run; the rest
+            // (a README, a file of another project) is counted and said.
+            let Some(rel) = gauge.relative(&place.path).map(str::to_owned) else {
+                skipped += 1;
+                continue;
+            };
+            if rel.is_empty() || rel == "manifest.json" {
+                whole = true;
+                continue;
+            }
+            if matches!(base, run::FAILED | run::REPEAT | run::VALIDATE) {
+                continue;
+            }
             let is_dir = located
                 .host
                 .stat(&paths::join(&gauge.prefix, &rel))
                 .is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory);
             if !is_dir && gauge.config.kind_of(&rel) != Some(Kind::Spec) {
+                if several {
+                    skipped += 1;
+                    continue;
+                }
                 return Err(failed("Only specifications can be run.", "Chỉ chạy được file specification."));
             }
             let mut target = rel.clone();
@@ -218,7 +267,27 @@ impl Gauge {
                     target = format!("{rel}:{}", found.heading.line + 1);
                 }
             }
-            args.push(target);
+            targets.push(target);
+        }
+        if several && targets.is_empty() && !whole {
+            return Err(failed(
+                "Nothing to run in the selection: select specifications (.spec) or folders of a Gauge project.",
+                "Không có gì để chạy trong vùng chọn: hãy chọn file specification (.spec) hoặc thư mục của dự án Gauge.",
+            ));
+        }
+        if skipped > 0 {
+            let body = format!(
+                "{skipped} {}",
+                tr(
+                    "selected item(s) are not specifications of this Gauge project and were left out.",
+                    "mục đã chọn không phải specification của dự án Gauge này nên bị bỏ qua."
+                )
+            );
+            host::notify(NotificationLevel::Info, "Gauge", &body);
+        }
+        // The whole project selected with something of it: the whole project.
+        if !whole {
+            args.extend(targets);
         }
         let id = run::config_id(base, &gauge.prefix);
         let (_, debugger) = run::debugging(&gauge.config.runner);
@@ -590,7 +659,12 @@ impl Gauge {
                 let mut reply = match view {
                     RUN_VIEW => self.run_form_model(&message, ctx)?,
                     PREVIEW_VIEW | PANEL_VIEW => self.preview_model(view == PANEL_VIEW, ctx)?,
-                    _ => self.mindmap_model(ctx)?,
+                    _ => {
+                        let mut model = self.mindmap_model(ctx)?;
+                        // The theme of the map, as the user left it: a page keeps nothing itself.
+                        model["look"] = json!(host::storage::get(MINDMAP_LOOK).ok().flatten());
+                        model
+                    }
                 };
                 reply["op"] = json!("data");
                 reply["id"] = message["id"].clone();
@@ -599,6 +673,14 @@ impl Gauge {
                     let large = tr("There is too much to show.", "Quá nhiều dữ liệu để hiển thị.");
                     let reply = json!({ "op": "data", "id": message["id"], "lang": host::locale(), "error": large });
                     host::post_view_message(view, &reply.to_string())?;
+                }
+                Ok(())
+            }
+            "look" if view == MINDMAP_VIEW => {
+                let look = message["look"].as_str().unwrap_or_default();
+                // Only a name comes from the page; what the name means is the page's.
+                if !look.is_empty() && look.len() <= 32 && look.chars().all(|c| c.is_ascii_lowercase()) {
+                    host::storage::set(MINDMAP_LOOK, look)?;
                 }
                 Ok(())
             }
@@ -670,7 +752,10 @@ impl Plugin for Gauge {
     fn run_command(&mut self, id: &str, ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
         let whole = |path: String| Place { path, line: None };
         match id {
-            "run-file" | "run-folder" | "run-item" => {
+            // Project view and editor tab: everything selected there, in one run of the IDE.
+            "run-selection" | "run-folder" => self.start_all(run::RUN, &Self::selection(ctx, arg)?, false, Vec::new()),
+            "debug-selection" => self.start_all(run::DEBUG, &Self::selection(ctx, arg)?, false, Vec::new()),
+            "run-file" | "run-item" => {
                 let place = Self::place(ctx, arg)?;
                 let scenario = id == "run-item" && place.line.is_some();
                 self.start(run::RUN, &place, scenario, Vec::new())
