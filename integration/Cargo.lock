@@ -1833,9 +1833,12 @@ version = "0.0.0"
 dependencies = [
  "ide-core",
  "ide-host",
+ "ide-language",
  "ide-plugin",
+ "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

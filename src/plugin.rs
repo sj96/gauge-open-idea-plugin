@@ -659,6 +659,10 @@ impl Plugin for Gauge {
         for kind in [
             EventKind::FileOpened,
             EventKind::FileSaved,
+            // Files created, changed or removed in the project (by the IDE or outside it),
+            // and the end of a run: the tree and the pages show the project as it is now.
+            EventKind::FilesChanged,
+            EventKind::RunExited,
             EventKind::ProjectClosed,
             EventKind::SettingsChanged,
             // The preview tool window follows the focused editor and what is typed there.
@@ -821,10 +825,22 @@ impl Plugin for Gauge {
                     self.cache = None;
                     refresh = true;
                 }
-                Event::FileOpened(path) | Event::FileSaved(path) => {
+                Event::FileOpened(path) => {
                     let path = paths::normalize(path);
                     if self.workspace.knows(&path) != Some(false) {
                         self.settle(&path);
+                    }
+                }
+                // Saved in the IDE: what the plugin knows of the file is read again at
+                // once, without waiting for the file watcher.
+                Event::FileSaved(path) => {
+                    let path = paths::normalize(path);
+                    if self.workspace.knows(&path) != Some(false) {
+                        self.settle(&path);
+                        let batch = openidea_plugin::FilesChanged { modified: vec![path], ..Default::default() };
+                        self.workspace.files_changed(&batch);
+                        self.cache = None;
+                        refresh = true;
                     }
                 }
                 Event::ProjectClosed(root) => self.workspace.project_closed(root),

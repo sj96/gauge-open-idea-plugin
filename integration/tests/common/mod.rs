@@ -4,7 +4,7 @@
 //! `plugin.toml`, `dist/plugin.wasm` and the files the package ships are used.
 #![allow(dead_code)]
 
-use ide_host::plugins::{Consent, HostWorkspace, PluginEvent, PluginHost, set_editor_providers};
+use ide_host::plugins::{CommandAnswer, Consent, HostWorkspace, PluginEvent, PluginHost, set_editor_providers};
 use ide_host::{Host, HostConfig};
 use ide_plugin::{EditorContext, Invocation, Limits, ProviderDocument, ViewEvent};
 use serde_json::Value;
@@ -16,8 +16,18 @@ pub const ID: &str = "sj96.gauge";
 pub const WINDOW: &str = "main";
 
 /// What the package ships, as `openidea-plugin pack` takes it.
-const PACKAGE: &[&str] =
-    &["plugin.toml", "settings.schema.json", "README.md", "dist", "icons", "languages", "snippets", "templates", "mcp", "web"];
+const PACKAGE: &[&str] = &[
+    "plugin.toml",
+    "settings.schema.json",
+    "README.md",
+    "dist",
+    "icons",
+    "languages",
+    "snippets",
+    "templates",
+    "mcp",
+    "web",
+];
 
 pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().unwrap()
@@ -63,26 +73,22 @@ pub struct Ide {
 
 impl Ide {
     /// Call inside a tokio runtime (`#[tokio::test(flavor = "multi_thread")]`).
-    pub fn start() -> Self {
+    pub async fn start() -> Self {
+        Self::start_with(true).await
+    }
+
+    /// A project the user has not trusted yet (Restricted Mode).
+    pub async fn start_untrusted() -> Self {
+        Self::start_with(false).await
+    }
+
+    async fn start_with(trusted: bool) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let root = base.join("shop");
         copy_dir(&repo().join("tools/visual/shop"), &root);
         let package = base.join("package");
         stage_package(&package);
-
-        let host = Arc::new(Host::new(HostConfig {
-            config_dir: base.join("config"),
-            data_dir: base.join("data"),
-            local_data_dir: base.join("local"),
-            languages: Arc::new(ide_language::LanguageRegistry::load(None).unwrap()),
-            syntax: Arc::default(),
-            sink_for: Box::new(|_| Arc::new(ide_core::NullSink)),
-            owner: |w| w,
-            runtime: tokio::runtime::Handle::current(),
-            project_environment: false,
-        }));
-        host.open_project(WINDOW, &root).unwrap();
 
         let events: Arc<Mutex<Vec<Value>>> = Arc::default();
         let seen = events.clone();
@@ -93,9 +99,30 @@ impl Ide {
             }
             seen.lock().unwrap().push(value);
         };
-        let limits = Limits { edit_soft: Duration::from_secs(5), edit_hard: Duration::from_secs(10), ..Default::default() };
+        let limits =
+            Limits { edit_soft: Duration::from_secs(5), edit_hard: Duration::from_secs(10), ..Default::default() };
         let plugins = Arc::new(PluginHost::new(base.join("plugins"), Arc::new(sink), limits).unwrap());
+
+        // The languages plugins declare join the IDE's own, as in the desktop app.
+        let mut languages = ide_language::LanguageRegistry::load(None).unwrap();
+        languages.attach_plugins(plugins.language_store().clone());
+        let host = Arc::new(Host::new(HostConfig {
+            config_dir: base.join("config"),
+            data_dir: base.join("data"),
+            local_data_dir: base.join("local"),
+            languages: Arc::new(languages),
+            syntax: Arc::default(),
+            sink_for: Box::new(|_| Arc::new(ide_core::NullSink)),
+            owner: |w| w,
+            runtime: tokio::runtime::Handle::current(),
+            project_environment: false,
+        }));
+        host.open_project(WINDOW, &root).unwrap();
+        if trusted {
+            host.set_project_trust(&root, true, false).await.unwrap();
+        }
         plugins.set_workspace(Some(Arc::new(HostWorkspace(Arc::downgrade(&host)))));
+        host.set_plugin_host(&plugins);
         set_editor_providers(Some(&plugins));
         plugins.install_from_dir(&package, &Consent::all()).expect("the IDE refuses the package");
 
@@ -103,6 +130,8 @@ impl Ide {
         let gauge_log = base.join("gauge-calls.log");
         let stub = repo().join("integration/fixtures/gauge");
         plugins.choose_program(ID, "process:gauge", Some(&root), Some(&stub)).expect("approve gauge");
+        // The IDE asks for the run configurations when it lists them.
+        plugins.refresh_run_configurations(&root);
         Self { host, plugins, root, events, gauge_log, _tmp: tmp }
     }
 
@@ -118,6 +147,33 @@ impl Ide {
     pub fn doc(&self, rel: &str) -> ProviderDocument {
         let language = if rel.ends_with(".cpt") { "gauge-concept" } else { "gauge" };
         ProviderDocument { path: self.path(rel), language: language.into(), version: 1, text: self.text(rel) }
+    }
+
+    /// The user opens a file in an editor tab.
+    pub async fn open(&self, rel: &str) -> ide_core::DocId {
+        ide_host::ops::doc::doc_open(&self.host, WINDOW, self.path(rel)).await.unwrap().id
+    }
+
+    /// The user types `text` at the end of an open file and saves it; the window then
+    /// tells the plugins, as the frontend does.
+    pub async fn append_and_save(&self, rel: &str, text: &str) {
+        let doc = self.open(rel).await;
+        let project = self.host.project(WINDOW).unwrap();
+        let lines = self.text(rel).split('\n').count() as u32;
+        let end = ide_core::Pos::new(lines, 0);
+        let edit = ide_core::TextEdit { range: ide_core::Range::new(end, end), new_text: text.into() };
+        project.documents.apply_edits(doc, &[edit]).unwrap();
+        ide_host::ops::doc::doc_save(&self.host, WINDOW, doc).await.unwrap();
+        assert!(self.text(rel).ends_with(text), "the file was not saved");
+        let saved = ide_plugin::WorkbenchEvent::FileSaved(self.path(rel).to_string_lossy().into_owned());
+        self.deliver(vec![saved]);
+    }
+
+    /// Workbench events as the window reports them, delivered before this returns.
+    pub fn deliver(&self, events: Vec<ide_plugin::WorkbenchEvent>) {
+        self.plugins.post_window_events(WINDOW, events, None);
+        self.plugins.flush_events();
+        assert!(self.plugins.wait_events(Duration::from_secs(10)), "the events were not delivered");
     }
 
     /// What the window knows when the user acts: the project, and the focused editor with
@@ -139,6 +195,47 @@ impl Ide {
         self.plugins.run_command(ID, id, arg, invocation).unwrap_or_else(|e| panic!("command {id}: {e:?}"))
     }
 
+    /// A command that starts a run: the plugin asks the window to start it and waits. The
+    /// window's answer is given here; what the window was asked to run is returned
+    /// (`config.command`, `config.args`, `debug`, ...), or the error the user would see.
+    pub fn run_request(&self, id: &str, arg: Option<&str>, invocation: Invocation) -> Result<Value, String> {
+        self.request(move |plugins| plugins.run_command(ID, id, arg, invocation).map(|_| ()))
+    }
+
+    /// The same for something done in a web page of the plugin (its ▶ buttons).
+    pub fn page_run_request(&self, view: &str, message: Value, invocation: Invocation) -> Result<Value, String> {
+        let event = ViewEvent::Message { text: message.to_string() };
+        self.request(move |plugins| plugins.view_event(ID, view, event, invocation))
+    }
+
+    fn request(&self, call: impl FnOnce(&PluginHost) -> ide_core::IdeResult<()> + Send) -> Result<Value, String> {
+        self.clear();
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| call(&self.plugins));
+            let mut found = None;
+            let end = std::time::Instant::now() + Duration::from_secs(20);
+            while found.is_none() && !worker.is_finished() && std::time::Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(20));
+                found = self.events("windowRequest").into_iter().next();
+            }
+            if found.is_none() {
+                found = self.events("windowRequest").into_iter().next();
+            }
+            if let Some(event) = &found {
+                let request = event["requestId"].as_str().unwrap_or_default();
+                if !request.is_empty() {
+                    self.plugins.answer_command(WINDOW, request, CommandAnswer::Value(None));
+                }
+            }
+            let result = worker.join().unwrap();
+            match (found, result) {
+                (Some(event), _) => Ok(event["request"].clone()),
+                (None, Err(e)) => Err(e.message),
+                (None, Ok(())) => Err("nothing was started".into()),
+            }
+        })
+    }
+
     /// Forget the events so far.
     pub fn clear(&self) {
         self.events.lock().unwrap().clear();
@@ -158,7 +255,7 @@ impl Ide {
     pub fn page(&self, view: &str, message: Value, invocation: Invocation) -> Vec<Value> {
         self.clear();
         self.plugins
-            .view_event(ID, view, ViewEvent::Message(message.to_string()), invocation)
+            .view_event(ID, view, ViewEvent::Message { text: message.to_string() }, invocation)
             .unwrap_or_else(|e| panic!("page {view}: {e:?}"));
         self.page_messages(view)
     }
@@ -171,6 +268,19 @@ impl Ide {
             .filter_map(|e| find_view_message(e, view))
             .map(|m| serde_json::from_str(&m).unwrap_or(Value::String(m)))
             .collect()
+    }
+
+    /// The argument run buttons, lenses and markers hand to `run-at`: a place in a file.
+    pub fn place(&self, rel: &str, line: u32) -> String {
+        serde_json::json!({ "line": line, "path": self.path(rel) }).to_string()
+    }
+
+    /// What `gauge run --machine-readable` printed in a sample run of the shop, with the
+    /// paths of this project.
+    pub fn sample_output(&self) -> String {
+        let input = std::fs::read_to_string(repo().join("tools/visual/panels-input.json")).unwrap();
+        let input: Value = serde_json::from_str(&input).unwrap();
+        input["req"]["panels"]["output"].as_str().unwrap().replace("/project", &self.root.to_string_lossy())
     }
 
     pub fn gauge_calls(&self) -> Vec<String> {

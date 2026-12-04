@@ -1,11 +1,11 @@
 id = "sj96.gauge"
 name = "Gauge"
-version = "0.4.0"
+version = "0.4.1"
 description = "Gauge test framework support: highlighting, completion, navigation and refactoring for specifications and concepts, problems as gauge validate reports them, running or debugging specifications with results in the test tree, a data-driven preview of specifications and a mind map of them."
 authors = ["sj96"]
 homepage = "https://github.com/sj96/gauge-open-idea-plugin"
 license = "Apache-2.0"
-change-notes = "0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
+change-notes = "0.4.1 — the Gauge tree, the preview and the mind map follow files as they are saved or changed (the plugin did not ask the IDE for those events). 0.4.0 — Gauge Run Options: the arguments of gauge run as named profiles (environments, tags, table rows, parallel streams and strategy, retries, order, log level, more), with the command line shown as you edit; the active profile applies to every run. 0.3.3 — colours in specifications and concepts: headings, step bullets, parameters, table headers and file references now use token kinds the default schemes draw in colour; hovers show project-relative paths. 0.3.0 — specifications open as code; the preview is a second mode: beside the code (the Preview button of the editor, Ctrl+Alt+P) or alone in a tab (Open With), with a Code button back. 0.2.0 — a preview beside specifications that fills the steps with the chosen row of the data table, and a mind map of specifications and scenarios with tag filter and search. 0.1.0 — first release."
 categories = ["frameworks", "languages", "tools"]
 icon = "icons/gauge.svg"
 icon-dark = "icons/gauge_dark.svg"

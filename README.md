@@ -164,13 +164,22 @@ cargo clippy --all-targets
 | `src/preview.rs` | Dữ liệu cho trang preview: step, bảng, dòng dữ liệu, concept đã mở, nội dung file CSV / text. |
 | `web/preview`, `web/mindmap` | Hai trang giao diện (HTML/CSS/JS thuần, không cần build) chạy trong khung sandbox của IDE. |
 
+## Kiểm thử
+
+- **Unit test** (`cargo test`): logic của plugin với mock host của SDK.
+- **Kiểm thử tích hợp** (`integration/`, xem `integration/README.md`): gói plugin thật
+  (`plugin.toml` + `dist/plugin.wasm` + trang web) được cài vào **backend thật của OpenIDEA**
+  (v0.1.57) và được điều khiển như IDE làm: cài đặt, editor, tool window và trang web, chạy,
+  sự kiện, MCP, giới hạn. `gauge` là script thay thế nên không chạy specification thật.
+- **Kiểm thử giao diện** (`tools/visual/`): các trang web của plugin trong trình duyệt, có ảnh chụp.
+
 ## Giới hạn đã biết
 
 - Run Options chỉ áp dụng cho các lần chạy bắt đầu từ plugin. Chạy cấu hình "Gauge: …" trực
   tiếp từ danh sách Run Configuration của IDE thì không có đối số của profile (host lưu cache
   cấu hình nên plugin không thể đổi đối số ở đó ngay lập tức).
-- Chưa được kiểm thử trong OpenIDEA thật và với `gauge` thật: mã được kiểm bằng unit test
-  với mock host của SDK và đối chiếu với mã nguồn OpenIDEA 0.1.57 và Gauge 1.6.
+- Đã kiểm thử trong backend thật của OpenIDEA 0.1.57 (`integration/`), nhưng chưa trong cửa
+  sổ ứng dụng desktop và chưa với `gauge` thật.
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);
   text ghép từ hằng số hoặc biến không được nhận.
 - Console của lần chạy hiện JSON thô của `--machine-readable`; kết quả đọc ở cây test.

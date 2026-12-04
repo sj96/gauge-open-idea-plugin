@@ -1,0 +1,55 @@
+# Integration tests — the plugin inside OpenIDEA's real backend
+
+Unit tests (`cargo test` at the root) link the plugin's Rust code against the SDK's mock host.
+These tests do not: they take **the package as it ships** (`plugin.toml`, `dist/plugin.wasm`,
+the web pages, icons, languages) and install it into **OpenIDEA's own backend**
+(`ide_host::Host` and `ide_host::plugins::PluginHost`, tag `v0.1.57`) — the code the desktop
+app and `openidea-server` run. The plugin executes as a WASM component in the IDE's sandbox,
+with the IDE's manifest validation, capabilities, project trust, time limits, storage and
+event queue.
+
+```
+cargo build --release --target wasm32-wasip2 && cp target/wasm32-wasip2/release/openidea_plugin_gauge.wasm dist/plugin.wasm
+cd integration && cargo test --no-fail-fast
+```
+
+The first build compiles the IDE's backend (about 20 minutes, 10 GB in `integration/target`);
+later runs take about two minutes. Last results: [`docs/integration/results.txt`](../docs/integration/results.txt).
+
+## What is real and what is not
+
+| | |
+|---|---|
+| Real | manifest validation and install from a directory; the component's link against the host API; the WASM sandbox and its limits; languages joined to the IDE's registry; documents opened, edited and saved by the IDE; the IDE's completion request; project trust (Restricted Mode); run configurations as the IDE lists them; the run request the window receives (program, arguments, environment, working directory); test-result parsing calls; view rendering and page messages; plugin storage on disk; reload, disable, enable; MCP tools |
+| Stand-in | `gauge` is `fixtures/gauge`, a script: **no specification is executed**. The run output parsed is a sample of `gauge run --machine-readable` |
+| Not covered | the desktop window itself (pixels, menus, keymaps as drawn, the web view hosting the pages); a real Gauge runner. The pages are exercised separately in a browser (`tools/visual`) |
+
+## Layers
+
+| Layer | File | Question it answers |
+|---|---|---|
+| 1 Package | `tests/package.rs` | Does the IDE accept the package, without warnings, with every contribution registered and every referenced file shipped? |
+| 2 Editor | `tests/editor.rs`, `tests/editor_requests.rs` | Does a `.spec` open as Gauge, get coloured with kinds the schemes colour, and get structure, folds, completion, hover, navigation, markers, links, problems, run buttons, quick fixes and formatting — also through the IDE's own completion request? |
+| 3 Tool windows and pages | `tests/views.rs` | Is the tree what the project holds? Do the preview, mind map and run-options pages get their data, do their clicks reach the IDE (open in editor, open location), and do run options survive a restart of the plugin? |
+| 4 Running | `tests/run.rs` | What exactly is the IDE asked to start from the gutter, the caret, a file, the project, the preview's row button and the run options — with the active profile? Is Restricted Mode respected? Does run output become test events, and "rerun" the right scenario? |
+| 5 Over time | `tests/lifecycle.rs` | Do a save and a focus change reach the tree and the pages? Do AI agents get the project over MCP? Does the plugin stay within the IDE's limits (no error, crash or slow call) and come back after disable/enable? |
+
+The harness is `tests/common/mod.rs`: `Ide::start()` builds the backend in a temporary
+directory with a copy of the sample project (`tools/visual/shop`), records every event the
+plugin host sends to the window, and answers run requests as the window does.
+
+## Rules for new tests
+
+- Assert on what the IDE receives (events, run requests, rendered views), never on the plugin's internals.
+- Drive the plugin the way the IDE does: open documents with `Ide::open`, save with `Ide::append_and_save`, deliver workbench events with `Ide::deliver`.
+- One behaviour a user would name per test; the test name is that sentence.
+- A feature is not done until it has a test here and, if it has a page, a capture in `tools/visual`.
+
+## Found by these tests (not by the 97 unit tests)
+
+- **The tree, the preview and the mind map did not follow saved files.** The plugin handled
+  "files changed" but never subscribed to it, so the IDE never sent it. Fixed in 0.4.1.
+- A page that asks for its data needs the document open in the IDE; the mock host did not require it.
+- Languages declared by the plugin only apply once joined to the IDE's registry (harness wiring, as the app does).
+- Run Anything suggests specifications only after the project was read by another feature (by design: nothing is read while typing).
+- Rerunning one scenario from the test tree passes the absolute path Gauge reported.
