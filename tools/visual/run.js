@@ -37,7 +37,14 @@ const step = async (view, does, checks, shot) => {
 
 const text = (view, selector) => view.page.locator(selector).first().innerText();
 const stepsText = async (view) => (await view.page.locator(".step .text").allInnerTexts()).join(" | ");
-const last = (view) => JSON.stringify(view.effects[view.effects.length - 1] ?? null);
+// What the plugin asked the IDE to do after the latest click. The reply travels page →
+// plugin → page, so this waits for an effect newer than the one read before.
+const last = async (view) => {
+  const seen = view.seen ?? 0;
+  for (let waited = 0; view.effects.length <= seen && waited < 3000; waited += 25) await new Promise((r) => setTimeout(r, 25));
+  view.seen = view.effects.length;
+  return JSON.stringify(view.effects[view.effects.length - 1] ?? null);
+};
 
 async function preview(browser) {
   let v = await openPage(browser, { view: "preview", project: SHOP, editor: "specs/orders/checkout.spec", width: 640, height: 820 });
@@ -152,20 +159,20 @@ async function preview(browser) {
 
   scenario("P8", "Chạy đúng thứ đang xem, nhảy tới mã nguồn", "Chạy với đúng dòng dữ liệu đang chọn; bấm là tới dòng tương ứng trong file.");
   await page.click(".rowbar .btn.run");
-  const runRow = last(v);
+  const runRow = await last(v);
   await page.locator(".scenario").nth(1).locator(".schead .btn.run").click();
-  const runScenario = last(v);
+  const runScenario = await last(v);
   await step(v, "Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.", [
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
     ["Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:24"), runScenario],
   ]);
   await page.locator(".scenario").nth(1).locator("h2").click();
-  const openScenario = last(v);
+  const openScenario = await last(v);
   await page.locator(".scenario").first().locator(".badge.concept").first().click();
-  const openConcept = last(v);
+  const openConcept = await last(v);
   await page.locator(".scroll").evaluate((el) => el.scrollTo(0, 0));
   await page.locator(".data .src").first().click();
-  const openCsv = last(v);
+  const openCsv = await last(v);
   await step(v, "Bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.", [
     ["Mở spec tại dòng của scenario", openScenario.includes("specs/orders/checkout.spec:24"), openScenario],
     ["Mở file concept tại định nghĩa", openConcept.includes("specs/concepts/shop.cpt:1"), openConcept],
@@ -289,7 +296,7 @@ async function modes(browser) {
     ["Preview giữ nguyên `login.spec`, không báo lỗi", (await text(v, ".bar .title")).includes("login.spec") && (await page.locator(".scenario").count()) === 3, await text(v, ".bar .title")],
   ]);
   await page.locator(".bar .title").click();
-  const back = last(v);
+  const back = await last(v);
   await step(v, "Bấm tên file trên preview.", [
     ["Plugin mở lại `login.spec` trong editor code", back.includes("specs/account/login.spec:1"), back],
   ]);
@@ -319,7 +326,7 @@ async function modes(browser) {
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "preview-rieng-tab");
   await v.page.click(".seg.mode .code");
-  const code = last(v);
+  const code = await last(v);
   await step(v, "Bấm **Code**.", [
     ["Plugin mở `checkout.spec` trong text editor (`open_editor_as_text`)", code.includes('"code":"specs/orders/checkout.spec"'), code],
   ]);
@@ -374,7 +381,7 @@ async function mindmap(browser) {
     ["Thanh chi tiết ghi file:dòng và tag của node đang chọn", /specs\/orders\/refund\.spec:\d+/.test(second), second],
   ], "tim-ten");
   await page.locator(".node.scenario", { hasText: "một phần" }).dblclick();
-  const opened = last(v);
+  const opened = await last(v);
   await step(v, "Bấm đúp scenario `Hoàn tiền một phần`.", [
     ["Mở refund.spec đúng dòng của scenario (dòng 8)", opened.includes("specs/orders/refund.spec:8"), opened],
   ]);
@@ -397,7 +404,7 @@ async function mindmap(browser) {
     ["Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)", allTwo.includes("1 of 15") && (await page.locator(".node.scenario title").first().textContent()).includes("Áp dụng ưu đãi"), allTwo],
   ], "tag-tat-ca");
   await page.click(".tagbar .btn.run");
-  const runTags = last(v);
+  const runTags = await last(v);
   await step(v, "Bấm **▶ Chạy theo tag đã chọn**.", [
     ["Plugin gọi `gauge run --tags \"smoke & payment\"`", runTags.includes("gauge run --tags smoke & payment"), runTags],
   ]);
@@ -406,11 +413,11 @@ async function mindmap(browser) {
   await page.click(".tagbar .btn.clear");
   await page.locator(".node.spec", { hasText: "Mã giảm giá" }).click();
   await page.click(".detail .btn.run");
-  const runSpec = last(v);
+  const runSpec = await last(v);
   await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).hover();
   await page.locator(".node.scenario", { hasText: "Sai mật khẩu" }).locator(".run").click();
   await page.waitForTimeout(150);
-  const runScenario = last(v);
+  const runScenario = await last(v);
   await step(v, "Chọn spec `Mã giảm giá` → **▶ Chạy**; rê lên scenario `Sai mật khẩu` → ▶.", [
     ["Chạy cả spec", runSpec.includes("gauge run specs/orders/discount.spec"), runSpec],
     ["Chạy đúng scenario theo dòng", runScenario.includes("gauge run specs/account/login.spec:7"), runScenario],

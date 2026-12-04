@@ -166,6 +166,12 @@ cargo clippy --all-targets
 
 ## Kiểm thử
 
+**Báo cáo tổng hợp: [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md).** Sau mỗi thay đổi, chạy
+`node tools/test-report.js` (thêm `--quick` để bỏ qua bộ tích hợp): lệnh build plugin, chạy
+mọi bộ test rồi ghi lại file này — tổng số theo từng bộ, từng test đạt/không đạt, nguyên văn
+lỗi, và phần *Since the last report* nêu test nào mới thêm, bị bỏ, vừa sửa được hay vừa hỏng
+so với lần báo cáo trước (`docs/test-report.json` giữ kết quả để so sánh).
+
 - **Unit test** (`cargo test`): logic của plugin với mock host của SDK.
 - **Kiểm thử tích hợp** (`integration/`, xem `integration/README.md`): gói plugin thật
   (`plugin.toml` + `dist/plugin.wasm` + trang web) được cài vào **backend thật của OpenIDEA**
