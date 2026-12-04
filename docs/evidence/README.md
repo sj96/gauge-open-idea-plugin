@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 109/109 điều kiểm tra đạt.
+**Kết quả:** 124/124 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -77,7 +77,8 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Thanh dòng hiện 'Row 1 / 12' và tóm tắt dòng
    - ✅ Context step đã điền email của dòng 1
    - ✅ Step trong scenario đã điền hạng và tên của dòng 1
-   - ✅ Bảng CSV hiện đủ 5 cột và ghi số dòng
+   - ✅ Thanh dòng ghi nguồn và kích thước bảng (12 dòng × 5 cột)
+   - ✅ Chỉ hiện dòng đang chọn (bản ghi); bảng đầy đủ không hiện cùng lúc
    - ✅ Không có lỗi script
 
    ![P1 bước 1](P1-1-mo-spec.png)
@@ -89,7 +90,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 1. **Thao tác:** Bấm ▶ (dòng sau) hai lần.
    - ✅ Đang ở dòng 3
    - ✅ Step dùng dữ liệu dòng 3 (Chi Lê, member, Huế)
-   - ✅ Dòng 3 được tô chọn trong bảng
+   - ✅ Bản ghi trên thanh dòng là dòng 3 (Chi Lê)
 
    ![P2 bước 1](P2-1-dong-3.png)
 
@@ -100,7 +101,8 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![P2 bước 2](P2-2-phim-mui-ten.png)
 
-3. **Thao tác:** Bấm vào dòng 7 trong bảng, rồi gõ 12 vào ô số dòng.
+3. **Thao tác:** Bấm **▸ All rows** để mở bảng, bấm vào dòng 7, rồi gõ 12 vào ô số dòng.
+   - ✅ Mở bảng thì bản ghi biến mất: chỉ còn bảng, dòng 4 đang chọn được tô
    - ✅ Bấm dòng 7 → Khánh Bùi
    - ✅ Gõ 12 → Quỳnh Mai (dòng cuối), nút ▶ bị khoá
    - ✅ Dòng 12 tự cuộn vào khung của bảng
@@ -187,10 +189,11 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
    - ✅ Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5
 
-2. **Thao tác:** Bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.
+2. **Thao tác:** Giữ Ctrl bấm `<file:invoice_note.txt>`; bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.
    - ✅ Mở spec tại dòng của scenario
    - ✅ Mở file concept tại định nghĩa
    - ✅ Mở file CSV
+   - ✅ Giữ Ctrl và bấm `<file:invoice_note.txt>` → mở đúng file đó để sửa
 
 ## P9. Preview theo kịp khi đang sửa spec
 
@@ -207,7 +210,8 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 *Kỳ vọng của người dùng:* Scenario có bảng riêng thì chọn dòng ngay tại scenario đó, không ảnh hưởng scenario khác.
 
-1. **Thao tác:** Mở `discount.spec` (giao diện tối), bấm dòng 3 của bảng trong scenario đầu.
+1. **Thao tác:** Mở `discount.spec` (giao diện tối), bấm **▸ All rows** ở scenario đầu rồi bấm dòng 3 của bảng.
+   - ✅ Lúc mở chỉ thấy dòng đang chọn; mở bảng thì bản ghi nhường chỗ cho bảng
    - ✅ Step của scenario dùng dòng 3: VIP50, 5000000, 50
    - ✅ Scenario không có bảng giữ nguyên giá trị tĩnh
    - ✅ Không có thanh dòng của spec (spec không có bảng)
@@ -229,7 +233,8 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![P11 bước 1](P11-1-ban-ghi-day-du.png)
 
-2. **Thao tác:** Bảng rộng hơn khung: bấm mép **›** bên phải bảng.
+2. **Thao tác:** Bấm **▸ All rows**; bảng rộng hơn khung: bấm mép **›** bên phải bảng.
+   - ✅ Bảng thay cho bản ghi (không hiện cả hai)
    - ✅ Bảng báo còn cột bị khuất bên phải
    - ✅ Sau khi bấm, cột cuối `cart_total` nằm trong khung
    - ✅ Cột số dòng vẫn đứng yên bên trái
@@ -257,11 +262,12 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 ## M1. Nhìn tổng quan dự án
 
-*Kỳ vọng của người dùng:* Mở tool window là đọc được: dự án ở giữa, spec cấp 1, scenario cấp 2, kèm tag.
+*Kỳ vọng của người dùng:* Mở tool window là đọc được theo một chiều trái → phải: dự án, rồi spec, rồi scenario, kèm tag.
 
 1. **Thao tác:** Mở tool window **Gauge Mind Map** (khung dưới, 1400×330).
    - ✅ 6 specification và 15 scenario của dự án mẫu
    - ✅ Đúng 2 cấp node: 6 node spec, 15 node scenario
+   - ✅ Một chiều trái → phải: mọi spec nằm bên phải dự án, mọi scenario nằm bên phải spec của nó
    - ✅ Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung
    - ✅ Có ghi chú khi một phần mindmap nằm ngoài khung
    - ✅ Không có lỗi script
@@ -345,6 +351,43 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Đủ mọi node đang hiển thị, có tên spec
    - ✅ Không kèm nút điều khiển (▶ chạy, nút thu gọn)
    - ✅ Không có lỗi script
+
+## M7. Đổi theme của mindmap
+
+*Kỳ vọng của người dùng:* Chọn màu cho bản đồ ngay trên thanh công cụ; lần mở sau vẫn giữ; ảnh xuất ra theo đúng theme.
+
+1. **Thao tác:** Bấm **Theme ▾** trên thanh công cụ của mindmap.
+   - ✅ Có 5 theme, theme đang dùng (IDE theme) được đánh dấu ✓
+
+   ![M7 bước 1](M7-1-theme-menu.png)
+
+2. **Thao tác:** Chọn **Colour per specification**.
+   - ✅ Mỗi spec một màu nhánh riêng (6 spec → 6 màu đường nối)
+   - ✅ Nền vẫn là nền của IDE
+
+   ![M7 bước 2](M7-2-theme-branches.png)
+
+3. **Thao tác:** Chọn **Paper**.
+   - ✅ Nền bản đồ đổi sang màu giấy; thanh công cụ vẫn theo IDE
+
+   ![M7 bước 3](M7-3-theme-paper.png)
+
+4. **Thao tác:** Chọn **Outline** (đen trắng, để in).
+   - ✅ Nền trắng
+
+   ![M7 bước 4](M7-4-theme-outline.png)
+
+5. **Thao tác:** Chọn **Night**, rồi **Export ▾ → SVG / PNG**.
+   - ✅ Nền bản đồ tối (IDE đang ở giao diện sáng)
+   - ✅ Ảnh xuất ra có nền của theme Night
+   - ✅ Không có lỗi script
+
+   ![M7 bước 5](M7-5-theme-night.png)
+
+6. **Thao tác:** Đóng rồi mở lại tool window (tải lại trang).
+   - ✅ Theme Night được giữ lại (plugin lưu, trang không có bộ nhớ riêng)
+
+   ![M7 bước 6](M7-6-theme-giu-lai.png)
 
 ## M5. Dự án lớn (120 spec, 480 scenario)
 

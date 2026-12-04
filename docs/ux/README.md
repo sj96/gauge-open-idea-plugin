@@ -90,3 +90,32 @@ xem lại bằng mắt. Những kỳ vọng **chưa** đáp ứng:
   window. Tìm kiếm và lọc tag là cách dùng chính ở quy mô này.
 - **M1**: tên node gốc là tên thư mục dự án, chưa có số liệu tổng (đã có ở thanh trên).
 - Chưa có bằng chứng trong OpenIDEA thật — xem phạm vi ở đầu `docs/evidence/README.md`.
+
+## 6. Bản 0.6: bảy điều người dùng gặp khi dùng thật
+
+Mỗi mục đi từ điều người dùng gặp → họ đang làm gì lúc đó → sửa gì → kiểm ở đâu.
+
+| Người dùng gặp | Họ đang làm gì | Sửa | Bằng chứng |
+| --- | --- | --- | --- |
+| Trong preview, bảng dữ liệu và "dòng đang chọn" hiện cùng lúc: cùng một giá trị xuất hiện ở hai nơi, không rõ đâu là thứ đang điền vào step. | Đọc step với một dòng dữ liệu; thỉnh thoảng đổi sang dòng khác. Phần lớn thời gian chỉ cần biết *dòng này có gì*; chỉ lúc chọn dòng mới cần cả bảng. | Một bảng hiện **một kiểu tại một thời điểm**: mặc định là dòng đang chọn; **▸ All rows** thay nó bằng bảng (để chọn / lọc); **▾ Chosen row only** quay lại. Bảng của specification nằm hẳn trên thanh dòng, không còn một khung "Data table" thứ hai trong nội dung. | `docs/evidence` P1, P2, P10, P11; `docs/desktop-ide` D4 |
+| Mind map toả hai bên: phải đọc sang phải rồi vòng sang trái, thứ tự spec không rõ. | Lướt danh sách spec theo thứ tự file, rồi nhìn sang scenario của spec đang quan tâm. | Một chiều trái → phải: dự án, spec xếp dọc theo thứ tự file, scenario bên phải spec. Bản đồ quá rộng bắt đầu từ mép trái (dự án). | M1; D9 |
+| Màu mind map chỉ theo IDE; dán vào tài liệu nền sáng / slide nền tối không hợp, khó phân biệt nhánh. | Xuất ảnh cho tài liệu, hoặc nhìn nhanh spec nào thuộc nhánh nào. | **Theme ▾**: IDE, mỗi spec một màu, Paper, Night, Outline. Được nhớ; ảnh xuất theo theme. | M7; D9 |
+| Muốn chạy vài file / một thư mục thì phải tìm lệnh riêng của plugin. | Đang ở Project view, đã chọn sẵn các file như với mọi thao tác khác của IDE. | **Run / Debug Gauge Specifications** ngay trong menu chuột phải của Project view và tab editor, chạy cả vùng chọn thành một lần chạy của IDE. | test tích hợp `the_selection_of_the_project_view_runs_as_one_run_of_the_ide`; D7 |
+| Form run options dài hơn nhiều so với thứ cần điền. | Thường chỉ đổi môi trường, tag, hoặc bật song song. | Ba dòng chính + **More options** gập sẵn (tự mở khi cấu hình đang dùng). Mỗi tuỳ chọn một dòng, gợi ý chuyển vào tooltip. | `docs/run-options`; D8 |
+| Console của một test có dòng trống chen giữa và thụt đầu dòng. | Đọc log của scenario lỗi. | Nguyên nhân: plugin gửi mỗi dòng kèm `\n` trong khi IDE tự xuống dòng, và giữ nguyên phần thụt của báo cáo Gauge. Nay mỗi dòng Gauge in là một dòng console, đã bỏ thụt và tab. | unit test `console`; D6 |
+| Tên file trong spec (`table: x.csv`, `<file:…>`) không bấm tới được từ preview. | Thấy dữ liệu sai, muốn mở file ra sửa ngay. | Ctrl/⌘+click trong preview mở file (trong code editor đã có sẵn, nay được kiểm trong IDE thật). | P8; D3 |
+
+Những kỳ vọng **chưa** đáp ứng được, và vì sao:
+
+- **Tự cuộn và ngắt dòng của console** là hai công tắc của Run tool window (*Scroll to End*,
+  *Soft-Wrap*). OpenIDEA 1.20 không có API để plugin bật chúng; *Scroll to End* còn bị IDE
+  tắt khi đang xem output của **một** test (chỉ bật với toàn bộ log). Plugin không dựng console
+  riêng để tránh có hai nơi xem log.
+- **Menu Run/Debug của chính IDE** ("Run 'tên'") chỉ biết các loại dự án cài sẵn và chỉ hiện
+  khi chọn đúng một mục; plugin không thêm được vào nhóm đó, nên hai mục của Gauge nằm cùng
+  menu nhưng là mục của plugin. Điều kiện `when` của menu không xét được loại file đang chọn,
+  nên hai mục này hiện ở mọi file của một dự án Gauge; chọn thứ không phải spec thì được báo.
+- Tab của lần chạy luôn mang tên cấu hình (*Gauge: Specifications*), không mang tên vùng chọn:
+  IDE không cho đặt tên theo lần chạy.
+- Mind map một chiều cao hơn bản hai bên: trong tool window thấp, bản đồ lớn cần cuộn dọc
+  hoặc **Fit**.

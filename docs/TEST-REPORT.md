@@ -1,34 +1,24 @@
 # Test report
 
-**✅ All passed** — 313/313 checks in 5 suites.
+**✅ All passed** — 351/351 checks in 5 suites.
 
-Plugin 0.5.0 · commit `40ebdb8` + 127 uncommitted file(s) · 2026-12-04 04:34 UTC
+Plugin 0.6.0 · commit `822b4fc` + 100 uncommitted file(s) · 2026-12-04 05:08 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 103 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 29 | 0 | 149s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 60 | 0 | 64s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 109 | 0 | 7s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 12 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Integration tests](#integration-tests) | 30 | 0 | 146s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 81 | 0 | 86s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 124 | 0 | 12s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `40ebdb8` (plugin 0.5.0). Source changed: 36 files changed, 1259 insertions(+), 954 deletions(-).
+Compared with commit `822b4fc` (plugin 0.6.0). Source changed: 1 file changed, 4 insertions(+), 1 deletion(-).
 
-**✅ Failed before, pass now (3)**
+**✅ Failed before, pass now (1)**
 
-- Desktop: the plugin in OpenIDEA's window — The IDE saved the configuration with the new arguments (.openidea/run.toml)
-- Desktop: the plugin in OpenIDEA's window — Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
-- Desktop: the plugin in OpenIDEA's window — The test tree shows the same: 5 passed, none failing
-
-**➕ New tests (1)**
-
-- Desktop: the plugin in OpenIDEA's window — Typing the tag puts `--tags smoke` on the command line
-
-**➖ Tests removed (1)**
-
-- Desktop: the plugin in OpenIDEA's window — Clicking the tag puts `--tags smoke` on the command line
+- Desktop: the plugin in OpenIDEA's window — After typing (the command line wraps to one more line) “More options” is still in view, not cut off
 
 ## Unit tests
 
@@ -61,43 +51,44 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The ide installs the package and lists it without warnings
 - ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
+- ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
 - ✅ Files open in the plugins languages
-- ✅ Format lays a specification out like gauge format
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
+- ✅ Format lays a specification out like gauge format
 - ✅ Structure and folds
 - ✅ Run buttons lenses and quick fixes
-- ✅ Problems are reported like gauge validate
 - ✅ Hover definition markers and links
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The preview page gets the specification with its data
 - ✅ Commands reveal the tool windows
-- ✅ The gauge tree lists specifications and scenarios
+- ✅ The preview page gets the specification with its data
 - ✅ The mind map page gets every specification
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ Run anything suggests and runs gauge lines
 - ✅ A project that is not trusted runs nothing
-- ✅ The form of a run configuration turns arguments into fields and back
+- ✅ Run anything suggests and runs gauge lines
 - ✅ The gutter button runs the scenario under it
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
+- ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
+- ✅ The preview tool window follows the focused editor
 - ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
-- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -151,6 +142,8 @@ Open the **Gauge** tool window and press ▶ **Run all** without reopening the p
 - ✅ Run and Debug are offered above headings
 - ✅ `.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree
 - ✅ A tooltip names the implementation and its file
+- ✅ The data file opens in the editor, ready to edit
+- ✅ It is the file of the project (its header row is name, tier, total)
 
 Open `specs/orders/checkout.spec` from the Project tree.
 
@@ -160,6 +153,10 @@ Rest the pointer on the step `* Apply the <tier> discount`.
 
 ![D3 A specification in the editor](desktop-ide/06-hover.png)
 
+Hold **Ctrl** and click the file name in `table: customers.csv` (line 4 of the specification).
+
+![D3 A specification in the editor](desktop-ide/07-ctrl-click-data-file.png)
+
 **D4 Preview mode**
 
 - ✅ The preview opens beside the code, on the same file
@@ -167,25 +164,32 @@ Rest the pointer on the step `* Apply the <tier> discount`.
 - ✅ Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)
 - ✅ The preview moves to row 2
 - ✅ The steps now read with the values of row 2 (Binh, silver, 480)
+- ✅ Before: only the chosen row is shown (its values), not the table
+- ✅ After: the table takes the place of the chosen row's values
+- ✅ The chosen row (2, Binh) is the marked row of the table
 - ✅ The preview fills a tab of its own, with a Code / Preview switch
 - ✅ It shows the 2 scenarios
 - ✅ The code editor is shown again, on the same file
 
 Press **Gauge: Preview Specification** at the top right of the editor.
 
-![D4 Preview mode](desktop-ide/07-preview-beside-code.png)
+![D4 Preview mode](desktop-ide/08-preview-beside-code.png)
 
 Press **›** (next row) in the row bar.
 
-![D4 Preview mode](desktop-ide/08-preview-next-row.png)
+![D4 Preview mode](desktop-ide/09-preview-next-row.png)
+
+Press **▸ All rows** in the row bar.
+
+![D4 Preview mode](desktop-ide/10-preview-all-rows.png)
 
 Right-click the editor tab and choose **Open With › Gauge Preview**.
 
-![D4 Preview mode](desktop-ide/09-preview-own-tab.png)
+![D4 Preview mode](desktop-ide/11-preview-own-tab.png)
 
 Press **Code** in the preview's top bar.
 
-![D4 Preview mode](desktop-ide/10-back-to-code.png)
+![D4 Preview mode](desktop-ide/12-back-to-code.png)
 
 **D5 The Gauge tool window**
 
@@ -198,7 +202,7 @@ Press **Code** in the preview's top bar.
 
 Open the **Gauge** tool window.
 
-![D5 The Gauge tool window](desktop-ide/11-gauge-tree.png)
+![D5 The Gauge tool window](desktop-ide/13-gauge-tree.png)
 
 **D6 Run with real Gauge**
 
@@ -210,6 +214,11 @@ Open the **Gauge** tool window.
 - ✅ Its output is the log Gauge printed, readable: the failed step and the error message
 - ✅ No JSON events in the console
 - ✅ The json-report names the same scenario as the failed one
+- ✅ Each line Gauge printed is one line of the console: no empty line between them
+- ✅ No line starts with indentation or holds a tab
+- ✅ The steps are there as text: “* Refund "700"”
+- ✅ Soft-Wrap switches the console from one long line to wrapped lines
+- ✅ The toolbar has the IDE's Scroll to End switch
 - ✅ The html-report was generated by the run
 - ✅ The html-report lists the specifications the tree shows: Checkout, Refund, Login
 - ✅ Its totals are the tree's: 11 scenarios, 10 passed, 1 failed
@@ -218,24 +227,46 @@ Open the **Gauge** tool window.
 
 Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree.
 
-![D6 Run with real Gauge](desktop-ide/12-run-all-real-gauge.png)
+![D6 Run with real Gauge](desktop-ide/14-run-all-real-gauge.png)
 
 Select the failing test “Refund more than was paid” in the test tree.
 
-![D6 Run with real Gauge](desktop-ide/13-failed-test-log.png)
+![D6 Run with real Gauge](desktop-ide/15-failed-test-log.png)
+
+Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it).
+
+![D6 Run with real Gauge](desktop-ide/16-console-lines-and-wrap.png)
 
 Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)
 
-![D6 Run with real Gauge](desktop-ide/14-html-report.png)
+![D6 Run with real Gauge](desktop-ide/17-html-report.png)
 
 Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.
 
-![D6 Run with real Gauge](desktop-ide/15-run-scenario.png)
+![D6 Run with real Gauge](desktop-ide/18-run-scenario.png)
 
-**D7 Run options in Edit Configurations**
+**D7 Run or debug what is selected in the Project view**
+
+- ✅ Both are selected
+- ✅ The menu offers **Run Gauge Specifications** and **Debug Gauge Specifications**, directly (not in a submenu)
+- ✅ Gauge ran exactly the selection
+- ✅ One run in the IDE's Run tool window, with both specifications in its test tree
+- ✅ The tree's totals are the json-report's
+
+In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.
+
+![D7 Run or debug what is selected in the Project view](desktop-ide/19-project-view-menu.png)
+
+Choose **Run Gauge Specifications**.
+
+![D7 Run or debug what is selected in the Project view](desktop-ide/20-run-selection.png)
+
+**D8 Run options in Edit Configurations**
 
 - ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
 - ✅ The plugin's form is inside it, showing the command the configuration executes
+- ✅ The form is short: environments, tags, parallel
+- ✅ After typing (the command line wraps to one more line) “More options” is still in view, not cut off
 - ✅ The environments and tags of the project are offered
 - ✅ Typing the tag puts `--tags smoke` on the command line
 - ✅ The IDE saved the configuration with the new arguments (.openidea/run.toml)
@@ -244,46 +275,58 @@ Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”
 
 Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.
 
-![D7 Run options in Edit Configurations](desktop-ide/16-edit-configurations-form.png)
+![D8 Run options in Edit Configurations](desktop-ide/21-edit-configurations-form.png)
 
 Press **OK**, then ▶ **Run All** in the Gauge tool window again.
 
-![D7 Run options in Edit Configurations](desktop-ide/17-run-with-edited-configuration.png)
+![D8 Run options in Edit Configurations](desktop-ide/22-run-with-edited-configuration.png)
 
-**D8 The mind map, and its export as an image**
+**D9 The mind map, and its export as an image**
 
 - ✅ The map draws the 4 specifications
+- ✅ It reads one way, left to right: project, then specifications, then scenarios
 - ✅ It counts the scenarios shown (7 of 7)
 - ✅ The tool window's button in the side bar shows its icon
+- ✅ Five themes are offered
+- ✅ The map changes colours (the IDE itself stays as it was)
+- ✅ The theme chosen is still on (the plugin keeps it in its storage)
 - ✅ Two kinds of image are offered: PNG and SVG
 - ✅ The IDE's save dialog wrote the file
 - ✅ It is a PNG image
-- ✅ It holds the whole map at twice the screen's density (wider than the tool window)
+- ✅ It holds the whole map at twice the screen's density
 - ✅ The map says where the image was saved
 
 Open the **Gauge Mind Map** tool window.
 
-![D8 The mind map, and its export as an image](desktop-ide/18-mind-map.png)
+![D9 The mind map, and its export as an image](desktop-ide/23-mind-map.png)
+
+Press **Theme ▾** on the map's toolbar and choose **Night**.
+
+![D9 The mind map, and its export as an image](desktop-ide/24-mind-map-theme.png)
+
+Close the tool window and open it again.
+
+![D9 The mind map, and its export as an image](desktop-ide/25-mind-map-theme-kept.png)
 
 Press **Export ▾** on the map's toolbar.
 
-![D8 The mind map, and its export as an image](desktop-ide/19-mind-map-export-menu.png)
+![D9 The mind map, and its export as an image](desktop-ide/26-mind-map-export-menu.png)
 
 Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).
 
-![D8 The mind map, and its export as an image](desktop-ide/20-mind-map-exported.png)
+![D9 The mind map, and its export as an image](desktop-ide/27-mind-map-exported.png)
 
 The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 
-![D8 The mind map, and its export as an image](desktop-ide/21-mind-map-image.png)
+![D9 The mind map, and its export as an image](desktop-ide/28-mind-map-image.png)
 
-**D9 Completion while writing a step**
+**D10 Completion while writing a step**
 
 - ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
 
 Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.
 
-![D9 Completion while writing a step](desktop-ide/22-completion.png)
+![D10 Completion while writing a step](desktop-ide/29-completion.png)
 
 ## Pages: preview and mind map
 
@@ -323,17 +366,19 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Thanh dòng hiện 'Row 1 / 12' và tóm tắt dòng
 - ✅ Context step đã điền email của dòng 1
 - ✅ Step trong scenario đã điền hạng và tên của dòng 1
-- ✅ Bảng CSV hiện đủ 5 cột và ghi số dòng
+- ✅ Thanh dòng ghi nguồn và kích thước bảng (12 dòng × 5 cột)
+- ✅ Chỉ hiện dòng đang chọn (bản ghi); bảng đầy đủ không hiện cùng lúc
 - ✅ Không có lỗi script
 
 **P2 Chuyển qua lại giữa các dòng dữ liệu**
 
 - ✅ Đang ở dòng 3
 - ✅ Step dùng dữ liệu dòng 3 (Chi Lê, member, Huế)
-- ✅ Dòng 3 được tô chọn trong bảng
+- ✅ Bản ghi trên thanh dòng là dòng 3 (Chi Lê)
 - ✅ Thanh dòng vẫn nằm trong khung nhìn sau khi cuộn
 - ✅ Chuyển sang dòng 4 (Dũng Phạm) mà không phải cuộn lên
 - ✅ Vị trí cuộn được giữ nguyên (scenario cuối vẫn trong khung)
+- ✅ Mở bảng thì bản ghi biến mất: chỉ còn bảng, dòng 4 đang chọn được tô
 - ✅ Bấm dòng 7 → Khánh Bùi
 - ✅ Gõ 12 → Quỳnh Mai (dòng cuối), nút ▶ bị khoá
 - ✅ Dòng 12 tự cuộn vào khung của bảng
@@ -376,6 +421,7 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Mở spec tại dòng của scenario
 - ✅ Mở file concept tại định nghĩa
 - ✅ Mở file CSV
+- ✅ Giữ Ctrl và bấm `<file:invoice_note.txt>` → mở đúng file đó để sửa
 
 **P9 Preview theo kịp khi đang sửa spec**
 
@@ -385,6 +431,7 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 
 **P10 Bảng dữ liệu riêng của scenario**
 
+- ✅ Lúc mở chỉ thấy dòng đang chọn; mở bảng thì bản ghi nhường chỗ cho bảng
 - ✅ Step của scenario dùng dòng 3: VIP50, 5000000, 50
 - ✅ Scenario không có bảng giữ nguyên giá trị tĩnh
 - ✅ Không có thanh dòng của spec (spec không có bảng)
@@ -398,6 +445,7 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Giá trị trong step cùng màu với cột của nó trong bản ghi
 - ✅ Thanh trên và thanh dòng không bị cắt
 - ✅ Nút đổi dòng là ‹ ›, không dùng ▶ (dễ nhầm với nút chạy)
+- ✅ Bảng thay cho bản ghi (không hiện cả hai)
 - ✅ Bảng báo còn cột bị khuất bên phải
 - ✅ Sau khi bấm, cột cuối `cart_total` nằm trong khung
 - ✅ Cột số dòng vẫn đứng yên bên trái
@@ -416,6 +464,7 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 
 - ✅ 6 specification và 15 scenario của dự án mẫu
 - ✅ Đúng 2 cấp node: 6 node spec, 15 node scenario
+- ✅ Một chiều trái → phải: mọi spec nằm bên phải dự án, mọi scenario nằm bên phải spec của nó
 - ✅ Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung
 - ✅ Có ghi chú khi một phần mindmap nằm ngoài khung
 - ✅ Không có lỗi script
@@ -456,6 +505,18 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Không kèm nút điều khiển (▶ chạy, nút thu gọn)
 - ✅ Không có lỗi script
 
+**M7 Đổi theme của mindmap**
+
+- ✅ Có 5 theme, theme đang dùng (IDE theme) được đánh dấu ✓
+- ✅ Mỗi spec một màu nhánh riêng (6 spec → 6 màu đường nối)
+- ✅ Nền vẫn là nền của IDE
+- ✅ Nền bản đồ đổi sang màu giấy; thanh công cụ vẫn theo IDE
+- ✅ Nền trắng
+- ✅ Nền bản đồ tối (IDE đang ở giao diện sáng)
+- ✅ Ảnh xuất ra có nền của theme Night
+- ✅ Không có lỗi script
+- ✅ Theme Night được giữ lại (plugin lưu, trang không có bộ nhớ riêng)
+
 **M5 Dự án lớn (120 spec, 480 scenario)**
 
 - ✅ Đếm đủ 120 spec / 480 scenario
@@ -471,6 +532,7 @@ The form of a Gauge run configuration (Edit Configurations), step by step in a b
 **options**
 
 - ✅ Opens on the configuration's arguments
+- ✅ Short: three options and “More options”, in under 240 px
 - ✅ Typing keeps the focus and updates the command
 - ✅ The IDE's configuration gets the arguments
 - ✅ Environments in click order, parallel, retries

@@ -463,7 +463,10 @@
   const grow = () => {
     const content = root.querySelector(".scroll");
     if (!content || !api?.runConfig) return;
-    const height = Math.ceil([...content.children].reduce((sum, el) => sum + el.getBoundingClientRect().height + 8, 14));
+    const last = content.lastElementChild;
+    if (!last) return;
+    // To the end of the last thing shown (margins and gaps included), plus the padding below.
+    const height = Math.ceil(last.getBoundingClientRect().bottom - content.getBoundingClientRect().top + content.scrollTop + 18);
     if (Math.abs(height - tall) < 4) return;
     tall = height;
     api.runConfig.setHeight(height).catch(() => {});

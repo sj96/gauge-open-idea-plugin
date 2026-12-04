@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**60/60 checks passed** — plugin 0.5.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-04.
+**81/81 checks passed** — plugin 0.6.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-04.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -69,6 +69,13 @@ Opening a .spec file: colours tell headings, tags, parameters and tables apart; 
 
 ![A specification in the editor](06-hover.png)
 
+**Hold **Ctrl** and click the file name in `table: customers.csv` (line 4 of the specification).**
+
+- ✅ The data file opens in the editor, ready to edit
+- ✅ It is the file of the project (its header row is name, tier, total)
+
+![A specification in the editor](07-ctrl-click-data-file.png)
+
 ## D4 Preview mode
 
 The same file as its reader sees it: values of the data table filled in, a row to choose. Beside the code, or in a tab of its own with a switch back to the code.
@@ -79,27 +86,35 @@ The same file as its reader sees it: values of the data table filled in, a row t
 - ✅ It shows the 2 scenarios of the file
 - ✅ Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)
 
-![Preview mode](07-preview-beside-code.png)
+![Preview mode](08-preview-beside-code.png)
 
 **Press **›** (next row) in the row bar.**
 
 - ✅ The preview moves to row 2
 - ✅ The steps now read with the values of row 2 (Binh, silver, 480)
 
-![Preview mode](08-preview-next-row.png)
+![Preview mode](09-preview-next-row.png)
+
+**Press **▸ All rows** in the row bar.**
+
+- ✅ Before: only the chosen row is shown (its values), not the table
+- ✅ After: the table takes the place of the chosen row's values — never both
+- ✅ The chosen row (2, Binh) is the marked row of the table
+
+![Preview mode](10-preview-all-rows.png)
 
 **Right-click the editor tab and choose **Open With › Gauge Preview**.**
 
 - ✅ The preview fills a tab of its own, with a Code / Preview switch
 - ✅ It shows the 2 scenarios
 
-![Preview mode](09-preview-own-tab.png)
+![Preview mode](11-preview-own-tab.png)
 
 **Press **Code** in the preview's top bar.**
 
 - ✅ The code editor is shown again, on the same file
 
-![Preview mode](10-back-to-code.png)
+![Preview mode](12-back-to-code.png)
 
 ## D5 The Gauge tool window
 
@@ -114,7 +129,7 @@ Every specification of the project, to browse and to run from. Two specification
 - ✅ The tool window's button in the side bar shows the Gauge mark
 - ✅ It counts them: 4 specifications, 7 scenarios
 
-![The Gauge tool window](11-gauge-tree.png)
+![The Gauge tool window](13-gauge-tree.png)
 
 ## D6 Run with real Gauge
 
@@ -128,7 +143,7 @@ Every specification of the project, to browse and to run from. Two specification
 - ✅ Both “Login” specifications are in the tree, each named with its file
 - ✅ Every specification of the json-report is a suite of the tree
 
-![Run with real Gauge](12-run-all-real-gauge.png)
+![Run with real Gauge](14-run-all-real-gauge.png)
 
 **Select the failing test “Refund more than was paid” in the test tree.**
 
@@ -136,7 +151,17 @@ Every specification of the project, to browse and to run from. Two specification
 - ✅ No JSON events in the console
 - ✅ The json-report names the same scenario as the failed one
 
-![Run with real Gauge](13-failed-test-log.png)
+![Run with real Gauge](15-failed-test-log.png)
+
+**Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it).**
+
+- ✅ Each line Gauge printed is one line of the console: no empty line between them
+- ✅ No line starts with indentation or holds a tab
+- ✅ The steps are there as text: “* Refund "700"”
+- ✅ Soft-Wrap switches the console from one long line to wrapped lines
+- ✅ The toolbar has the IDE's Scroll to End switch
+
+![Run with real Gauge](16-console-lines-and-wrap.png)
 
 **Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)**
 
@@ -144,16 +169,35 @@ Every specification of the project, to browse and to run from. Two specification
 - ✅ The html-report lists the specifications the tree shows: Checkout, Refund, Login
 - ✅ Its totals are the tree's: 11 scenarios, 10 passed, 1 failed
 
-![Run with real Gauge](14-html-report.png)
+![Run with real Gauge](17-html-report.png)
 
 **Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.**
 
 - ✅ Gauge ran exactly that scenario (json-report: 1 scenario, passed)
 - ✅ The test tree shows it passed, and nothing else
 
-![Run with real Gauge](15-run-scenario.png)
+![Run with real Gauge](18-run-scenario.png)
 
-## D7 Run options in Edit Configurations
+## D7 Run or debug what is selected in the Project view
+
+Several files, or a folder: select them in the Project view as for any other IDE action, right-click, Run or Debug. One run of the IDE (its Run tool window, test tree, Rerun and Stop) for all of them.
+
+**In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.**
+
+- ✅ Both are selected
+- ✅ The menu offers **Run Gauge Specifications** and **Debug Gauge Specifications**, directly (not in a submenu)
+
+![Run or debug what is selected in the Project view](19-project-view-menu.png)
+
+**Choose **Run Gauge Specifications**.**
+
+- ✅ Gauge ran exactly the selection — the file and the folder's specification (json-report)
+- ✅ One run in the IDE's Run tool window, with both specifications in its test tree
+- ✅ The tree's totals are the json-report's
+
+![Run or debug what is selected in the Project view](20-run-selection.png)
+
+## D8 Run options in Edit Configurations
 
 The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.
 
@@ -161,10 +205,12 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 
 - ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
 - ✅ The plugin's form is inside it, showing the command the configuration executes
+- ✅ The form is short: environments, tags, parallel — the rest folded under “More options”
+- ✅ After typing (the command line wraps to one more line) “More options” is still in view, not cut off
 - ✅ The environments and tags of the project are offered
 - ✅ Typing the tag puts `--tags smoke` on the command line
 
-![Run options in Edit Configurations](16-edit-configurations-form.png)
+![Run options in Edit Configurations](21-edit-configurations-form.png)
 
 **Press **OK**, then ▶ **Run All** in the Gauge tool window again.**
 
@@ -172,41 +218,55 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 - ✅ Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
 - ✅ The test tree shows the same: 5 passed, none failing
 
-![Run options in Edit Configurations](17-run-with-edited-configuration.png)
+![Run options in Edit Configurations](22-run-with-edited-configuration.png)
 
-## D8 The mind map, and its export as an image
+## D9 The mind map, and its export as an image
 
 The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.
 
 **Open the **Gauge Mind Map** tool window.**
 
 - ✅ The map draws the 4 specifications
+- ✅ It reads one way, left to right: project, then specifications, then scenarios
 - ✅ It counts the scenarios shown (7 of 7)
 - ✅ The tool window's button in the side bar shows its icon
 
-![The mind map, and its export as an image](18-mind-map.png)
+![The mind map, and its export as an image](23-mind-map.png)
+
+**Press **Theme ▾** on the map's toolbar and choose **Night**.**
+
+- ✅ Five themes are offered
+- ✅ The map changes colours (the IDE itself stays as it was)
+
+![The mind map, and its export as an image](24-mind-map-theme.png)
+
+**Close the tool window and open it again.**
+
+- ✅ The theme chosen is still on (the plugin keeps it in its storage)
+
+![The mind map, and its export as an image](25-mind-map-theme-kept.png)
 
 **Press **Export ▾** on the map's toolbar.**
 
 - ✅ Two kinds of image are offered: PNG and SVG
 
-![The mind map, and its export as an image](19-mind-map-export-menu.png)
+![The mind map, and its export as an image](26-mind-map-export-menu.png)
 
 **Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).**
 
 - ✅ The IDE's save dialog wrote the file
 - ✅ It is a PNG image
-- ✅ It holds the whole map at twice the screen's density (wider than the tool window)
+- ✅ It holds the whole map at twice the screen's density
 - ✅ The map says where the image was saved
 
-![The mind map, and its export as an image](20-mind-map-exported.png)
+![The mind map, and its export as an image](27-mind-map-exported.png)
 
 **The exported file itself (`shop-mindmap.png`), as saved by the IDE.**
 
 
-![The mind map, and its export as an image](21-mind-map-image.png)
+![The mind map, and its export as an image](28-mind-map-image.png)
 
-## D9 Completion while writing a step
+## D10 Completion while writing a step
 
 Typing a step offers the steps the project already has, so wording stays consistent.
 
@@ -214,4 +274,4 @@ Typing a step offers the steps the project already has, so wording stays consist
 
 - ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
 
-![Completion while writing a step](22-completion.png)
+![Completion while writing a step](29-completion.png)
