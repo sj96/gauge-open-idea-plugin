@@ -41,6 +41,13 @@ trong sandbox của IDE; không cần Gauge language server.
   Ctrl/Shift+click — thành **một lần chạy của IDE** (tab trong Run tool window, cây test, Rerun,
   Stop, Rerun Failed). Mục đã chọn không phải specification bị bỏ qua và được báo; file nằm
   trong thư mục cũng được chọn không bị chạy hai lần.
+- **Tên tab của lần chạy**: IDE đặt tên tab theo run configuration, nên mỗi specification và
+  mỗi thư mục chứa spec có một configuration riêng (*Gauge: checkout.spec*, *Gauge: specs/orders*;
+  hai file trùng tên thì kèm thư mục: *Gauge: login.spec (specs/account)*). Chạy một file hoặc
+  một thư mục — từ lề, cây Gauge, preview, mind map hay Project view — thì tab mang tên đó.
+  Các configuration này dùng đúng tuỳ chọn đã lưu cho *Gauge: Specifications* trong Edit
+  Configurations. Chạy nhiều mục cùng lúc, chạy một scenario, và Debug vẫn dùng configuration
+  chung. IDE dùng lại tab của lần chạy đã xong; muốn giữ để so sánh thì ghim tab (Pin Tab).
 - **Console**: output của mỗi test là từng dòng Gauge in ra, không thụt đầu dòng, không dòng
   trống chen giữa. Tự cuộn (**Scroll to End**) và ngắt dòng (**Soft-Wrap**) là hai công tắc của
   chính Run tool window (Soft-Wrap cũng ở *Settings › Console › Use soft wraps*); IDE không cho

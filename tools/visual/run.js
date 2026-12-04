@@ -169,6 +169,7 @@ async function preview(browser) {
   const runScenario = await last(v);
   await step(v, "Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.", [
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
+    ["Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”", runRow.includes('"tab":"Gauge: checkout.spec"'), runRow],
     ["Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:24"), runScenario],
   ]);
   await page.locator(".scenario").nth(1).locator("h2").click();

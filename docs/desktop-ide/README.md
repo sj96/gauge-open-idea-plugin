@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**81/81 checks passed** — plugin 0.6.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-04.
+**88/88 checks passed** — plugin 0.6.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-04.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -197,6 +197,21 @@ Several files, or a folder: select them in the Project view as for any other IDE
 
 ![Run or debug what is selected in the Project view](20-run-selection.png)
 
+**Right-click `refund.spec` alone › **Run Gauge Specifications**.**
+
+- ✅ The run has a tab of its own, named after the file: “Gauge: refund.spec”
+- ✅ It is no longer the shared name “Gauge: Specifications” (the IDE gave the finished, unpinned tab to the new run)
+- ✅ Gauge ran that file only (json-report)
+
+![Run or debug what is selected in the Project view](21-run-tab-named-after-file.png)
+
+**Right-click the folder `account` › **Run Gauge Specifications**.**
+
+- ✅ The tab is named after the folder: “Gauge: specs/account”
+- ✅ Gauge ran that folder only (json-report)
+
+![Run or debug what is selected in the Project view](22-run-tab-named-after-folder.png)
+
 ## D8 Run options in Edit Configurations
 
 The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.
@@ -210,7 +225,7 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 - ✅ The environments and tags of the project are offered
 - ✅ Typing the tag puts `--tags smoke` on the command line
 
-![Run options in Edit Configurations](21-edit-configurations-form.png)
+![Run options in Edit Configurations](23-edit-configurations-form.png)
 
 **Press **OK**, then ▶ **Run All** in the Gauge tool window again.**
 
@@ -218,7 +233,14 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 - ✅ Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
 - ✅ The test tree shows the same: 5 passed, none failing
 
-![Run options in Edit Configurations](22-run-with-edited-configuration.png)
+![Run options in Edit Configurations](24-run-with-edited-configuration.png)
+
+**Right-click `checkout.spec` › **Run Gauge Specifications**.**
+
+- ✅ The file's own configuration runs with the options just saved (`--tags smoke`): only “Member discount”, once for each row
+- ✅ Its tab is “Gauge: checkout.spec”
+
+![Run options in Edit Configurations](25-run-file-with-edited-options.png)
 
 ## D9 The mind map, and its export as an image
 
@@ -231,26 +253,26 @@ The whole project at a glance: specifications, their scenarios and tags. For a d
 - ✅ It counts the scenarios shown (7 of 7)
 - ✅ The tool window's button in the side bar shows its icon
 
-![The mind map, and its export as an image](23-mind-map.png)
+![The mind map, and its export as an image](26-mind-map.png)
 
 **Press **Theme ▾** on the map's toolbar and choose **Night**.**
 
 - ✅ Five themes are offered
 - ✅ The map changes colours (the IDE itself stays as it was)
 
-![The mind map, and its export as an image](24-mind-map-theme.png)
+![The mind map, and its export as an image](27-mind-map-theme.png)
 
 **Close the tool window and open it again.**
 
 - ✅ The theme chosen is still on (the plugin keeps it in its storage)
 
-![The mind map, and its export as an image](25-mind-map-theme-kept.png)
+![The mind map, and its export as an image](28-mind-map-theme-kept.png)
 
 **Press **Export ▾** on the map's toolbar.**
 
 - ✅ Two kinds of image are offered: PNG and SVG
 
-![The mind map, and its export as an image](26-mind-map-export-menu.png)
+![The mind map, and its export as an image](29-mind-map-export-menu.png)
 
 **Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).**
 
@@ -259,12 +281,12 @@ The whole project at a glance: specifications, their scenarios and tags. For a d
 - ✅ It holds the whole map at twice the screen's density
 - ✅ The map says where the image was saved
 
-![The mind map, and its export as an image](27-mind-map-exported.png)
+![The mind map, and its export as an image](30-mind-map-exported.png)
 
 **The exported file itself (`shop-mindmap.png`), as saved by the IDE.**
 
 
-![The mind map, and its export as an image](28-mind-map-image.png)
+![The mind map, and its export as an image](31-mind-map-image.png)
 
 ## D10 Completion while writing a step
 
@@ -274,4 +296,4 @@ Typing a step offers the steps the project already has, so wording stays consist
 
 - ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
 
-![Completion while writing a step](29-completion.png)
+![Completion while writing a step](32-completion.png)

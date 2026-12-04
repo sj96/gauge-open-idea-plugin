@@ -12,10 +12,11 @@ use crate::paths;
 use crate::project::{GaugeProject, Workspace};
 use openidea_plugin::{
     Debugger, OutputMode, PluginExecutionConfiguration, PluginLaunchConfiguration, PluginRunConfiguration,
-    PluginTestEvent, host,
+    PluginTestEvent, Project, host,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = "gauge";
 
@@ -386,6 +387,113 @@ fn configuration(
     }
 }
 
+/// How many specifications and folders get a configuration of their own. The IDE takes at
+/// most 1000 configurations of a plugin; past this the run of a file uses the shared one.
+const MAX_TARGETS: usize = 400;
+
+/// The id of the configuration that runs the file or folder `rel` of a Gauge project. The
+/// IDE names the tab of a run after its configuration: one for each is how a run of
+/// `checkout.spec` is told from a run of `refund.spec`.
+pub fn target_id(prefix: &str, rel: &str) -> String {
+    // FNV-1a: ids are short (64 characters at most) and made of a-z, 0-9, '.', '-', '_'.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in prefix.bytes().chain([0]).chain(rel.bytes()) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("gauge.at.{:012x}", hash & 0xffff_ffff_ffff)
+}
+
+/// The files and folders of a Gauge project that have a configuration of their own, with the
+/// name of each: folders first (outermost first), then specifications.
+pub fn targets(gauge: &GaugeProject) -> Vec<(String, String)> {
+    let files: Vec<&str> = gauge.specs().map(|(rel, _)| rel).collect();
+    let mut folders = std::collections::BTreeSet::new();
+    let mut names: HashMap<&str, usize> = HashMap::new();
+    for rel in &files {
+        *names.entry(paths::name(rel)).or_default() += 1;
+        let mut dir = paths::parent(rel);
+        while !dir.is_empty() {
+            folders.insert(dir.to_owned());
+            dir = paths::parent(dir);
+        }
+    }
+    let mut out: Vec<(String, String)> =
+        folders.into_iter().map(|dir| (dir.clone(), format!("Gauge: {dir}"))).collect();
+    for rel in files {
+        let name = paths::name(rel);
+        // Two files of the same name are told apart by their folder.
+        let label = if names[name] > 1 && !paths::parent(rel).is_empty() {
+            format!("Gauge: {name} ({})", paths::parent(rel))
+        } else {
+            format!("Gauge: {name}")
+        };
+        out.push((rel.to_owned(), label));
+    }
+    out.truncate(MAX_TARGETS);
+    out
+}
+
+/// The file or folder the configuration `id` runs, when it is one of `gauge`'s own.
+pub fn target_of(gauge: &GaugeProject, id: &str) -> Option<String> {
+    let id = id.rsplit(':').next().unwrap_or(id);
+    if !id.starts_with("gauge.at.") {
+        return None;
+    }
+    targets(gauge).into_iter().map(|(rel, _)| rel).find(|rel| target_id(&gauge.prefix, rel) == id)
+}
+
+/// The arguments the user gave "Gauge: Specifications" in Edit Configurations… (the IDE
+/// keeps them in `.openidea/run.toml`): the configurations of single files and folders run
+/// with the same options.
+fn saved_arguments(project: &Project, id: &str) -> Option<Vec<String>> {
+    let wanted = format!("id = \"plugin:sj96.gauge:{id}\"");
+    for file in [".openidea/run.local.toml", ".openidea/run.toml"] {
+        let Ok(text) = project.read_file(file) else { continue };
+        for block in text.split("[[configurations]]") {
+            if !block.lines().any(|line| line.trim() == wanted) {
+                continue;
+            }
+            let Some(at) = block.find("\nargs = [") else { continue };
+            return Some(strings(&block[at + "\nargs = [".len()..]));
+        }
+    }
+    None
+}
+
+/// The strings of a TOML array, from after its `[` to its `]`.
+fn strings(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ']' => break,
+            '\'' => out.push(chars.by_ref().take_while(|c| *c != '\'').collect()),
+            '"' => {
+                let mut word = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => match chars.next() {
+                            Some('n') => word.push('\n'),
+                            Some('t') => word.push('\t'),
+                            Some('u') => {
+                                let code: String = chars.by_ref().take(4).collect();
+                                word.extend(u32::from_str_radix(&code, 16).ok().and_then(char::from_u32));
+                            }
+                            Some(other) => word.push(other),
+                            None => break,
+                        },
+                        other => word.push(other),
+                    }
+                }
+                out.push(word);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The configurations of every Gauge project in the IDE project at `root`.
 pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecutionConfiguration> {
     let mut out = Vec::new();
@@ -393,7 +501,13 @@ pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecut
     // it (Edit Configurations…) replaces it.
     let settings = Profile::from_settings();
     let with = |purpose: Purpose| base().into_iter().chain(settings.arguments(purpose, &[])).collect::<Vec<_>>();
-    for gauge in workspace.all_in(&paths::join(&paths::normalize(root), "manifest.json")) {
+    let manifest = paths::join(&paths::normalize(root), "manifest.json");
+    let project = host::project_of(&manifest);
+    for gauge in workspace.all_in(&manifest) {
+        // The specifications are what the configurations of single files are made of.
+        if let Some(project) = &project {
+            gauge.pump(project, Instant::now() + Duration::from_millis(700));
+        }
         let gauge = &*gauge;
         let (env, debugger) = debugging(&gauge.config.runner);
         let run = tr("Gauge: Specifications", "Gauge: Chạy specification");
@@ -424,6 +538,16 @@ pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecut
         out.push(configuration(gauge, DEBUG, debug, with(Purpose::Debug), true, env, debugger));
         let validate = tr("Gauge: Validate", "Gauge: Kiểm tra dự án");
         out.push(configuration(gauge, VALIDATE, validate, words("validate"), false, Vec::new(), None));
+        // One for each folder and each specification, with the options of "Gauge:
+        // Specifications" as the user left them: the tab of a run carries its name.
+        let saved = project.as_ref().and_then(|p| saved_arguments(p, &config_id(RUN, &gauge.prefix)));
+        let shared = saved.filter(|args| shape(args) == Shape::Run).unwrap_or_else(|| with(Purpose::Run));
+        for (rel, name) in targets(gauge) {
+            let args = shared.iter().cloned().chain([rel.clone()]).collect();
+            let mut one = configuration(gauge, RUN, &name, args, true, Vec::new(), None);
+            one.launch.config.id = target_id(&gauge.prefix, &rel);
+            out.push(one);
+        }
     }
     out
 }
@@ -493,6 +617,39 @@ impl Results {
 mod tests {
     use super::*;
     use openidea_plugin::mock::MockHost;
+
+    #[test]
+    fn a_file_and_a_folder_have_a_configuration_with_the_options_the_user_saved() {
+        let host = MockHost::install();
+        host.add_file("manifest.json", "{\"Language\": \"js\"}");
+        host.add_file("specs/account/login.spec", "# Login\n## In\n* a\n");
+        host.add_file("specs/admin/login.spec", "# Login\n## In\n* a\n");
+        host.add_file("specs/orders/refund.spec", "# Refund\n## Full\n* a\n");
+        // What Edit Configurations… wrote for "Gauge: Specifications".
+        let saved = "[[configurations]]\nid = \"plugin:sj96.gauge:gauge.run\"\nname = \"Gauge: Specifications\"\nargs = [\"run\", \"--simple-console\", \"--verbose\", \"--tags\", 'smoke & \"a b\"']\ncwd = \"/project\"\n";
+        host.add_file(".openidea/run.toml", saved);
+        let mut workspace = Workspace::default();
+        let all = configurations(&mut workspace, "/project");
+        let named =
+            |name: &str| all.iter().find(|c| c.launch.config.name == name).map(|c| c.launch.config.args.join(" "));
+        assert_eq!(
+            named("Gauge: refund.spec").unwrap(),
+            "run --simple-console --verbose --tags smoke & \"a b\" specs/orders/refund.spec"
+        );
+        assert_eq!(
+            named("Gauge: specs/orders").unwrap(),
+            "run --simple-console --verbose --tags smoke & \"a b\" specs/orders"
+        );
+        // Two files of one name: the folder tells them apart.
+        assert!(
+            named("Gauge: login.spec (specs/account)").is_some() && named("Gauge: login.spec (specs/admin)").is_some()
+        );
+        let mut ids: Vec<&str> = all.iter().map(|c| c.launch.config.id.as_str()).collect();
+        assert!(ids.iter().all(|id| id.len() <= 64 && id.starts_with("gauge.")));
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all.len(), "every id once");
+    }
 
     #[test]
     fn offers_configurations_with_the_settings() {

@@ -22,8 +22,17 @@ async fn the_ide_lists_the_run_configurations_of_the_project() {
     let ide = Ide::start().await;
     let configs = serde_json::to_value(ide.plugins.run_detection().detect(&ide.root)).unwrap();
     let names: Vec<&str> = configs.as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    // One for each folder and each specification too: the IDE names the tab of a run after
+    // its configuration, so a run of one file is told from a run of another.
+    let own = ["Gauge: specs", "Gauge: specs/account", "Gauge: specs/orders", "Gauge: login.spec", "Gauge: checkout.spec", "Gauge: refund.spec"];
+    for name in own {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    let checkout = configs.as_array().unwrap().iter().find(|c| c["name"] == "Gauge: checkout.spec").unwrap();
+    assert_eq!(checkout["args"].as_array().unwrap().last().unwrap(), "specs/orders/checkout.spec");
+    assert_eq!(checkout["isTest"], true);
     assert_eq!(
-        names,
+        names[..6],
         [
             "Gauge: Specifications",
             "Gauge: Specifications in Parallel",
@@ -59,6 +68,7 @@ async fn the_gutter_button_runs_the_scenario_under_it() {
     // The whole file, and the whole project.
     let request = ide.run_request("run-file", None, ide.invocation(Some((SPEC, 12)))).unwrap();
     assert_eq!(args_of(&request), with(&["specs/orders/checkout.spec"]));
+    assert_eq!(request["config"]["name"], "Gauge: checkout.spec", "the tab of the run is named after the file");
     let request = ide.run_request("run-all", None, ide.invocation(None)).unwrap();
     assert_eq!(args_of(&request), with(&[]));
 }
@@ -156,7 +166,7 @@ async fn the_selection_of_the_project_view_runs_as_one_run_of_the_ide() {
 
     // A folder: everything in it.
     let request = ide.run_request("run-selection", Some(&first("specs/orders")), selected(&["specs/orders"])).unwrap();
-    assert_eq!(request["config"]["id"], "plugin:sj96.gauge:gauge.run");
+    assert_eq!(request["config"]["name"], "Gauge: specs/orders", "the tab of the run is named after the folder");
     assert_eq!(request["config"]["isTest"], true, "the IDE's test tree, Rerun and Stop");
     assert_eq!(args_of(&request), with(&["specs/orders"]));
 
@@ -165,6 +175,7 @@ async fn the_selection_of_the_project_view_runs_as_one_run_of_the_ide() {
     let many = ["specs/orders/checkout.spec", "specs/account/login.spec", "specs/account", "data/customers.csv"];
     let request = ide.run_request("run-selection", Some(&first(many[0])), selected(&many)).unwrap();
     assert_eq!(args_of(&request), with(&["specs/orders/checkout.spec", "specs/account"]));
+    assert_eq!(request["config"]["name"], "Gauge: Specifications", "several things: the shared configuration");
     assert_eq!(request["debug"], false);
 
     // Debug, the same way.

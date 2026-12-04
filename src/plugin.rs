@@ -285,11 +285,22 @@ impl Gauge {
             );
             host::notify(NotificationLevel::Info, "Gauge", &body);
         }
+        let shared = run::config_id(base, &gauge.prefix);
+        // One file or one folder has a configuration of its own, named after it: the IDE
+        // names the tab of the run after the configuration. Its arguments end with the target.
+        let single = (base == run::RUN && !whole && targets.len() == 1)
+            .then(|| run::target_of(gauge, &run::target_id(&gauge.prefix, &targets[0])))
+            .flatten()
+            .map(|rel| run::target_id(&gauge.prefix, &rel));
         // The whole project selected with something of it: the whole project.
+        let mut general = args.clone();
         if !whole {
-            args.extend(targets);
+            general.extend(targets);
         }
-        let id = run::config_id(base, &gauge.prefix);
+        let id = single.clone().unwrap_or_else(|| shared.clone());
+        if single.is_none() {
+            args = general.clone();
+        }
         let (_, debugger) = run::debugging(&gauge.config.runner);
         let debug = base == run::DEBUG && debugger.is_some();
         if base == run::DEBUG && debugger.is_none() {
@@ -307,7 +318,13 @@ impl Gauge {
         // Configurations…); what this run asks for itself comes after them, and wins.
         let _ = base;
         self.results.started(&id, run::catalog(gauge));
-        if let Err(error) = host::start_run(&id, &args, debug) {
+        let mut started = host::start_run(&id, &args, debug);
+        if single.is_some() && started.as_ref().is_err_and(|e| e.to_string().contains("run configuration")) {
+            // A file made since the IDE last read the configurations: the shared one runs it.
+            self.results.started(&shared, run::catalog(gauge));
+            started = host::start_run(&shared, &general, debug);
+        }
+        if let Err(error) = started {
             // The IDE reads a plugin's run configurations when it opens the project, and
             // only for a `gauge` it was allowed to run: right after installing the plugin
             // into an open project, or without Gauge installed, it has none. Its own words
@@ -1111,7 +1128,10 @@ impl TestResults for Gauge {
             // A run the IDE started by itself (its toolbar, its test tree): the project of
             // the configuration says which file a heading of the log is.
             let bases = [run::RUN, run::PARALLEL, run::DEBUG, run::FAILED, run::REPEAT];
-            let own = |g: &&GaugeProject| bases.iter().any(|base| config.ends_with(&run::config_id(base, &g.prefix)));
+            let own = |g: &&GaugeProject| {
+                bases.iter().any(|base| config.ends_with(&run::config_id(base, &g.prefix)))
+                    || run::target_of(g, config).is_some()
+            };
             if let Some(gauge) = self.workspace.known().filter(own).max_by_key(|g| g.prefix.len()) {
                 self.results.learn(config, run::catalog(gauge));
             }
@@ -1604,7 +1624,19 @@ mod tests {
         let runs = host.configuration_runs();
         let shown: Vec<(String, Vec<String>, bool)> = runs.iter().map(|r| (r.1.clone(), r.2.clone(), r.3)).collect();
         assert_eq!(shown[0], ("gauge.run".to_owned(), vec!["specs/login.spec:7".to_owned()], false));
-        assert_eq!(shown[1], ("gauge.run".to_owned(), vec!["specs/login.spec".to_owned()], false));
+        // A file has a configuration of its own (the tab of the run is named after the file);
+        // a scenario of it is run by the shared one.
+        assert_eq!(shown[1], (run::target_id("", "specs/login.spec"), vec![], false));
+        let own = run::configurations(&mut plugin.workspace, "/project");
+        let own = own.iter().find(|c| c.launch.config.id == shown[1].0).expect("declared to the IDE");
+        assert_eq!(own.launch.config.name, "Gauge: login.spec");
+        assert_eq!(own.launch.config.args.last().map(String::as_str), Some("specs/login.spec"));
+        let folder = run::configurations(&mut plugin.workspace, "/project");
+        assert!(
+            folder
+                .iter()
+                .any(|c| c.launch.config.name == "Gauge: specs" && c.launch.config.args.last().unwrap() == "specs")
+        );
         assert_eq!(shown[2], ("gauge.failed".to_owned(), vec![], false));
         assert_eq!(shown[3], ("gauge.debug".to_owned(), vec!["specs/login.spec:7".to_owned()], false));
         assert!(host.notifications().iter().any(|n| format!("{n:?}").contains("5005")));
@@ -1635,6 +1667,7 @@ mod tests {
         let (host, mut plugin) = project();
         host.add_file("specs/shop/web/account/login.spec", "# Login\n\n## Customer signs in\n* Open \"home\" page\n");
         host.add_file("specs/shop/web/admin/login.spec", "# Login\n\n## Admin signs in\n* Open \"home\" page\n");
+        plugin.run_command("refresh", &host.invocation(), None).unwrap();
         let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
         let Body::Tree(items) = view.body else { panic!("a tree") };
         let line = |i: &TreeItem| {
@@ -1689,7 +1722,9 @@ mod tests {
         // What is not a row list is not passed on.
         let run = ViewEvent::Message(r#"{"op":"run","rows":"1 --env x"}"#.to_owned());
         plugin.handle(PREVIEW_VIEW, run, &host.invocation()).unwrap();
-        assert_eq!(host.configuration_runs()[1].2, ["specs/login.spec"]);
+        // The whole specification: its own configuration, whose arguments end with the file.
+        let whole = &host.configuration_runs()[1];
+        assert_eq!((whole.1.as_str(), whole.2.len()), (run::target_id("", "specs/login.spec").as_str(), 0));
     }
 
     #[test]

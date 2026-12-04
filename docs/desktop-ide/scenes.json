@@ -111,6 +111,14 @@
    {
     "file": "20-run-selection.png",
     "did": "Choose **Run Gauge Specifications**."
+   },
+   {
+    "file": "21-run-tab-named-after-file.png",
+    "did": "Right-click `refund.spec` alone › **Run Gauge Specifications**."
+   },
+   {
+    "file": "22-run-tab-named-after-folder.png",
+    "did": "Right-click the folder `account` › **Run Gauge Specifications**."
    }
   ]
  },
@@ -118,12 +126,16 @@
   "title": "D8 Run options in Edit Configurations",
   "pictures": [
    {
-    "file": "21-edit-configurations-form.png",
+    "file": "23-edit-configurations-form.png",
     "did": "Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**."
    },
    {
-    "file": "22-run-with-edited-configuration.png",
+    "file": "24-run-with-edited-configuration.png",
     "did": "Press **OK**, then ▶ **Run All** in the Gauge tool window again."
+   },
+   {
+    "file": "25-run-file-with-edited-options.png",
+    "did": "Right-click `checkout.spec` › **Run Gauge Specifications**."
    }
   ]
  },
@@ -131,27 +143,27 @@
   "title": "D9 The mind map, and its export as an image",
   "pictures": [
    {
-    "file": "23-mind-map.png",
+    "file": "26-mind-map.png",
     "did": "Open the **Gauge Mind Map** tool window."
    },
    {
-    "file": "24-mind-map-theme.png",
+    "file": "27-mind-map-theme.png",
     "did": "Press **Theme ▾** on the map's toolbar and choose **Night**."
    },
    {
-    "file": "25-mind-map-theme-kept.png",
+    "file": "28-mind-map-theme-kept.png",
     "did": "Close the tool window and open it again."
    },
    {
-    "file": "26-mind-map-export-menu.png",
+    "file": "29-mind-map-export-menu.png",
     "did": "Press **Export ▾** on the map's toolbar."
    },
    {
-    "file": "27-mind-map-exported.png",
+    "file": "30-mind-map-exported.png",
     "did": "Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder)."
    },
    {
-    "file": "28-mind-map-image.png",
+    "file": "31-mind-map-image.png",
     "did": "The exported file itself (`shop-mindmap.png`), as saved by the IDE."
    }
   ]
@@ -160,7 +172,7 @@
   "title": "D10 Completion while writing a step",
   "pictures": [
    {
-    "file": "29-completion.png",
+    "file": "32-completion.png",
     "did": "Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space."
    }
   ]

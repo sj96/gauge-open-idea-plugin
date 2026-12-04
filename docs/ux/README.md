@@ -115,7 +115,13 @@ Những kỳ vọng **chưa** đáp ứng được, và vì sao:
   khi chọn đúng một mục; plugin không thêm được vào nhóm đó, nên hai mục của Gauge nằm cùng
   menu nhưng là mục của plugin. Điều kiện `when` của menu không xét được loại file đang chọn,
   nên hai mục này hiện ở mọi file của một dự án Gauge; chọn thứ không phải spec thì được báo.
-- Tab của lần chạy luôn mang tên cấu hình (*Gauge: Specifications*), không mang tên vùng chọn:
-  IDE không cho đặt tên theo lần chạy.
+- **Tên tab của lần chạy** (phản hồi sau 0.6.0: "tên tab chưa thể phân biệt"). IDE đặt tên tab
+  theo run configuration và không cho đặt tên theo lần chạy. Người dùng chọn hướng: mỗi
+  specification và mỗi thư mục có một configuration riêng, nên chạy một file / một thư mục thì
+  tab là *Gauge: refund.spec* / *Gauge: specs/account* (D7). Cái giá: danh sách configuration
+  của IDE dài thêm một mục cho mỗi spec và thư mục (tối đa 400). Còn lại chưa phân biệt được:
+  chạy **nhiều** mục cùng lúc, chạy một scenario, và Debug vẫn mang tên chung; và IDE dùng lại
+  tab của lần chạy đã xong cho lần chạy mới (trừ khi tab được ghim), nên hai lần chạy nối tiếp
+  không nằm cạnh nhau nếu không ghim.
 - Mind map một chiều cao hơn bản hai bên: trong tool window thấp, bản đồ lớn cần cuộn dọc
   hoặc **Fit**.

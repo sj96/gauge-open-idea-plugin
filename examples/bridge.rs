@@ -173,7 +173,15 @@ fn main() {
     }
     add(&host, Path::new(&root), Path::new(&root));
     let mut plugin = Gauge::default();
-    host.set_execution_configurations(plugin.execution_configurations("/project"));
+    let declared = plugin.execution_configurations("/project");
+    // The configurations of single files and folders: id, name, and what each runs.
+    let targets: Vec<(String, String, String)> = declared
+        .iter()
+        .map(|c| &c.launch.config)
+        .filter(|c| c.id.starts_with("gauge.at."))
+        .map(|c| (c.id.clone(), c.name.clone(), c.args.last().cloned().unwrap_or_default()))
+        .collect();
+    host.set_execution_configurations(declared);
     let (mut messages, mut opened, mut runs, mut texts) = (0, 0, 0, 0);
     let stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
@@ -212,7 +220,13 @@ fn main() {
             "messages": posted[messages..].iter().filter(|(to, _)| to == view).map(|(_, m)| m).collect::<Vec<_>>(),
             "code": as_text[texts..].to_vec(),
             "opened": locations[opened..].iter().map(|(path, line, _)| json!({ "path": path, "line": line })).collect::<Vec<_>>(),
-            "runs": started[runs..].iter().map(|(id, _, args, debug)| json!({ "config": id, "args": args, "debug": debug })).collect::<Vec<_>>(),
+            // The configuration of one file or folder ends with it: shown as the command would be,
+            // what the run adds first (as the page tests read it), then the target.
+            "runs": started[runs..].iter().map(|(_, id, args, debug)| {
+                let target = targets.iter().find(|(own, _, _)| own == id);
+                let all: Vec<String> = args.iter().cloned().chain(target.map(|(_, _, rel)| rel.clone())).collect();
+                json!({ "config": id, "name": target.map(|(_, name, _)| name.clone()), "args": all, "debug": debug })
+            }).collect::<Vec<_>>(),
         });
         (messages, opened, runs, texts) = (posted.len(), locations.len(), started.len(), as_text.len());
         let mut out = stdout.lock();

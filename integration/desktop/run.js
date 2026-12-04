@@ -164,6 +164,20 @@ const projectRow = async (s, name) => {
   await s.run("[...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]).scrollIntoView({ block: 'nearest' });", name);
   return s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
 };
+/** Right-click a row of the Project view and choose Run Gauge Specifications; waits for the run. */
+const runFromProject = async (s, name) => {
+  const at = await projectRow(s, name);
+  await s.clickAt(at[0], at[1]);
+  await sleep(300);
+  await s.clickAt(at[0], at[1], { button: 2 });
+  await s.wait("[role=menu]", "Run Gauge Specifications", 10000);
+  const since = Date.now();
+  await s.clickText("Run Gauge Specifications", "[role=menuitem], [role=menu] *");
+  await finished(s, since).catch(() => {});
+  return runTree(s);
+};
+/** The names on the tabs of the Run tool window. */
+const runTabs = (s) => s.run("return [...document.querySelectorAll('[data-toolwindow=run] [role=tab]')].map((e) => (e.innerText || '').trim()).filter(Boolean);");
 /** The lines of the console of the Run tool window, as drawn. */
 const consoleLines = (s) => s.run("return [...document.querySelectorAll('[data-toolwindow=run] [data-index]')].map((e) => e.textContent);");
 /** The Run tool window with its test tree complete: passed tests are hidden until asked for. */
@@ -624,6 +638,31 @@ async function main() {
         ],
         "run-selection",
       );
+      ran = await runFromProject(s, "refund.spec");
+      report = jsonReport();
+      let tabs = await runTabs(s);
+      await step(
+        s,
+        "Right-click `refund.spec` alone › **Run Gauge Specifications**.",
+        [
+          ["The run has a tab of its own, named after the file: “Gauge: refund.spec”", tabs.includes("Gauge: refund.spec"), tabs.join(" | ") || ran.slice(0, 200)],
+          ["It is no longer the shared name “Gauge: Specifications” (the IDE gave the finished, unpinned tab to the new run)", !tabs.includes("Gauge: Specifications"), tabs.join(" | ")],
+          ["Gauge ran that file only (json-report)", report.files.join() === "specs/orders/refund.spec", report.files.join()],
+        ],
+        "run-tab-named-after-file",
+      );
+      ran = await runFromProject(s, "account");
+      report = jsonReport();
+      tabs = await runTabs(s);
+      await step(
+        s,
+        "Right-click the folder `account` › **Run Gauge Specifications**.",
+        [
+          ["The tab is named after the folder: “Gauge: specs/account”", tabs.includes("Gauge: specs/account"), tabs.join(" | ")],
+          ["Gauge ran that folder only (json-report)", report.files.join() === "specs/account/login.spec", report.files.join()],
+        ],
+        "run-tab-named-after-folder",
+      );
     }
 
     // ------------------------------------------------------------ D8
@@ -687,6 +726,19 @@ async function main() {
       "run-with-edited-configuration",
     );
     await closePane(s, "specs");
+    await showProject(s);
+    ran = await runFromProject(s, "checkout.spec");
+    report = jsonReport();
+    const ownTabs = await runTabs(s);
+    await step(
+      s,
+      "Right-click `checkout.spec` › **Run Gauge Specifications**.",
+      [
+        ["The file's own configuration runs with the options just saved (`--tags smoke`): only “Member discount”, once for each row", report.scenarios.length === 3 && report.scenarios.every((sc) => sc.name === "Member discount"), JSON.stringify(report.scenarios.map((sc) => sc.name))],
+        ["Its tab is “Gauge: checkout.spec”", ownTabs.includes("Gauge: checkout.spec"), ownTabs.join(" | ")],
+      ],
+      "run-file-with-edited-options",
+    );
 
     // ------------------------------------------------------------ D9
     heading("D9", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");

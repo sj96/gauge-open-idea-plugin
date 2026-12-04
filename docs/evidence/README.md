@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 124/124 điều kiểm tra đạt.
+**Kết quả:** 125/125 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -187,6 +187,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 1. **Thao tác:** Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.
    - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
+   - ✅ Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
    - ✅ Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5
 
 2. **Thao tác:** Giữ Ctrl bấm `<file:invoice_note.txt>`; bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.

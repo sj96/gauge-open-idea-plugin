@@ -1,24 +1,29 @@
 # Test report
 
-**✅ All passed** — 351/351 checks in 5 suites.
+**✅ All passed** — 360/360 checks in 5 suites.
 
-Plugin 0.6.0 · commit `822b4fc` + 100 uncommitted file(s) · 2026-12-04 05:08 UTC
+Plugin 0.6.0 · commit `cfb0c0a` + 42 uncommitted file(s) · 2026-12-04 10:02 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 103 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 30 | 0 | 146s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 81 | 0 | 86s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 124 | 0 | 12s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 104 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 30 | 0 | 158s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 88 | 0 | 110s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 125 | 0 | 11s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `822b4fc` (plugin 0.6.0). Source changed: 1 file changed, 4 insertions(+), 1 deletion(-).
+Compared with commit `cfb0c0a` (plugin 0.6.0). Source changed: 10 files changed, 291 insertions(+), 14 deletions(-).
 
-**✅ Failed before, pass now (1)**
+**✅ Failed before, pass now (2)**
 
-- Desktop: the plugin in OpenIDEA's window — After typing (the command line wraps to one more line) “More options” is still in view, not cut off
+- Pages: preview and mind map — Plugin gọi `gauge run --table-rows 5` cho spec
+- Pages: preview and mind map — Chạy cả spec
+
+**➕ New tests (1)**
+
+- Pages: preview and mind map — Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
 
 ## Unit tests
 
@@ -43,7 +48,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | plugin | 12 | 0 |
 | preview | 4 | 0 |
 | project | 8 | 0 |
-| run | 1 | 0 |
+| run | 2 | 0 |
 
 ## Integration tests
 
@@ -51,44 +56,44 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
-- ✅ Every contribution of the manifest is registered
 - ✅ The ide installs the package and lists it without warnings
+- ✅ Every contribution of the manifest is registered
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
-- ✅ Files open in the plugins languages
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Structure and folds
+- ✅ Code is coloured with kinds the default schemes colour
+- ✅ Files open in the plugins languages
 - ✅ Run buttons lenses and quick fixes
+- ✅ Structure and folds
 - ✅ Hover definition markers and links
 - ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ Commands reveal the tool windows
-- ✅ The preview page gets the specification with its data
-- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ Commands reveal the tool windows
+- ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ A project that is not trusted runs nothing
 - ✅ Run anything suggests and runs gauge lines
-- ✅ The gutter button runs the scenario under it
+- ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
+- ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
-- ✅ The preview tool window follows the focused editor
-- ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
+- ✅ Ai agents read the project over mcp
+- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -252,6 +257,11 @@ Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”
 - ✅ Gauge ran exactly the selection
 - ✅ One run in the IDE's Run tool window, with both specifications in its test tree
 - ✅ The tree's totals are the json-report's
+- ✅ The run has a tab of its own, named after the file: “Gauge: refund.spec”
+- ✅ It is no longer the shared name “Gauge: Specifications” (the IDE gave the finished, unpinned tab to the new run)
+- ✅ Gauge ran that file only (json-report)
+- ✅ The tab is named after the folder: “Gauge: specs/account”
+- ✅ Gauge ran that folder only (json-report)
 
 In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.
 
@@ -260,6 +270,14 @@ In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then
 Choose **Run Gauge Specifications**.
 
 ![D7 Run or debug what is selected in the Project view](desktop-ide/20-run-selection.png)
+
+Right-click `refund.spec` alone › **Run Gauge Specifications**.
+
+![D7 Run or debug what is selected in the Project view](desktop-ide/21-run-tab-named-after-file.png)
+
+Right-click the folder `account` › **Run Gauge Specifications**.
+
+![D7 Run or debug what is selected in the Project view](desktop-ide/22-run-tab-named-after-folder.png)
 
 **D8 Run options in Edit Configurations**
 
@@ -272,14 +290,20 @@ Choose **Run Gauge Specifications**.
 - ✅ The IDE saved the configuration with the new arguments (.openidea/run.toml)
 - ✅ Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
 - ✅ The test tree shows the same: 5 passed, none failing
+- ✅ The file's own configuration runs with the options just saved (`--tags smoke`): only “Member discount”, once for each row
+- ✅ Its tab is “Gauge: checkout.spec”
 
 Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.
 
-![D8 Run options in Edit Configurations](desktop-ide/21-edit-configurations-form.png)
+![D8 Run options in Edit Configurations](desktop-ide/23-edit-configurations-form.png)
 
 Press **OK**, then ▶ **Run All** in the Gauge tool window again.
 
-![D8 Run options in Edit Configurations](desktop-ide/22-run-with-edited-configuration.png)
+![D8 Run options in Edit Configurations](desktop-ide/24-run-with-edited-configuration.png)
+
+Right-click `checkout.spec` › **Run Gauge Specifications**.
+
+![D8 Run options in Edit Configurations](desktop-ide/25-run-file-with-edited-options.png)
 
 **D9 The mind map, and its export as an image**
 
@@ -298,27 +322,27 @@ Press **OK**, then ▶ **Run All** in the Gauge tool window again.
 
 Open the **Gauge Mind Map** tool window.
 
-![D9 The mind map, and its export as an image](desktop-ide/23-mind-map.png)
+![D9 The mind map, and its export as an image](desktop-ide/26-mind-map.png)
 
 Press **Theme ▾** on the map's toolbar and choose **Night**.
 
-![D9 The mind map, and its export as an image](desktop-ide/24-mind-map-theme.png)
+![D9 The mind map, and its export as an image](desktop-ide/27-mind-map-theme.png)
 
 Close the tool window and open it again.
 
-![D9 The mind map, and its export as an image](desktop-ide/25-mind-map-theme-kept.png)
+![D9 The mind map, and its export as an image](desktop-ide/28-mind-map-theme-kept.png)
 
 Press **Export ▾** on the map's toolbar.
 
-![D9 The mind map, and its export as an image](desktop-ide/26-mind-map-export-menu.png)
+![D9 The mind map, and its export as an image](desktop-ide/29-mind-map-export-menu.png)
 
 Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).
 
-![D9 The mind map, and its export as an image](desktop-ide/27-mind-map-exported.png)
+![D9 The mind map, and its export as an image](desktop-ide/30-mind-map-exported.png)
 
 The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 
-![D9 The mind map, and its export as an image](desktop-ide/28-mind-map-image.png)
+![D9 The mind map, and its export as an image](desktop-ide/31-mind-map-image.png)
 
 **D10 Completion while writing a step**
 
@@ -326,7 +350,7 @@ The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 
 Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.
 
-![D10 Completion while writing a step](desktop-ide/29-completion.png)
+![D10 Completion while writing a step](desktop-ide/32-completion.png)
 
 ## Pages: preview and mind map
 
@@ -417,6 +441,7 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 **P8 Chạy đúng thứ đang xem, nhảy tới mã nguồn**
 
 - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
+- ✅ Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
 - ✅ Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5
 - ✅ Mở spec tại dòng của scenario
 - ✅ Mở file concept tại định nghĩa

@@ -34,7 +34,7 @@ async function openPage(browser, { view, project, editor, locale = "en", theme =
     if (reply.error) effects.push({ error: reply.error });
     for (const c of reply.code ?? []) effects.push({ code: c.replace("/project/", "") });
     for (const o of reply.opened) effects.push({ open: `${o.path.replace("/project/", "")}:${o.line + 1}` });
-    for (const r of reply.runs) effects.push({ run: `gauge run ${r.args.join(" ")}` });
+    for (const r of reply.runs) effects.push({ run: `gauge run ${r.args.join(" ")}`, ...(r.name ? { tab: r.name } : {}) });
     return reply.messages;
   });
   // What the page handed the IDE: a file to save, the arguments of a run configuration.
