@@ -1,0 +1,115 @@
+// A small W3C WebDriver client: enough to drive OpenIDEA's own window through
+// `tauri-driver` (which starts the app and WebKitWebDriver) and to take its pictures.
+const fs = require("fs");
+
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+
+class Session {
+  constructor(base, id) {
+    this.base = base;
+    this.id = id;
+  }
+
+  static async start(base, application, args = []) {
+    const body = { capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application, args } } } };
+    const reply = await call("POST", `${base}/session`, body);
+    return new Session(base, reply.sessionId);
+  }
+
+  cmd(method, path, body) {
+    return call(method, `${this.base}/session/${this.id}${path}`, body);
+  }
+
+  /** Runs a function body in the page; `arguments` are the values given. */
+  run(script, ...args) {
+    return this.cmd("POST", "/execute/sync", { script, args });
+  }
+
+  async find(css) {
+    const found = await this.cmd("POST", "/elements", { using: "css selector", value: css });
+    return found.map((e) => e[ELEMENT]);
+  }
+
+  /** Waits until the page has an element for the selector (and, when given, with the text). */
+  async wait(css, text, ms = 15000) {
+    const started = Date.now();
+    for (;;) {
+      const ok = await this.run(
+        "const [css, text] = arguments; return [...document.querySelectorAll(css)].some((e) => !text || (e.innerText || e.textContent || '').includes(text));",
+        css,
+        text ?? null,
+      );
+      if (ok) return;
+      if (Date.now() - started > ms) throw new Error(`no ${css}${text ? ` with "${text}"` : ""} after ${ms} ms`);
+      await sleep(150);
+    }
+  }
+
+  /** Clicks the first element for the selector whose text has `text`: a real pointer click at its centre. */
+  async click(css, text, { button = 0, count = 1 } = {}) {
+    await this.wait(css, text);
+    const at = await this.run(
+      "const [css, text] = arguments; const e = [...document.querySelectorAll(css)].find((e) => !text || (e.innerText || e.textContent || '').includes(text)); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];",
+      css,
+      text ?? null,
+    );
+    await this.clickAt(at[0], at[1], { button, count });
+  }
+
+  async clickAt(x, y, { button = 0, count = 1 } = {}) {
+    const actions = [{ type: "pointerMove", duration: 0, x, y }];
+    for (let i = 0; i < count; i += 1) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
+    await this.cmd("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+  }
+
+  async hover(x, y) {
+    await this.cmd("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 100, x, y }] }] });
+  }
+
+  /** Types keys; WebDriver's own codes ( Enter,  Control…) pass through. */
+  async keys(text) {
+    const actions = [];
+    for (const key of text) actions.push({ type: "keyDown", value: key }, { type: "keyUp", value: key });
+    await this.cmd("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
+  }
+
+  /** A chord: every key held, then released in reverse. */
+  async chord(...keys) {
+    const actions = [...keys.map((value) => ({ type: "keyDown", value })), ...keys.reverse().map((value) => ({ type: "keyUp", value }))];
+    await this.cmd("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
+  }
+
+  async frame(element) {
+    await this.cmd("POST", "/frame", { id: element == null ? null : { [ELEMENT]: element } });
+  }
+
+  async shot(file) {
+    const png = await this.cmd("GET", "/screenshot");
+    fs.writeFileSync(file, Buffer.from(png, "base64"));
+  }
+
+  async windows() {
+    return this.cmd("GET", "/window/handles");
+  }
+
+  async window(handle) {
+    await this.cmd("POST", "/window", { handle });
+  }
+
+  async end() {
+    await this.cmd("DELETE", "").catch(() => {});
+  }
+}
+
+async function call(method, url, body) {
+  const reply = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const json = await reply.json().catch(() => ({}));
+  if (!reply.ok || json.value?.error) throw new Error(`${method} ${url.replace(/.*\/session\/[^/]*/, "")}: ${json.value?.message ?? reply.status}`);
+  return json.value;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const KEY = { enter: "", escape: "", control: "", shift: "", alt: "", meta: "", tab: "", down: "", up: "", space: "", backspace: "", f: (n) => String.fromCharCode(0xe030 + n) };
+
+module.exports = { Session, sleep, KEY };
