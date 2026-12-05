@@ -1,0 +1,21 @@
+// The same shop as ../../maven/shop, built with Gradle: its steps are partly in the
+// shared-steps library (installed into the local Maven repository by the tests).
+plugins { id 'java' }
+
+group = 'test.gauge.openidea'
+version = '1.0.0'
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'com.thoughtworks.gauge:gauge-java:1.0.5'
+    testImplementation 'test.gauge.openidea:shared-steps:1.0.0'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}

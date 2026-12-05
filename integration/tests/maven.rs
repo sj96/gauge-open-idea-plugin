@@ -159,3 +159,40 @@ async fn the_libraries_are_indexed_when_the_ide_starts_before_any_specification_
     let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
     assert!(hover.contains("`Open the shop as <user>`"), "{hover}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gradle_project_gets_the_same_from_gradle() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let ide = Ide::start_gradle().await;
+    ide.open(SPEC).await;
+    let said = ide.command("reload-steps", Some(&ide.place(SPEC, 0)), ide.invocation(None)).unwrap_or_default();
+    println!("reload-steps: {said}");
+    assert!(said.contains("5 step implementations, 4 of them in libraries"), "{said}");
+    assert!(!said.contains("gradle"), "Gradle prepared the class path without a problem: {said}");
+
+    // Gradle compiled the tests and copied the dependencies; the plugin read the jar.
+    assert!(ide.path("build/classes/java/test/shop/Steps.class").is_file());
+    assert_eq!(unimplemented(&ide, SPEC), Vec::<u32>::new());
+    assert_eq!(unimplemented(&ide, WISHLIST), [4]);
+    let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
+    assert!(hover.contains("`Open the shop as <user>`") && hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+    // Gradle unpacked the sources of that jar: the step opens its implementation.
+    let targets = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
+    assert_eq!(targets.len(), 1, "{targets:?}");
+    let source = std::fs::read_to_string(&targets[0].path).expect("the source of the library");
+    let line = source.lines().nth(targets[0].range.start.line as usize).unwrap_or_default();
+    assert!(targets[0].path.to_string_lossy().contains("/build/gauge-openidea/"), "{}", targets[0].path.display());
+    assert!(line.contains(r#"@Step("Open the shop as <user>")"#), "{line}");
+
+    // Gauge's own verdict with the class path the runs get, and a run of the library's steps.
+    ide.plugins.refresh_run_configurations(&ide.root);
+    let request = ide.run_request("run-file", Some(&ide.place(SPEC, 0)), ide.invocation(None)).unwrap();
+    let classpath = request["config"]["env"]["gauge_custom_classpath"].as_str().expect("the class path of the runs");
+    assert!(classpath.contains("/build/classes/java/test") && classpath.ends_with("/*"), "{classpath}");
+    let verdict = ide.execute(&serde_json::json!({ "config": { "args": ["validate"], "env": request["config"]["env"] } }));
+    let missing: Vec<&str> = verdict.lines().filter(|l| l.starts_with("[ValidationError]")).collect();
+    assert!(missing.len() == 1 && missing[0].contains("Pay with a card"), "{verdict}");
+    let log = ide.execute(&request);
+    assert!(log.contains("shop opened by An") && log.contains("shop closed"), "{log}");
+    assert!(log.contains("Specifications:\t1 executed\t1 passed\t0 failed\t0 skipped"), "{log}");
+}

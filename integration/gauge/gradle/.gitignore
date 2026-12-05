@@ -1,0 +1,6 @@
+build/
+.gradle/
+reports/
+logs/
+gauge_bin/
+.gauge/

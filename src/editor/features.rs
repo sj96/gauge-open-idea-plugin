@@ -4,6 +4,7 @@ use super::{Ctx, syntax};
 use crate::gauge::parse::{Cell, FileKind, Step, Table};
 use crate::gauge::step::{self, Part, PartKind};
 use crate::i18n::tr;
+use crate::paths;
 use crate::project::Definition;
 use openidea_plugin::hover::Hover;
 use openidea_plugin::language_features::{CodeLens, DocumentLink, DocumentSymbol, GutterAction, Highlight};
@@ -117,7 +118,9 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
         if !out.is_empty() {
             out.push_str("\n\n---\n\n");
         }
-        let place = format!("`{}:{}`", definition.file, definition.line + 1);
+        // A source outside the Gauge project is named from the root of the IDE's project.
+        let shown = paths::relative(&gauge.ide_root, &definition.file).unwrap_or(&definition.file);
+        let place = format!("`{shown}:{}`", definition.line + 1);
         if definition.library {
             out.push_str(&format!("**{}** `{}`\n\n", tr("Step of a library", "Step của thư viện"), definition.text));
             if definition.origin.is_empty() {
@@ -126,8 +129,10 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
                     "Runner của Gauge có step này; step không nằm trong mã nguồn của dự án (một dependency cài đặt nó).",
                 ));
             } else {
-                let name = definition.name.clone().unwrap_or_default();
-                out.push_str(&format!("`{name}` — `{}`", definition.origin));
+                match &definition.name {
+                    Some(name) => out.push_str(&format!("`{name}` — `{}`", definition.origin)),
+                    None => out.push_str(&format!("`{}`", definition.origin)),
+                }
                 if definition.file.is_empty() {
                     out.push_str(tr(
                         "\n\nThe library comes without its sources: there is no file to open.",
@@ -399,6 +404,10 @@ pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
             match (&first.name, first.origin.is_empty()) {
                 (Some(name), false) => {
                     format!("{}: {name} ({})", tr("Implemented in a library", "Cài đặt trong thư viện"), first.origin)
+                }
+                (None, false) => {
+                    let label = tr("Implemented in a library", "Cài đặt trong thư viện");
+                    format!("{label}: {} ({})", first.text, first.origin)
                 }
                 _ => format!("{}: {}", tr("Implemented in a library", "Cài đặt trong thư viện"), first.text),
             }

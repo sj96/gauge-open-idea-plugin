@@ -7,6 +7,7 @@ use crate::gauge::parse::{Document as Parsed, FileKind, NoFiles, Options};
 use crate::gauge::text::LineIndex;
 use crate::gauge::{props, step};
 use crate::i18n::tr;
+use crate::libs;
 use crate::paths;
 use crate::preview;
 use crate::project::{GaugeProject, JarFacts, Kind, RunnerFacts, Used, Workspace};
@@ -62,6 +63,8 @@ pub struct Gauge {
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
     /// Gauge's runner being asked for its steps, by root of the Gauge project.
+    /// The Gauge projects whose libraries were read since they last changed.
+    libraries_read: HashSet<String>,
     asking: HashMap<String, Job>,
     /// The daemons that answered and were told to stop, with when.
     leaving: Vec<(host::Child, Instant)>,
@@ -143,9 +146,43 @@ impl Gauge {
         }
     }
 
+    /// Reads what the step files of each project load from outside its step folders (packages,
+    /// modules, gems, referenced projects), where that is due.
+    fn read_libraries(&mut self) {
+        let due = |g: &&GaugeProject| g.is_complete() && !self.libraries_read.contains(&g.root());
+        let roots: Vec<String> = self.workspace.known().filter(due).map(|g| g.root()).collect();
+        let mut changed = false;
+        for root in roots {
+            let Some(located) = self.workspace.locate(&paths::join(&root, "manifest.json")) else { continue };
+            let found = {
+                let gauge = &*located.gauge;
+                let seeds = gauge.impl_files();
+                let own = |path: &str| {
+                    gauge.relative(path).is_some_and(|rel| matches!(gauge.config.kind_of(rel), Some(Kind::Impl(_))))
+                };
+                let scope = libs::Scope {
+                    ide_root: &gauge.ide_root,
+                    root: &root,
+                    runner: &gauge.config.runner,
+                    seeds: &seeds,
+                    own: &own,
+                };
+                libs::resolve(&ProjectTree(&located.host), &scope, gauge.libraries())
+            };
+            changed |= located.gauge.set_libraries(found);
+            self.libraries_read.insert(root);
+        }
+        if changed {
+            self.cache = None;
+            self.publish_stale();
+            views_changed();
+        }
+    }
+
     /// Asks Gauge's runner of each project for the steps it has, where that is due, and takes
     /// the answers that arrived. Never waits unless `wait_ms` says so.
     fn ask_runners(&mut self, wait_ms: u32) {
+        self.read_libraries();
         let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
         let roots: Vec<String> = self.workspace.known().filter(|g| g.is_complete()).map(|g| g.root()).collect();
         // A daemon that was told to stop is let go once it did, or after a few seconds.
@@ -167,14 +204,11 @@ impl Gauge {
                 }
                 self.ask_again.remove(&root);
                 let gauge = &*located.gauge;
-                // The Java runner of a Maven project sees the dependencies through a class path.
-                let pom = (gauge.config.runner == "java")
-                    .then(|| located.host.read_file(&gauge.host_path("pom.xml")).ok())
-                    .flatten();
-                let libraries = pom.map(|pom| runner::libraries_dir(&pom));
+                // The Java runner of a Maven or Gradle project sees the dependencies through a class path.
+                let build = run::build_of(&located.host, gauge);
                 let specs_dir = gauge.config.specs_dirs.first().cloned().unwrap_or_default();
                 let known = gauge.runner().jars.clone();
-                let job = Job::start(&located.host, &root, &specs_dir, libraries.as_deref(), known);
+                let job = Job::start(&located.host, &root, &specs_dir, build, known);
                 self.asking.insert(root.clone(), job);
             }
             let Some(located) = self.workspace.locate(&manifest) else { continue };
@@ -264,7 +298,9 @@ impl Gauge {
             if !answer.diagnosed && gauge.is_used(&parsed.value) {
                 continue;
             }
-            if in_jars.contains(&parsed.value) {
+            // Nor is what the plugin read from the sources the step files load.
+            if in_jars.contains(&parsed.value) || gauge.definitions(&parsed.value).iter().any(|d| !d.origin.is_empty())
+            {
                 continue;
             }
             if gauge.definitions(&parsed.value).iter().all(|d| d.library) {
@@ -298,9 +334,29 @@ impl Gauge {
     /// Notes a change that can change what the runner has: the build file, an implementation.
     fn runner_may_differ(&mut self, path: &str) {
         let Some(located) = self.workspace.locate(path) else { return };
-        let build = matches!(paths::name(&located.rel), "pom.xml" | "build.gradle" | "build.gradle.kts");
-        if build || matches!(located.gauge.config.kind_of(&located.rel), Some(Kind::Impl(_))) {
-            self.ask_again.insert(located.gauge.root());
+        let name = paths::name(&located.rel);
+        let build = matches!(name, "pom.xml" | "build.gradle" | "build.gradle.kts");
+        // What says which packages, modules, gems or projects the step files can load.
+        let packages = matches!(
+            name,
+            "package.json"
+                | "package-lock.json"
+                | "yarn.lock"
+                | "pnpm-lock.yaml"
+                | "requirements.txt"
+                | "pyproject.toml"
+                | "Pipfile.lock"
+                | "pyvenv.cfg"
+                | "Gemfile.lock"
+                | "go.mod"
+        ) || name.ends_with(".csproj");
+        let implementation = matches!(located.gauge.config.kind_of(&located.rel), Some(Kind::Impl(_)));
+        let root = located.gauge.root();
+        if build || implementation {
+            self.ask_again.insert(root.clone());
+        }
+        if packages || implementation {
+            self.libraries_read.remove(&root);
         }
     }
 
@@ -954,6 +1010,30 @@ impl Gauge {
     fn projects_of(&mut self, project: &Project) -> Result<Vec<&mut GaugeProject>, Error> {
         let root = paths::normalize(&project.root()?);
         Ok(self.workspace.all_in(&paths::join(&root, "manifest.json")))
+    }
+}
+
+/// The files of the IDE's project, for the resolvers of `libs`.
+struct ProjectTree<'a>(&'a Project);
+
+impl libs::Tree for ProjectTree<'_> {
+    fn read(&self, path: &str) -> Option<String> {
+        self.0.read_file(path).ok()
+    }
+
+    fn stat(&self, path: &str) -> Option<libs::Stat> {
+        let stat = self.0.stat(path).ok()?;
+        let directory = match stat.kind {
+            openidea_plugin::FileKind::Directory => true,
+            // A link (a package of a workspace): a folder unless it reads as a file.
+            openidea_plugin::FileKind::Symlink => self.0.read_file(path).is_err(),
+            _ => false,
+        };
+        Some(libs::Stat { size: stat.size, modified: stat.modified, directory })
+    }
+
+    fn find(&self, glob: &str) -> Vec<String> {
+        self.0.find_files(glob, 5000).unwrap_or_default()
     }
 }
 

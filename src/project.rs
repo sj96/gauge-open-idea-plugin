@@ -10,6 +10,7 @@ use crate::gauge::impls::{self, Lang};
 use crate::gauge::parse::{self, Document, FileKind, NoFiles, Options, Resolved, Resolver, Severity};
 use crate::gauge::text::LineIndex;
 use crate::gauge::{props, step};
+use crate::libs::LibraryFile;
 use crate::paths;
 use openidea_plugin::{FilesChanged, Project, host};
 use serde::{Deserialize, Serialize};
@@ -455,6 +456,7 @@ pub struct GaugeProject {
     generation: u64,
     checked: Option<Instant>,
     runner: RunnerFacts,
+    libraries: Vec<LibraryFile>,
     /// The runner answered (or could not) since the plugin started: until then a step that is
     /// not in the sources may still be one of a library.
     pub runner_asked: bool,
@@ -476,6 +478,7 @@ impl GaugeProject {
             generation: 0,
             checked: None,
             runner: RunnerFacts::default(),
+            libraries: Vec::new(),
             runner_asked: false,
         };
         project.restore();
@@ -521,6 +524,34 @@ impl GaugeProject {
         format!("runner:{}", self.root())
     }
 
+    /// The step files of the project (absolute paths).
+    pub fn impl_files(&self) -> Vec<String> {
+        let own = |rel: &&String| matches!(self.config.kind_of(rel), Some(Kind::Impl(_)));
+        self.files.keys().filter(own).map(|rel| self.absolute(rel)).collect()
+    }
+
+    /// The files outside the step folders that the step files load, with their steps.
+    pub fn libraries(&self) -> &[LibraryFile] {
+        &self.libraries
+    }
+
+    /// Takes what the step files load; returns whether it differs from what was known.
+    pub fn set_libraries(&mut self, libraries: Vec<LibraryFile>) -> bool {
+        if libraries == self.libraries {
+            return false;
+        }
+        self.libraries = libraries;
+        if let Ok(json) = serde_json::to_string(&self.libraries) {
+            let _ = host::storage::set(&self.libraries_key(), &json);
+        }
+        self.index.replace(None);
+        true
+    }
+
+    fn libraries_key(&self) -> String {
+        format!("libraries:{}", self.root())
+    }
+
     /// What the runner said the last time it was asked.
     pub fn runner(&self) -> &RunnerFacts {
         &self.runner
@@ -543,6 +574,9 @@ impl GaugeProject {
     fn restore(&mut self) {
         if let Ok(Some(stored)) = host::storage::get(&self.runner_key()) {
             self.runner = serde_json::from_str(&stored).unwrap_or_default();
+        }
+        if let Ok(Some(stored)) = host::storage::get(&self.libraries_key()) {
+            self.libraries = serde_json::from_str(&stored).unwrap_or_default();
         }
         let Ok(Some(stored)) = host::storage::get(&self.storage_key()) else { return };
         let Ok(stored) = serde_json::from_str::<Stored>(&stored) else { return };
@@ -785,6 +819,29 @@ impl GaugeProject {
                             });
                         }
                     }
+                }
+            }
+            // The steps of the sources the step files load from outside the step folders.
+            for library in &self.libraries {
+                for step in &library.steps {
+                    let list = index.defined.entry(step.value.clone()).or_default();
+                    // The project's own implementation of a step comes first.
+                    list.push(Definition {
+                        file: library.path.clone(),
+                        line: step.line,
+                        start: step.start,
+                        end: step.end,
+                        text: step.text.clone(),
+                        params: step.params.clone(),
+                        concept: false,
+                        name: step.name.clone(),
+                        library: true,
+                        origin: if library.origin.is_empty() {
+                            paths::relative(&self.ide_root, &library.path).unwrap_or(&library.path).to_owned()
+                        } else {
+                            library.origin.clone()
+                        },
+                    });
                 }
             }
             // The steps read from the jars the project depends on: as their author wrote them.

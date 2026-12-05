@@ -1,0 +1,45 @@
+// Written by the Gauge plugin of OpenIDEA: copies the class path of the tests of a project
+// to one folder, so that Gauge's Java runner (and the plugin) can read it.
+allprojects { project ->
+    project.afterEvaluate {
+        if (!project.plugins.hasPlugin('java') || project.projectDir != gradle.startParameter.currentDir) return
+        def out = project.findProperty('gaugeOpenideaOut')
+        def wanted = (project.findProperty('gaugeOpenideaSources') ?: '').tokenize(',')
+        project.tasks.register('gaugeOpenideaClasspath') {
+            dependsOn project.tasks.named('testClasses')
+            doLast {
+                def libraries = new File(out as String)
+                libraries.mkdirs()
+                def list = []
+                def folders = []
+                project.configurations.testRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                    def id = artifact.moduleVersion.id
+                    def classifier = artifact.classifier ? "-${artifact.classifier}" : ''
+                    def name = "${id.name}-${id.version}${classifier}.jar"
+                    if (artifact.file.name.endsWith('.jar') && artifact.file.isFile()) {
+                        project.copy { from artifact.file; into libraries; rename { name } }
+                        list << "${id.group}:${id.name}:jar:${artifact.classifier ? artifact.classifier + ':' : ''}${id.version}:test"
+                    }
+                }
+                project.sourceSets.test.runtimeClasspath.files.findAll { it.isDirectory() }.each { folders << it.absolutePath }
+                new File(libraries.path + '.txt').text = list.join('\n') + '\n'
+                new File(libraries.path + '.dirs').text = folders.join('\n') + '\n'
+            }
+        }
+        project.tasks.register('gaugeOpenideaSources') {
+            doLast {
+                def ids = project.configurations.testRuntimeClasspath.incoming.resolutionResult.allComponents.collect { it.id }
+                    .findAll { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && wanted.contains(it.module) }
+                def found = project.dependencies.createArtifactResolutionQuery().forComponents(ids)
+                    .withArtifacts(org.gradle.jvm.JvmLibrary, org.gradle.language.base.artifact.SourcesArtifact).execute()
+                found.resolvedComponents.each { component ->
+                    component.getArtifacts(org.gradle.language.base.artifact.SourcesArtifact).each { sources ->
+                        if (sources instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult) {
+                            project.copy { from project.zipTree(sources.file); include '**/*.java', '**/*.kt'; into new File(out + '-sources') }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

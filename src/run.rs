@@ -392,17 +392,21 @@ fn configuration(
     }
 }
 
-/// The class path of a Maven project whose dependencies the plugin had Maven copy (see
-/// `runner`): known from the files alone, so a run has it as soon as the folder is there.
-pub fn prepared_classpath(project: &Project, gauge: &GaugeProject) -> Option<String> {
-    if gauge.config.runner != "java" {
+/// How the class path of a project of the Java runner is prepared: by Maven or by Gradle.
+pub fn build_of(project: &Project, gauge: &GaugeProject) -> Option<crate::runner::Build> {
+    if !matches!(gauge.config.runner.as_str(), "java" | "kotlin") {
         return None;
     }
-    let pom = project.read_file(&gauge.host_path("pom.xml")).ok()?;
-    let libraries = crate::runner::libraries_dir(&pom);
+    crate::runner::Build::of(&|file| project.read_file(&gauge.host_path(file)).ok())
+}
+
+/// The class path of a project whose dependencies the plugin had Maven or Gradle copy (see
+/// `runner`): known from the files alone, so a run has it as soon as the folder is there.
+pub fn prepared_classpath(project: &Project, gauge: &GaugeProject) -> Option<String> {
+    let build = build_of(project, gauge)?;
     let there =
-        project.stat(&gauge.host_path(&libraries)).is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory);
-    there.then(|| crate::runner::classpath(&gauge.root(), &libraries)).flatten()
+        project.stat(&gauge.host_path(&build.libraries)).is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory);
+    there.then(|| build.classpath(project, &gauge.root())).flatten()
 }
 
 /// How many specifications and folders get a configuration of their own. The IDE takes at

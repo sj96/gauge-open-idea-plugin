@@ -287,6 +287,114 @@ pub fn classpath(root: &str, libraries: &str) -> Option<String> {
     (path.len() <= MAX_ENV).then_some(path)
 }
 
+/// The program that builds a Gradle project (`process:gradle`, optional).
+pub const GRADLE: &str = "gradle";
+/// The Gradle init script that copies the class path of the tests (see the file).
+const GRADLE_SCRIPT: &str = include_str!("classpath.gradle");
+
+/// How the class path of a project of the Java runner is prepared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Build {
+    /// The folder the dependencies are copied to, relative to the Gauge project.
+    pub libraries: String,
+    /// A Gradle project: where the plugin wrote its init script. `None`: Maven.
+    gradle: Option<String>,
+}
+
+impl Build {
+    /// The build of the Gauge project whose files `read` gives (by their path in it): Maven
+    /// when it has a `pom.xml`, Gradle when it has a build script.
+    pub fn of(read: &dyn Fn(&str) -> Option<String>) -> Option<Self> {
+        if let Some(pom) = read("pom.xml") {
+            return Some(Self { libraries: libraries_dir(&pom), gradle: None });
+        }
+        let script = read("build.gradle").or_else(|| read("build.gradle.kts"))?;
+        let libraries = libraries_dir(&script).replacen("target/", "build/", 1);
+        // The init script is the plugin's own file, outside the project.
+        let path = format!("{}/classpath.gradle", host::fs::plugin_dir().ok()?.replace('\\', "/"));
+        Some(Self { libraries, gradle: Some(path) })
+    }
+
+    fn program(&self) -> &'static str {
+        if self.gradle.is_some() { GRADLE } else { MAVEN }
+    }
+
+    /// Compiles the tests and copies the class path, with the list of what was copied.
+    fn copy(&self, root: &str) -> Result<Command, String> {
+        let libraries = &self.libraries;
+        let Some(script) = &self.gradle else {
+            return Ok(Command::new(MAVEN).args([
+                "-q",
+                "-B",
+                "-f",
+                &format!("{root}/pom.xml"),
+                "test-compile",
+                "dependency:copy-dependencies",
+                "dependency:list",
+                &format!("-DoutputDirectory={root}/{libraries}"),
+                &format!("-DoutputFile={root}/{}", list_file(libraries)),
+            ]));
+        };
+        host::fs::write_file(script, GRADLE_SCRIPT).map_err(|error| format!("gradle: {error:?}"))?;
+        Ok(Command::new(GRADLE).args([
+            "-q",
+            "--console=plain",
+            "-p",
+            root,
+            "--init-script",
+            script,
+            "gaugeOpenideaClasspath",
+            &format!("-PgaugeOpenideaOut={root}/{libraries}"),
+        ]))
+    }
+
+    /// Unpacks the sources of the artifacts `wanted` next to the copied dependencies.
+    fn sources(&self, root: &str, wanted: &[String]) -> Command {
+        let libraries = &self.libraries;
+        match &self.gradle {
+            None => Command::new(MAVEN).args([
+                "-q",
+                "-B",
+                "-f",
+                &format!("{root}/pom.xml"),
+                "dependency:unpack-dependencies",
+                "-Dclassifier=sources",
+                "-Dmdep.failOnMissingClassifierArtifact=false",
+                &format!("-DincludeArtifactIds={}", wanted.join(",")),
+                "-Dmdep.unpack.includes=**/*.java",
+                &format!("-DoutputDirectory={root}/{}", sources_dir(libraries)),
+            ]),
+            Some(script) => Command::new(GRADLE).args([
+                "-q",
+                "--console=plain",
+                "-p",
+                root,
+                "--init-script",
+                script,
+                "gaugeOpenideaSources",
+                &format!("-PgaugeOpenideaOut={root}/{libraries}"),
+                &format!("-PgaugeOpenideaSources={}", wanted.join(",")),
+            ]),
+        }
+    }
+
+    /// The class path for the runner once the dependencies are copied: the compiled classes
+    /// of the project and every jar of the folder. `None` when it is too long to pass on.
+    pub fn classpath(&self, project: &Project, root: &str) -> Option<String> {
+        if self.gradle.is_none() {
+            return classpath(root, &self.libraries);
+        }
+        // Gradle says where it compiled to.
+        let folders = project.read_file(&format!("{root}/{}.dirs", self.libraries)).ok()?;
+        let windows = matches!(root.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
+        let mut entries: Vec<String> =
+            folders.lines().map(|l| l.trim().replace('\\', "/")).filter(|l| !l.is_empty()).collect();
+        entries.push(format!("{root}/{}/*", self.libraries));
+        let path = entries.join(if windows { ";" } else { ":" });
+        (path.len() <= MAX_ENV).then_some(path)
+    }
+}
+
 /// How asking went.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -299,9 +407,9 @@ pub enum Outcome {
 }
 
 enum Phase {
-    Build(Child, String),
-    /// Maven unpacks the sources of the jars that have steps.
-    Sources(Child, String),
+    Build(Child, Build),
+    /// The sources of the jars that have steps are unpacked.
+    Sources(Child, Build),
     Ask(Child, Session),
 }
 
@@ -413,7 +521,7 @@ fn locate_sources(project: &Project, root: &str, libraries: &str, jars: &mut [Ja
 impl Job {
     /// Starts asking about the Gauge project at `root` (absolute, in `project`). `maven` is the
     /// folder for its dependencies when it is a Maven project of the Java runner.
-    pub fn start(project: &Project, root: &str, specs_dir: &str, maven: Option<&str>, known: Vec<JarFacts>) -> Self {
+    pub fn start(project: &Project, root: &str, specs_dir: &str, build: Option<Build>, known: Vec<JarFacts>) -> Self {
         let mut job = Self {
             root: root.trim_end_matches('/').to_owned(),
             specs_dir: specs_dir.to_owned(),
@@ -425,25 +533,17 @@ impl Job {
             jars: None,
             known,
         };
-        if let Some(libraries) = maven {
-            let command = Command::new(MAVEN).args([
-                "-q",
-                "-B",
-                "-f",
-                &format!("{}/pom.xml", job.root),
-                "test-compile",
-                "dependency:copy-dependencies",
-                "dependency:list",
-                &format!("-DoutputDirectory={}/{libraries}", job.root),
-                &format!("-DoutputFile={}/{}", job.root, list_file(libraries)),
-            ]);
-            match host::start(&command, Some(project)) {
+        if let Some(build) = build {
+            let started = build.copy(&job.root).and_then(|command| {
+                host::start(&command, Some(project)).map_err(|error| format!("{}: {error:?}", build.program()))
+            });
+            match started {
                 Ok(child) => {
-                    job.phase = Some(Phase::Build(child, libraries.to_owned()));
+                    job.phase = Some(Phase::Build(child, build));
                     return job;
                 }
-                // Maven is not allowed or not installed: the runner is asked as it is.
-                Err(error) => job.build_problem = Some(format!("mvn: {error:?}")),
+                // The build tool is not allowed or not installed: the runner is asked as it is.
+                Err(problem) => job.build_problem = Some(problem),
             }
         }
         job.ask(project);
@@ -475,23 +575,24 @@ impl Job {
         let now = Instant::now();
         match self.phase.take() {
             None => Outcome::Failed("gauge daemon --lsp did not start".to_owned()),
-            Some(Phase::Build(child, libraries)) => {
+            Some(Phase::Build(child, build)) => {
+                let libraries = build.libraries.clone();
                 let Ok(chunk) = child.wait(wait_ms) else {
-                    self.build_problem = Some("mvn: lost".to_owned());
+                    self.build_problem = Some(format!("{}: lost", build.program()));
                     self.ask(project);
                     return Outcome::Pending;
                 };
                 match chunk.status {
                     None if now.duration_since(self.started) < BUILD_LIMIT => {
-                        self.phase = Some(Phase::Build(child, libraries));
+                        self.phase = Some(Phase::Build(child, build));
                         return Outcome::Pending;
                     }
                     None => {
                         let _ = child.kill();
-                        self.build_problem = Some("mvn: no end after 5 minutes".to_owned());
+                        self.build_problem = Some(format!("{}: no end after 5 minutes", build.program()));
                     }
                     Some(0) => {
-                        self.classpath = classpath(&self.root, &libraries);
+                        self.classpath = build.classpath(project, &self.root);
                         let mut jars = scan(project, &self.root, &libraries, &self.known);
                         locate_sources(project, &self.root, &libraries, &mut jars);
                         // The sources of the jars with steps, where they were not asked for yet.
@@ -504,21 +605,10 @@ impl Job {
                         }
                         self.jars = Some(jars);
                         if !wanted.is_empty() {
-                            let command = Command::new(MAVEN).args([
-                                "-q",
-                                "-B",
-                                "-f",
-                                &format!("{}/pom.xml", self.root),
-                                "dependency:unpack-dependencies",
-                                "-Dclassifier=sources",
-                                "-Dmdep.failOnMissingClassifierArtifact=false",
-                                &format!("-DincludeArtifactIds={}", wanted.join(",")),
-                                "-Dmdep.unpack.includes=**/*.java",
-                                &format!("-DoutputDirectory={}/{}", self.root, sources_dir(&libraries)),
-                            ]);
+                            let command = build.sources(&self.root, &wanted);
                             if let Ok(child) = host::start(&command, Some(project)) {
                                 self.started = now;
-                                self.phase = Some(Phase::Sources(child, libraries));
+                                self.phase = Some(Phase::Sources(child, build));
                                 return Outcome::Pending;
                             }
                         }
@@ -526,17 +616,19 @@ impl Job {
                     Some(status) => {
                         let said = format!("{}{}", chunk.stdout, chunk.stderr);
                         let errors: Vec<&str> = said.lines().filter(|l| l.contains("ERROR")).take(3).collect();
-                        self.build_problem = Some(format!("mvn test-compile: exit {status}. {}", errors.join(" ")));
+                        let errors = errors.join(" ");
+                        self.build_problem = Some(format!("{}: exit {status}. {errors}", build.program()));
                     }
                 }
                 self.ask(project);
                 Outcome::Pending
             }
-            Some(Phase::Sources(child, libraries)) => {
+            Some(Phase::Sources(child, build)) => {
+                let libraries = build.libraries.clone();
                 // Sources that cannot be had are not a problem: the steps are known without.
                 let ended = child.wait(wait_ms).map_or(true, |chunk| chunk.status.is_some());
                 if !ended && now.duration_since(self.started) < BUILD_LIMIT {
-                    self.phase = Some(Phase::Sources(child, libraries));
+                    self.phase = Some(Phase::Sources(child, build));
                     return Outcome::Pending;
                 }
                 if !ended {

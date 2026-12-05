@@ -5,6 +5,7 @@ pub mod editor;
 pub mod gauge;
 pub mod i18n;
 mod jar;
+mod libs;
 pub mod paths;
 pub mod plugin;
 pub mod preview;

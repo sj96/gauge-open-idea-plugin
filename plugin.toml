@@ -33,10 +33,11 @@ activation = [
 # process:gauge: running, validating, formatting and refactoring call the gauge CLI.
 required = ["project.read", "editor.read", "editor.write", "events", "storage", "process:gauge"]
 # New Specification / New Concept create a file.
-# process:mvn: for a Maven project of the Java runner, Maven compiles the tests and copies the
-# dependencies to target/gauge-openidea, so that Gauge's runner sees the steps of libraries
-# and runs started in the IDE have the project's class path.
-optional = ["project.write", "process:mvn"]
+# process:mvn / process:gradle: for a Maven or Gradle project of the Java runner, the build
+# tool compiles the tests and copies the dependencies to target/gauge-openidea (Gradle:
+# build/gauge-openidea), so that the plugin reads the steps of libraries from the jars,
+# Gauge's runner sees them, and runs started in the IDE have the project's class path.
+optional = ["project.write", "process:mvn", "process:gradle"]
 
 [[contributes.languages]]
 path = "languages/gauge.toml"

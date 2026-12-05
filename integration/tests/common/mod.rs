@@ -96,6 +96,15 @@ impl Ide {
     /// library (`integration/gauge/maven/library`, installed into the local Maven repository
     /// first), with the real `gauge`, its Java runner and the real `mvn`.
     pub async fn start_maven() -> Self {
+        Self::start_java("maven").await
+    }
+
+    /// The same shop built with Gradle.
+    pub async fn start_gradle() -> Self {
+        Self::start_java("gradle").await
+    }
+
+    async fn start_java(build: &str) -> Self {
         let tools = gauge_tools();
         let gauge = tools.join("bin/gauge");
         assert!(gauge.is_file(), "no Gauge at {}: run integration/gauge/setup.sh first", gauge.display());
@@ -115,8 +124,10 @@ impl Ide {
             let path = format!("{}:{}", tools.join("bin").display(), std::env::var("PATH").unwrap_or_default());
             std::env::set_var("PATH", path);
         }
-        let ide = Self::start_project(true, &repo().join("integration/gauge/maven/shop"), "shop", &gauge).await;
-        ide.plugins.choose_program(ID, "process:mvn", Some(&ide.root), Some(&maven)).expect("approve mvn");
+        let ide = Self::start_project(true, &repo().join(format!("integration/gauge/{build}/shop")), "shop", &gauge).await;
+        let tool = if build == "gradle" { which("gradle").expect("gradle on the PATH") } else { maven };
+        let capability = if build == "gradle" { "process:gradle" } else { "process:mvn" };
+        ide.plugins.choose_program(ID, capability, Some(&ide.root), Some(&tool)).expect("approve the build tool");
         ide
     }
 

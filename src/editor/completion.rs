@@ -128,7 +128,10 @@ fn steps(ctx: &Ctx, line: usize, typed: &str, replace: Range, word: &str) -> Vec
                 tr("Implemented in a library the project depends on", "Cài đặt trong thư viện mà dự án phụ thuộc")
                     .to_owned()
             }
-            (true, false) => format!("{} — {}", definition.name.clone().unwrap_or_default(), definition.origin),
+            (true, false) => match &definition.name {
+                Some(name) => format!("{name} — {}", definition.origin),
+                None => definition.origin.clone(),
+            },
             (false, _) => format!("{}:{}", definition.file, definition.line + 1),
         };
         let (detail, kind) = if definition.library {
