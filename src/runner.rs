@@ -52,7 +52,16 @@ pub struct Session {
     missing: Vec<(String, u32)>,
     answered: Option<Instant>,
     last_diagnostics: Option<Instant>,
+    /// Gauge told the problems of the files at least once.
+    diagnosed: bool,
+    /// What Gauge said the last time it was asked, and how many times it was.
+    said: Option<(Vec<String>, Vec<(String, u32)>)>,
+    rounds: u32,
 }
+
+/// Gauge is asked until it says the same twice, at most this many times: a runner that is
+/// still reading the class path answers with the steps it has so far.
+const ROUNDS: u32 = 5;
 
 fn frame(message: &Value) -> String {
     let body = message.to_string();
@@ -119,6 +128,9 @@ impl Session {
             missing: Vec::new(),
             answered: None,
             last_diagnostics: None,
+            diagnosed: false,
+            said: None,
+            rounds: 0,
         };
         (session, frame(&first))
     }
@@ -134,6 +146,7 @@ impl Session {
                 Some(_) if !id.is_null() => send.push(frame(&json!({ "jsonrpc": "2.0", "id": id, "result": null }))),
                 Some("textDocument/publishDiagnostics") => {
                     self.last_diagnostics = Some(now);
+                    self.diagnosed = true;
                     let path = path_of(message["params"]["uri"].as_str().unwrap_or_default());
                     // Told again for a file: what was said before is replaced.
                     self.missing.retain(|(file, _)| *file != path);
@@ -155,10 +168,7 @@ impl Session {
                             "uri": document, "languageId": "gauge", "version": 1, "text": "# Probe\n\n## Probe\n* ",
                         } },
                     })));
-                    send.push(frame(&json!({
-                        "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
-                        "params": { "textDocument": { "uri": document }, "position": { "line": 3, "character": 2 } },
-                    })));
+                    send.push(self.completion());
                 }
                 None if id == json!(2) => {
                     let items = message["result"]["items"].as_array().cloned().unwrap_or_default();
@@ -190,13 +200,53 @@ impl Session {
         }
     }
 
-    /// Whether Gauge said all it has to say: its steps, and the problems of the files.
-    pub fn is_done(&self, now: Instant) -> bool {
+    /// Whether Gauge said all it has to say for this round: its steps, and the problems of
+    /// the files.
+    fn settled(&self, now: Instant) -> bool {
         let Some(answered) = self.answered else { return false };
         match self.last_diagnostics {
             Some(last) => now.duration_since(last) >= QUIET && now.duration_since(answered) >= QUIET,
+            // No problems were told the first time: none are waited for again.
+            None if self.rounds > 0 && !self.diagnosed => now.duration_since(answered) >= QUIET,
             None => now.duration_since(answered) >= DIAGNOSTICS_LIMIT,
         }
+    }
+
+    /// Whether Gauge is done: it said the same twice. Otherwise, once it said all it has to
+    /// say, `Err` holds what asks it again.
+    pub fn is_done(&mut self, now: Instant) -> Result<bool, String> {
+        if !self.settled(now) {
+            return Ok(false);
+        }
+        let mut steps = self.steps.clone().unwrap_or_default();
+        steps.sort_unstable();
+        let mut missing = self.missing.clone();
+        missing.sort_unstable();
+        let said = Some((steps, missing));
+        self.rounds += 1;
+        if self.said == said || self.rounds >= ROUNDS {
+            return Ok(true);
+        }
+        self.said = said;
+        self.answered = None;
+        self.last_diagnostics = None;
+        let document = uri_of(&self.probe);
+        // A change of the probe makes Gauge tell the problems of the files again.
+        let change = frame(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": document, "version": self.rounds + 1 },
+                "contentChanges": [{ "text": "# Probe\n\n## Probe\n* " }],
+            },
+        }));
+        Err(change + &self.completion())
+    }
+
+    fn completion(&self) -> String {
+        frame(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri_of(&self.probe) }, "position": { "line": 3, "character": 2 } },
+        }))
     }
 
     /// What ends the conversation.
@@ -207,7 +257,7 @@ impl Session {
 
     pub fn answer(self) -> Option<Answer> {
         let _ = &self.root;
-        Some(Answer { steps: self.steps?, missing: self.missing, diagnosed: self.last_diagnostics.is_some() })
+        Some(Answer { steps: self.steps?, missing: self.missing, diagnosed: self.diagnosed })
     }
 }
 
@@ -362,7 +412,14 @@ impl Job {
                 for message in session.feed(&chunk.stdout, now) {
                     let _ = child.write(&message);
                 }
-                if session.is_done(now) {
+                let done = match session.is_done(now) {
+                    Ok(done) => done,
+                    Err(again) => {
+                        let _ = child.write(&again);
+                        false
+                    }
+                };
+                if done {
                     let _ = child.write(&session.close());
                     // The daemon stops its runner on the way out; dropping the handle ends it
                     // if it lingers.
@@ -416,7 +473,11 @@ mod tests {
         assert_eq!(sent.len(), 3);
         assert!(sent[1].contains("textDocument/didOpen") && sent[1].contains("/work/shop/specs/openidea-probe.spec"));
         assert!(sent[2].contains("textDocument/completion") && sent[2].contains(r#""line":3"#));
-        assert!(!session.is_done(start + Duration::from_secs(30)), "nothing is known before the steps arrive");
+        assert_eq!(
+            session.is_done(start + Duration::from_secs(30)),
+            Ok(false),
+            "nothing is known before the steps arrive"
+        );
 
         let steps = reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [
             { "label": "Open the shop as <An>", "detail": "Step" },
@@ -430,9 +491,29 @@ mod tests {
                 { "range": { "start": { "line": 1, "character": 0 } }, "message": "Duplicate scenario" },
             ],
         } }));
-        assert!(session.feed(&(steps + &problems), start).is_empty());
-        assert!(!session.is_done(start + Duration::from_millis(100)), "more diagnostics may follow");
-        assert!(session.is_done(start + Duration::from_secs(1)));
+        // A runner that is still reading the class path: one step so far, the other "missing".
+        let early = reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [
+            { "label": "Open the shop as <An>", "detail": "Step" },
+        ] } }));
+        let early_problems = reply(json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {
+                "uri": "file:///work/shop/specs/my%20shop.spec",
+                "diagnostics": [
+                    { "range": { "start": { "line": 5, "character": 0 } }, "message": "Step implementation not found" },
+                    { "range": { "start": { "line": 7, "character": 0 } }, "message": "Step implementation not found" },
+                ],
+            } }));
+        assert!(session.feed(&(early + &early_problems), start).is_empty());
+        assert_eq!(session.is_done(start + Duration::from_millis(100)), Ok(false), "more diagnostics may follow");
+        // It is asked again: what it says must be said twice.
+        let again = session.is_done(start + Duration::from_secs(1)).unwrap_err();
+        assert!(again.contains("textDocument/didChange") && again.contains("textDocument/completion"));
+        let second = start + Duration::from_secs(2);
+        assert_eq!(session.is_done(second), Ok(false), "the answer of this round is not in");
+        assert!(session.feed(&(steps.clone() + &problems), second).is_empty());
+        assert!(session.is_done(second + Duration::from_secs(1)).is_err(), "it said something else: once more");
+        let third = start + Duration::from_secs(4);
+        assert!(session.feed(&(steps + &problems), third).is_empty());
+        assert_eq!(session.is_done(third + Duration::from_secs(1)), Ok(true));
         assert!(session.close().contains("shutdown") && session.close().contains(r#""method":"exit""#));
         let answer = session.answer().unwrap();
         assert_eq!(answer.steps, ["Open the shop as <An>", "Đóng cửa hàng"]);
@@ -447,8 +528,11 @@ mod tests {
         let sent = session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 1, "result": {} })), start);
         assert!(sent[1].contains("file:///C:/work/shop/openidea-probe.spec"));
         session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [] } })), start);
-        assert!(!session.is_done(start + Duration::from_secs(2)));
-        assert!(session.is_done(start + Duration::from_secs(9)));
+        assert_eq!(session.is_done(start + Duration::from_secs(2)), Ok(false));
+        assert!(session.is_done(start + Duration::from_secs(9)).is_err(), "asked a second time");
+        let second = start + Duration::from_secs(9);
+        session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [] } })), second);
+        assert_eq!(session.is_done(second + Duration::from_secs(1)), Ok(true), "no problems are waited for again");
         assert_eq!(session.answer(), Some(Answer::default()));
     }
 
