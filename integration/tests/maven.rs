@@ -59,6 +59,24 @@ async fn steps_of_a_maven_dependency_are_known_from_gauges_runner() {
     assert_eq!(missing.len(), 1, "{verdict}");
     assert!(missing[0].contains("wishlist.spec:5") && missing[0].contains("Pay with a card"), "{verdict}");
 
+    // The steps were read from the jar: named as their author wrote them, whatever value the
+    // specification uses, with the class and the jar.
+    let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
+    println!("hover: {hover}");
+    assert!(hover.contains("`Open the shop as <user>`"), "{hover}");
+    assert!(hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+    // Maven unpacked the sources of that jar: the step opens its implementation.
+    let targets = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
+    assert_eq!(targets.len(), 1, "{targets:?}");
+    let source = std::fs::read_to_string(&targets[0].path).expect("the source of the library");
+    let line = source.lines().nth(targets[0].range.start.line as usize).unwrap_or_default();
+    assert!(targets[0].path.to_string_lossy().ends_with("-sources/com/acme/steps/SharedSteps.java"), "{}", targets[0].path.display());
+    assert!(line.contains(r#"@Step("Open the shop as <user>")"#), "{line}");
+    // An alias of a step goes to the same method.
+    let alias = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(5, 6));
+    let line = source.lines().nth(alias[0].range.start.line as usize).unwrap_or_default();
+    assert!(line.contains(r#"@Step({"Close the shop", "Shut the shop"})"#), "{line}");
+
     // A step of the library that no specification uses yet is offered while typing.
     let doc = ide_plugin::ProviderDocument { text: "# New\n\n## One\n* Never".into(), ..ide.doc(SPEC) };
     let offers: Vec<(String, Option<String>)> = ide
@@ -107,4 +125,37 @@ async fn the_runner_is_asked_in_the_background_when_a_specification_is_opened() 
     assert_eq!(unimplemented(&ide, WISHLIST), [4]);
     assert_eq!(unimplemented(&ide, SPEC), Vec::<u32>::new());
     let _ = found;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_libraries_are_indexed_when_the_ide_starts_before_any_specification_is_opened() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let ide = Ide::start_maven().await;
+    // The project is open and the workbench is ready (the IDE has listed the run
+    // configurations, as it does when a project opens): no file is opened, no command is run.
+    let start = std::time::Instant::now();
+    let plugins = ide.plugins.clone();
+    tokio::task::spawn_blocking(move || plugins.startup_finished());
+    let unpacked = || {
+        let folders = std::fs::read_dir(ide.path("target/gauge-openidea")).ok()?;
+        let sources = folders.flatten().map(|f| f.path().join("com/acme/steps/SharedSteps.java")).find(|f| f.is_file());
+        sources
+    };
+    while unpacked().is_none() && start.elapsed() < std::time::Duration::from_secs(120) {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    let source = unpacked().expect("the plugin had Maven unpack the sources of the step library by itself");
+    println!("sources of the library after {:?}: {}", start.elapsed(), source.display());
+
+    // The first question the editor asks has its answer: where the step of the library is.
+    let mut targets = Vec::new();
+    while targets.is_empty() && start.elapsed() < std::time::Duration::from_secs(120) {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        targets = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
+    }
+    println!("definition after {:?}", start.elapsed());
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].path, source);
+    let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
+    assert!(hover.contains("`Open the shop as <user>`"), "{hover}");
 }

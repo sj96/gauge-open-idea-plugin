@@ -381,8 +381,35 @@ pub struct Definition {
     /// The method or function of an implementation.
     pub name: Option<String>,
     /// Gauge's runner has the step, the sources of the project do not: it is implemented in a
-    /// library (a dependency). `file` is empty.
+    /// library (a dependency). `file` is its source when that was found (relative to the
+    /// Gauge project, or absolute when it is elsewhere in the IDE's project), else empty.
     pub library: bool,
+    /// The jar of a step of a library, when the step was read from it.
+    pub origin: String,
+}
+
+/// A method of a jar that implements steps, with where its source is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryMethod {
+    pub method: crate::jar::Method,
+    /// The source file: relative to the Gauge project, absolute when elsewhere, empty when
+    /// there is none.
+    pub file: String,
+    /// The line (0-based) of each of `method.texts` in `file`.
+    pub lines: Vec<u32>,
+}
+
+/// A jar on the class path of the runner, and the steps read from it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JarFacts {
+    pub name: String,
+    pub size: u64,
+    pub modified: Option<u64>,
+    /// Its Maven artifact id.
+    pub artifact: String,
+    pub methods: Vec<LibraryMethod>,
+    /// Its sources were asked for (they are fetched once).
+    pub sought: bool,
 }
 
 /// What Gauge's runner said of the project, kept between sessions.
@@ -392,6 +419,9 @@ pub struct RunnerFacts {
     pub library: Vec<Used>,
     /// The class path the plugin prepared for the runner (a Maven project).
     pub classpath: Option<String>,
+    /// The jars of the class path, with the steps they implement.
+    #[serde(default)]
+    pub jars: Vec<JarFacts>,
 }
 
 /// The lookups made from the files' facts.
@@ -731,6 +761,7 @@ impl GaugeProject {
                                 concept: true,
                                 name: None,
                                 library: false,
+                                origin: String::new(),
                             };
                             // Concepts go first: a concept wins over an implementation.
                             let list = index.defined.entry(concept.value.clone()).or_default();
@@ -750,8 +781,35 @@ impl GaugeProject {
                                 concept: false,
                                 name: step.name.clone(),
                                 library: false,
+                                origin: String::new(),
                             });
                         }
+                    }
+                }
+            }
+            // The steps read from the jars the project depends on: as their author wrote them.
+            for jar in &self.runner.jars {
+                for found in &jar.methods {
+                    for (at, text) in found.method.texts.iter().enumerate() {
+                        let parsed = step::parse(text);
+                        if parsed.error.is_some() || parsed.value.is_empty() {
+                            continue;
+                        }
+                        let class = found.method.class.rsplit('.').next().unwrap_or_default();
+                        index.defined.entry(parsed.value.clone()).or_insert_with(|| {
+                            vec![Definition {
+                                file: found.file.clone(),
+                                line: found.lines.get(at).copied().unwrap_or(0),
+                                start: 0,
+                                end: 0,
+                                text: parsed.signature(),
+                                params: parsed.params().map(|p| p.value.clone()).collect(),
+                                concept: false,
+                                name: Some(format!("{class}.{}", found.method.name)),
+                                library: true,
+                                origin: jar.name.clone(),
+                            }]
+                        });
                     }
                 }
             }
@@ -769,6 +827,7 @@ impl GaugeProject {
                         concept: false,
                         name: None,
                         library: true,
+                        origin: String::new(),
                     }]
                 });
             }

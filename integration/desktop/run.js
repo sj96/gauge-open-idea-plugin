@@ -868,7 +868,7 @@ async function main() {
     heading(
       "D11",
       "Steps implemented in a Maven dependency",
-      "A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them, Gauge's runner does: the plugin asks it, so those steps are not marked as missing, are offered while typing, and run.",
+      "A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them. The plugin reads them from the jars when it starts (and asks Gauge's runner), so those steps are not marked as missing, read as the library wrote them, open their source, are offered while typing, and run.",
     );
     await s.end();
     s = await Session.start(DRIVER, APP, [MAVEN]);
@@ -896,14 +896,14 @@ async function main() {
     ).catch(() => {});
     await sleep(1500);
     const wishMarkers = await markerTitles();
-    const jars = fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea")).flatMap((d) => fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea", d)));
+    const jars = fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea")).filter((d) => /^[0-9a-f]{8}$/.test(d)).flatMap((d) => fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea", d)));
     const waves = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
     await step(
       s,
-      "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.",
+      "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself.",
       [
         ["Maven copied the project's dependencies for the runner, the step library among them", jars.includes("shared-steps-1.0.0.jar"), jars.join(" ")],
-        ["`* Open the shop as \"Binh\"` (implemented in the library) has the marker “Implemented in a library”", wishMarkers.some((t) => t.includes("Implemented in a library") && t.includes("Open the shop as")), wishMarkers.join(" | ") || "no markers"],
+        ["`* Open the shop as \"Binh\"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar", wishMarkers.some((t) => t.includes("Implemented in a library") && t.includes("SharedSteps.open") && t.includes("shared-steps-1.0.0.jar")), wishMarkers.join(" | ") || "no markers"],
         ["Only `* Pay with a card`, which nobody implements, is underlined as a problem", waves.length === 1 && waves[0].includes("Pay with a card"), waves.join(" | ") || "nothing underlined"],
       ],
       "maven-library-steps",
@@ -916,7 +916,11 @@ async function main() {
     await step(
       s,
       "Rest the pointer on `* Open the shop as \"Binh\"`.",
-      [["The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project", libTip.includes("Step of a library") && libTip.includes("runner"), libTip.slice(0, 300) || "no tooltip"]],
+      [
+        ["The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here", libTip.includes("Step of a library") && libTip.includes("Open the shop as <user>") && !libTip.includes("<Binh>"), libTip.slice(0, 300) || "no tooltip"],
+        ["It names the method and the jar: `SharedSteps.open` — `shared-steps-1.0.0.jar`", libTip.includes("SharedSteps.open") && libTip.includes("shared-steps-1.0.0.jar"), libTip.slice(0, 300)],
+        ["It names the source file Maven unpacked", /-sources\/com\/acme\/steps\/SharedSteps\.java:6/.test(libTip), libTip.slice(0, 300)],
+      ],
       "maven-library-hover",
     );
     await s.hover(700, 20);
@@ -930,8 +934,8 @@ async function main() {
       s,
       "Start a new step with `* shop` and press Ctrl+Space.",
       [
-        ["The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”", libOffer.includes("Open the shop as") && libOffer.includes("Shut the shop") && libOffer.includes("Library"), libOffer.slice(0, 300) || "no completion list"],
-        ["Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it", libOffer.includes("Close the shop"), libOffer.slice(0, 300)],
+        ["The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”", libOffer.includes("Open the shop as <user>") && !/<(An|Binh)>/.test(libOffer) && libOffer.includes("Shut the shop") && libOffer.includes("Library"), libOffer.slice(0, 300) || "no completion list"],
+        ["Among them “Close the shop”, which no specification uses yet", libOffer.includes("Close the shop"), libOffer.slice(0, 300)],
       ],
       "maven-library-completion",
     );
@@ -940,6 +944,22 @@ async function main() {
     await s.chord(KEY.control, "z");
     await s.chord(KEY.control, "z");
     await sleep(500);
+    const openAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Open the shop')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];");
+    await s.clickAt(openAt[0], openAt[1], { keys: [KEY.control] });
+    await s.wait("[role=tab][aria-selected=true]", "SharedSteps.java", 15000).catch(() => {});
+    await sleep(1200);
+    const sourceTab = await text(s, "[role=tab][aria-selected=true]");
+    const sourceText = await text(s, ".cm-content");
+    const caretLine = await s.run("const l = document.querySelector('.cm-activeLine'); return l ? l.textContent : '';");
+    await step(
+      s,
+      "Hold **Ctrl** and click the step `* Open the shop as \"Binh\"`.",
+      [
+        ["The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources", sourceTab.includes("SharedSteps.java"), sourceTab || "no tab"],
+        ["The caret is on the implementation: `@Step(\"Open the shop as <user>\")`", caretLine.includes('@Step("Open the shop as <user>")'), caretLine || sourceText.slice(0, 200)],
+      ],
+      "maven-library-source",
+    );
     // The IDE reads the run configurations when a project opens: opened again, the runs
     // have the class path Maven prepared.
     await s.end();

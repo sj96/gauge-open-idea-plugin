@@ -9,7 +9,7 @@ use crate::gauge::{props, step};
 use crate::i18n::tr;
 use crate::paths;
 use crate::preview;
-use crate::project::{GaugeProject, Kind, RunnerFacts, Used, Workspace};
+use crate::project::{GaugeProject, JarFacts, Kind, RunnerFacts, Used, Workspace};
 use crate::run::{self, Results};
 use crate::runner::{self, Job, Outcome};
 use openidea_plugin::diagnostics::DiagnosticsProvider;
@@ -77,6 +77,9 @@ pub struct Gauge {
 const ASK_GAP: Duration = Duration::from_secs(3);
 /// How long a daemon may take to stop after its answer.
 const LEAVE_LIMIT: Duration = Duration::from_secs(5);
+/// How long the start of the plugin waits for a project it sees for the first time; what
+/// takes longer (Maven downloading the dependencies) goes on in the background.
+const FIRST_INDEX_LIMIT: Duration = Duration::from_secs(40);
 
 /// A place in a file, as commands take it from lenses, gutter buttons and menus.
 struct Place {
@@ -111,6 +114,35 @@ impl Gauge {
         self
     }
 
+    /// The plugin starts: the Gauge projects of the open projects are read, and their runners
+    /// asked, before a specification is opened. What was known of the libraries from the
+    /// last session is there at once; a project seen for the first time is waited for.
+    fn index_open_projects(&mut self) {
+        if self.offline || cfg!(test) {
+            return;
+        }
+        for project in host::projects().unwrap_or_default() {
+            if let Ok(root) = project.root() {
+                // Looking for a file of the project finds the Gauge projects in it.
+                let _ = self.workspace.locate(&paths::join(&paths::normalize(&root), "manifest.json"));
+            }
+        }
+        let roots: Vec<String> = self.workspace.known().map(|g| g.root()).collect();
+        for root in &roots {
+            self.settle(&paths::join(root, "manifest.json"));
+        }
+        let first_time = |gauge: &GaugeProject| !gauge.runner_asked && *gauge.runner() == RunnerFacts::default();
+        if self.asking.is_empty() || !self.workspace.known().any(first_time) {
+            return;
+        }
+        let task = host::begin_task(tr("Reading the steps of the libraries", "Đang đọc step của các thư viện"), true);
+        let end = Instant::now() + FIRST_INDEX_LIMIT;
+        while !self.asking.is_empty() && !task.is_cancelled() && Instant::now() < end {
+            self.ask_runners(300);
+            task.report(0, None, None);
+        }
+    }
+
     /// Asks Gauge's runner of each project for the steps it has, where that is due, and takes
     /// the answers that arrived. Never waits unless `wait_ms` says so.
     fn ask_runners(&mut self, wait_ms: u32) {
@@ -141,7 +173,8 @@ impl Gauge {
                     .flatten();
                 let libraries = pom.map(|pom| runner::libraries_dir(&pom));
                 let specs_dir = gauge.config.specs_dirs.first().cloned().unwrap_or_default();
-                let job = Job::start(&located.host, &root, &specs_dir, libraries.as_deref());
+                let known = gauge.runner().jars.clone();
+                let job = Job::start(&located.host, &root, &specs_dir, libraries.as_deref(), known);
                 self.asking.insert(root.clone(), job);
             }
             let Some(located) = self.workspace.locate(&manifest) else { continue };
@@ -154,10 +187,13 @@ impl Gauge {
             if let Some(child) = job.as_mut().and_then(|job| job.leaving.take()) {
                 self.leaving.push((child, Instant::now()));
             }
+            // The jars as Maven left them; without Maven, what was known of them stays.
+            let jars = job.as_mut().and_then(|job| job.jars.take());
             let mut problem = job.and_then(|job| job.build_problem);
             let changed = match outcome {
                 Outcome::Answered(answer, classpath) => {
-                    let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath);
+                    let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
+                    let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath, jars);
                     located.gauge.set_runner(facts)
                 }
                 other => {
@@ -166,8 +202,16 @@ impl Gauge {
                     }
                     // What was known stays; problems are no longer held back for an answer.
                     let waited = !located.gauge.runner_asked;
+                    let read = match jars {
+                        // The jars were read even though the runner did not answer.
+                        Some(jars) => {
+                            let facts = RunnerFacts { jars, ..located.gauge.runner().clone() };
+                            located.gauge.set_runner(facts)
+                        }
+                        None => false,
+                    };
                     located.gauge.runner_asked = true;
-                    waited
+                    waited || read
                 }
             };
             self.asked.insert(root, (Instant::now(), problem));
@@ -185,7 +229,12 @@ impl Gauge {
         gauge: &GaugeProject,
         answer: &runner::Answer,
         classpath: Option<String>,
+        jars: Vec<JarFacts>,
     ) -> RunnerFacts {
+        // The steps read from the jars are known as their author wrote them: the runner's
+        // word for them (with a value in use for a parameter) is not needed.
+        let texts = jars.iter().flat_map(|jar| &jar.methods).flat_map(|found| &found.method.texts);
+        let in_jars: HashSet<String> = texts.map(|text| step::parse(text).value).collect();
         // The steps Gauge found no implementation for, from the places it named.
         let mut missing = HashSet::new();
         let mut files: HashMap<&str, Option<Parsed>> = HashMap::new();
@@ -215,12 +264,15 @@ impl Gauge {
             if !answer.diagnosed && gauge.is_used(&parsed.value) {
                 continue;
             }
+            if in_jars.contains(&parsed.value) {
+                continue;
+            }
             if gauge.definitions(&parsed.value).iter().all(|d| d.library) {
                 library.insert(parsed.value.clone(), parsed.signature());
             }
         }
         let library = library.into_iter().map(|(value, text)| Used { value, text }).collect();
-        RunnerFacts { library, classpath }
+        RunnerFacts { library, classpath, jars }
     }
 
     /// Shows the problems that waited for the whole project or for the runner.
@@ -922,6 +974,7 @@ impl Plugin for Gauge {
         ] {
             let _ = host::subscribe(kind);
         }
+        self.index_open_projects();
         Ok(())
     }
 
@@ -1092,7 +1145,7 @@ impl Plugin for Gauge {
                 self.asking.remove(&root);
                 let problem = self.asked.get(&root).and_then(|(_, problem)| problem.clone());
                 let located = self.workspace.locate(&path).ok_or_else(not_gauge)?;
-                let library = located.gauge.runner().library.len();
+                let library = located.gauge.defined_steps().iter().filter(|(_, d)| d.library).count();
                 let steps = located.gauge.defined_steps().iter().filter(|(_, d)| !d.concept).count();
                 let mut message = format!(
                     "{}: {steps} {}, {library} {}.",
@@ -1902,7 +1955,7 @@ mod tests {
             diagnosed: true,
         };
         let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
-        let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None);
+        let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None, Vec::new());
         let library: Vec<&str> = facts.library.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(library, ["Close the shop", "Open the shop as <An>"]);
         assert!(located.gauge.set_runner(facts.clone()));
@@ -1927,8 +1980,103 @@ mod tests {
         let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
         located.gauge.set_runner(RunnerFacts::default());
         let unsure = runner::Answer { diagnosed: false, missing: Vec::new(), ..answer };
-        let facts = Gauge::runner_facts(&located.host, located.gauge, &unsure, None);
+        let facts = Gauge::runner_facts(&located.host, located.gauge, &unsure, None, Vec::new());
         assert_eq!(facts.library.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Close the shop"]);
+    }
+
+    #[test]
+    fn a_step_read_from_a_jar_reads_as_its_author_wrote_it_and_opens_its_source() {
+        let (host, mut plugin) = project();
+        let spec = "# Shop\n\n## Buying\n* Open the shop as \"An\"\n* Shut the shop\n";
+        host.add_file("specs/shop.spec", spec);
+        plugin.run_command("refresh", &host.invocation(), None).unwrap();
+        let doc = document("/project/specs/shop.spec", spec);
+
+        // What the plugin read from the jar Maven copied, and where Maven unpacked its sources.
+        let method = |name: &str, texts: &[&str], line: u32| crate::project::LibraryMethod {
+            method: crate::jar::Method {
+                texts: texts.iter().map(|t| (*t).to_owned()).collect(),
+                class: "com.acme.steps.SharedSteps".to_owned(),
+                name: name.to_owned(),
+                source: "com/acme/steps/SharedSteps.java".to_owned(),
+                line: line + 2,
+            },
+            file: "target/gauge-openidea/1a2b3c4d-sources/com/acme/steps/SharedSteps.java".to_owned(),
+            lines: texts.iter().map(|_| line).collect(),
+        };
+        let jars = vec![
+            JarFacts {
+                name: "shared-steps-1.0.0.jar".to_owned(),
+                artifact: "shared-steps".to_owned(),
+                methods: vec![
+                    method("open", &["Open the shop as <user>"], 5),
+                    method("close", &["Close the shop", "Shut the shop"], 8),
+                ],
+                ..Default::default()
+            },
+            // A library that comes without sources.
+            JarFacts {
+                name: "closed-steps-2.0.jar".to_owned(),
+                methods: vec![crate::project::LibraryMethod {
+                    method: crate::jar::Method {
+                        texts: vec!["Pay <amount> by card".to_owned()],
+                        class: "pay.Card".to_owned(),
+                        name: "pay".to_owned(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ];
+        // The runner names the step by a value in use; the jar has the author's name for it.
+        let answer = runner::Answer {
+            steps: ["Open the shop as <An>", "Shut the shop", "Open <home> page"].map(str::to_owned).to_vec(),
+            missing: Vec::new(),
+            diagnosed: true,
+        };
+        let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
+        let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None, jars);
+        assert!(facts.library.is_empty(), "what the jars tell is not asked of the runner: {:?}", facts.library);
+        located.gauge.set_runner(facts);
+        plugin.cache = None;
+
+        assert!(plugin.diagnostics(&doc).is_empty());
+        let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
+        assert!(hover.contains("`Open the shop as <user>`"), "the parameter as its author named it: {hover}");
+        assert!(hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+        let source = "/project/target/gauge-openidea/1a2b3c4d-sources/com/acme/steps/SharedSteps.java";
+        let targets = plugin.definition(&doc, Position::new(3, 6));
+        assert_eq!(targets.len(), 1);
+        assert_eq!((targets[0].path.as_str(), targets[0].range.start.line), (source, 5));
+        // An alias goes to the same method.
+        let alias = plugin.definition(&doc, Position::new(4, 6));
+        assert_eq!((alias[0].path.as_str(), alias[0].range.start.line), (source, 8));
+        let markers = plugin.line_markers(&doc);
+        assert_eq!(markers[0].tooltip, "Implemented in a library: SharedSteps.open (shared-steps-1.0.0.jar)");
+        assert_eq!(markers[0].target.as_ref().map(|t| t.path.as_str()), Some(source));
+
+        // Offered while typing with the author's parameter, whatever value a file uses.
+        let typed = "# Shop\n\n## Buying\n* shop";
+        let list = plugin.completion_list(&document("/project/specs/other.spec", typed), Position::new(3, 6), None);
+        let labels: Vec<&str> = list.items.iter().map(|i| i.label.as_str()).collect();
+        assert!(
+            labels.contains(&"Open the shop as <user>") && !labels.contains(&"Open the shop as <An>"),
+            "{labels:?}"
+        );
+
+        // Without sources: known, named, nowhere to go.
+        let card = "# Pay\n\n## Card\n* Pay \"3\" by card\n";
+        host.add_file("specs/pay.spec", card);
+        plugin.run_command("refresh", &host.invocation(), None).unwrap();
+        let doc = document("/project/specs/pay.spec", card);
+        assert!(plugin.diagnostics(&doc).is_empty());
+        let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
+        assert!(
+            hover.contains("`Card.pay` — `closed-steps-2.0.jar`") && hover.contains("without its sources"),
+            "{hover}"
+        );
+        assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty());
     }
 
     #[test]

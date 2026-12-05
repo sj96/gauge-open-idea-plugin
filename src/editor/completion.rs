@@ -123,10 +123,13 @@ fn steps(ctx: &Ctx, line: usize, typed: &str, replace: Range, word: &str) -> Vec
             continue;
         }
         let rank = u8::from(!definition.text.to_lowercase().starts_with(&prefix));
-        let place = match definition.library {
-            true => tr("Implemented in a library the project depends on", "Cài đặt trong thư viện mà dự án phụ thuộc")
-                .to_owned(),
-            false => format!("{}:{}", definition.file, definition.line + 1),
+        let place = match (definition.library, definition.origin.is_empty()) {
+            (true, true) => {
+                tr("Implemented in a library the project depends on", "Cài đặt trong thư viện mà dự án phụ thuộc")
+                    .to_owned()
+            }
+            (true, false) => format!("{} — {}", definition.name.clone().unwrap_or_default(), definition.origin),
+            (false, _) => format!("{}:{}", definition.file, definition.line + 1),
         };
         let (detail, kind) = if definition.library {
             (tr("Library", "Thư viện").to_owned(), CompletionKind::Method)

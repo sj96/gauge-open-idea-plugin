@@ -172,3 +172,44 @@ Chưa đạt, và vì sao:
   lề hoặc đọc lại run configuration.
 - **Quyền chạy `mvn` là quyền rủi ro cao**; để tuỳ chọn. Không cấp thì mọi thứ như bản 0.6.
 - **Gradle** chưa được chuẩn bị classpath.
+
+## 8. Bản 0.8: index lúc khởi động, nhảy tới mã nguồn, tên tham số gốc
+
+Phản hồi: *"Tôi cần index khi plugin bắt đầu chạy để có thể nhảy tới mã nguồn. Không bị ảnh
+hưởng bởi tham số."*
+
+**Người dùng đang làm gì.** Đọc một spec dùng step của thư viện chung và muốn xem step đó làm
+gì: Ctrl+click như với step của dự án. Khi viết step mới, họ chọn từ danh sách gợi ý.
+
+**Họ gặp gì ở bản 0.7.** Step của thư viện không mở được (không có vị trí). Tên step lấy từ
+runner nên mang giá trị của một chỗ dùng: `Open the shop as <An>` thay vì `<user>` — đổi spec là
+đổi tên. Và mọi thứ chỉ bắt đầu khi mở một spec.
+
+**Kỳ vọng.** Step của thư viện giống hệt step của dự án: đúng tên tác giả đặt, mở được mã
+nguồn, có sẵn khi IDE mở xong.
+
+**Thiết kế.** Runner không cho biết hai điều đó, nên plugin đọc thứ runner đọc: annotation
+`@Step` trong class của các jar Maven đã chép (text gốc, class, method, file nguồn, dòng). Chỉ
+với những jar có step, Maven giải nén sources jar; không có sources jar thì tìm file đó trong
+dự án đang mở (module anh em). Index chạy khi plugin khởi động (`on-startup-finished`), kết quả
+lưu lại nên phiên sau có ngay; jar không đổi thì không đọc lại. Runner vẫn được hỏi để biết step
+nào thật sự thiếu và cho các ngôn ngữ khác.
+
+**Đánh giá lại ở góc nhìn người dùng** (cảnh D11, ảnh 33–37; `integration/tests/maven.rs`):
+
+| Kỳ vọng | Kết quả |
+| --- | --- |
+| Tên tham số gốc | Hover và gợi ý: `Open the shop as <user>` dù spec viết `"Binh"` / `"An"`. |
+| Biết step ở đâu | Hover: `SharedSteps.open — shared-steps-1.0.0.jar` và đường dẫn file nguồn. |
+| Nhảy tới mã nguồn | Ctrl+click mở `SharedSteps.java`, con trỏ ở dòng `@Step("Open the shop as <user>")`; alias (`Shut the shop`) tới đúng method của nó. |
+| Có sẵn khi khởi động | Test backend: không mở file nào, không chạy lệnh nào, câu hỏi đầu tiên của editor đã có vị trí của step. |
+
+Chưa đạt, và vì sao:
+
+- **Chỉ Java + Maven.** Gradle và các runner khác vẫn theo cách của bản 0.7.
+- **Thư viện không có sources jar** (và không phải module của dự án): biết class, method, jar,
+  nhưng không có file để mở — hover nói rõ điều đó thay vì im lặng.
+- **File nguồn mở ra là bản giải nén trong `target/`**, sửa nó không sửa thư viện.
+- **Lần đầu** phải chờ Maven và việc đọc mọi jar; trong lúc đó plugin bận, và IDE bỏ output của
+  một lần chạy gửi tới plugin đang bận (giới hạn 50 ms của IDE) — nên việc này làm lúc khởi
+  động, khi chưa có lần chạy nào.

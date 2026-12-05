@@ -5,4 +5,9 @@
   <dependencies>
     <dependency><groupId>com.thoughtworks.gauge</groupId><artifactId>gauge-java</artifactId><version>1.0.5</version></dependency>
   </dependencies>
+  <build><plugins>
+    <!-- The sources go with the jar, as a team's shared library does: the IDE can open them. -->
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.3.1</version>
+      <executions><execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions></plugin>
+  </plugins></build>
 </project>

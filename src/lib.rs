@@ -4,6 +4,7 @@ pub mod console;
 pub mod editor;
 pub mod gauge;
 pub mod i18n;
+mod jar;
 pub mod paths;
 pub mod plugin;
 pub mod preview;

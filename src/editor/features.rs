@@ -25,12 +25,14 @@ fn point(line: u32, start: u32, end: u32) -> Range {
 
 fn location(ctx: &Ctx, definition: &Definition) -> Option<Location> {
     let gauge = ctx.gauge?;
-    // A step of a library has no source to go to.
-    if definition.library {
+    // A step of a library without its sources has nowhere to go to.
+    if definition.file.is_empty() {
         return None;
     }
+    // The source of a library can be outside the Gauge project: a module next to it.
+    let elsewhere = definition.file.starts_with('/') || definition.file.as_bytes().get(1) == Some(&b':');
     Some(Location {
-        path: gauge.absolute(&definition.file),
+        path: if elsewhere { definition.file.clone() } else { gauge.absolute(&definition.file) },
         range: point(definition.line, definition.start, definition.end),
     })
 }
@@ -118,10 +120,23 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
         let place = format!("`{}:{}`", definition.file, definition.line + 1);
         if definition.library {
             out.push_str(&format!("**{}** `{}`\n\n", tr("Step of a library", "Step của thư viện"), definition.text));
-            out.push_str(tr(
-                "Gauge's runner has this step; it is not in the sources of this project (a dependency implements it).",
-                "Runner của Gauge có step này; step không nằm trong mã nguồn của dự án (một dependency cài đặt nó).",
-            ));
+            if definition.origin.is_empty() {
+                out.push_str(tr(
+                    "Gauge's runner has this step; it is not in the sources of this project (a dependency implements it).",
+                    "Runner của Gauge có step này; step không nằm trong mã nguồn của dự án (một dependency cài đặt nó).",
+                ));
+            } else {
+                let name = definition.name.clone().unwrap_or_default();
+                out.push_str(&format!("`{name}` — `{}`", definition.origin));
+                if definition.file.is_empty() {
+                    out.push_str(tr(
+                        "\n\nThe library comes without its sources: there is no file to open.",
+                        "\n\nThư viện không kèm mã nguồn: không có file để mở.",
+                    ));
+                } else {
+                    out.push_str(&format!("\n\n{place}"));
+                }
+            }
         } else if definition.concept {
             out.push_str(&format!("**Concept** `{}`\n\n", definition.text));
             for inner in gauge.concept_steps(&value) {
@@ -381,7 +396,12 @@ pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
         let definitions = gauge.definitions(&step.value());
         let Some(first) = definitions.first() else { continue };
         let tooltip = if first.library {
-            format!("{}: {}", tr("Implemented in a library", "Cài đặt trong thư viện"), first.text)
+            match (&first.name, first.origin.is_empty()) {
+                (Some(name), false) => {
+                    format!("{}: {name} ({})", tr("Implemented in a library", "Cài đặt trong thư viện"), first.origin)
+                }
+                _ => format!("{}: {}", tr("Implemented in a library", "Cài đặt trong thư viện"), first.text),
+            }
         } else if first.concept {
             format!("{}: {}", tr("Concept", "Concept"), first.text)
         } else {

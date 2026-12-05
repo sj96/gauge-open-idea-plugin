@@ -13,6 +13,7 @@
 //! (`target/gauge-openidea/<pom>`), so that the class path is short: the IDE passes at most
 //! 4 KiB in an environment variable, a list of the jars of a real project is longer.
 
+use crate::project::{JarFacts, LibraryMethod};
 use openidea_plugin::host::{self, Child, Command, Project};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -299,6 +300,8 @@ pub enum Outcome {
 
 enum Phase {
     Build(Child, String),
+    /// Maven unpacks the sources of the jars that have steps.
+    Sources(Child, String),
     Ask(Child, Session),
 }
 
@@ -314,12 +317,103 @@ pub struct Job {
     /// The daemon after its answer, told to stop: kept until it did, so that nothing waits
     /// for it (the IDE drops what it asks a plugin that is busy, a run's output included).
     pub leaving: Option<Child>,
+    /// The jars of the class path with their steps, once Maven prepared it. Starts as what
+    /// was known of them: a jar that did not change is not read again.
+    pub jars: Option<Vec<JarFacts>>,
+    known: Vec<JarFacts>,
+}
+
+/// The jars Maven's `dependency:list` names: (artifact id, file name).
+pub fn listed_jars(list: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in list.lines() {
+        // `   group:artifact:jar:1.0.0:compile`, with a classifier before the version when
+        // there is one, and sometimes ` -- module name` after.
+        let coordinates = line.trim().split_whitespace().next().unwrap_or_default();
+        let parts: Vec<&str> = coordinates.split(':').collect();
+        let name = match parts.as_slice() {
+            [_, artifact, "jar", version, _scope] => format!("{artifact}-{version}.jar"),
+            [_, artifact, "jar", classifier, version, _scope] => format!("{artifact}-{version}-{classifier}.jar"),
+            _ => continue,
+        };
+        out.push((parts[1].to_owned(), name));
+    }
+    out
+}
+
+/// Where Maven's list of the dependencies is written, next to their folder.
+fn list_file(libraries: &str) -> String {
+    format!("{libraries}.txt")
+}
+
+/// Where the sources of the jars with steps are unpacked.
+pub fn sources_dir(libraries: &str) -> String {
+    format!("{libraries}-sources")
+}
+
+/// Reads the steps of the jars in `libraries` (a folder of the Gauge project at `root`).
+fn scan(project: &Project, root: &str, libraries: &str, known: &[JarFacts]) -> Vec<JarFacts> {
+    let Ok(list) = project.read_file(&format!("{root}/{}", list_file(libraries))) else { return Vec::new() };
+    let jars = listed_jars(&list);
+    // Reading every class of every jar takes a moment the first time.
+    let task = host::begin_task(
+        crate::i18n::tr("Reading the steps of the libraries", "Đang đọc step của các thư viện"),
+        false,
+    );
+    let mut out = Vec::new();
+    for (at, (artifact, name)) in jars.iter().enumerate() {
+        task.report(at as u32, Some(jars.len() as u32), Some(name));
+        let path = format!("{root}/{libraries}/{name}");
+        let Ok(stat) = project.stat(&path) else { continue };
+        let same = |k: &&JarFacts| k.name == *name && k.size == stat.size && k.modified == stat.modified;
+        if let Some(known) = known.iter().find(same) {
+            out.push(known.clone());
+            continue;
+        }
+        // A jar the IDE does not read (too large) is one without steps here.
+        let methods = project.read_bytes(&path).map(|bytes| crate::jar::steps(&bytes)).unwrap_or_default();
+        let methods = methods.into_iter().map(|method| LibraryMethod { method, ..Default::default() }).collect();
+        out.push(JarFacts {
+            name: name.clone(),
+            size: stat.size,
+            modified: stat.modified,
+            artifact: artifact.clone(),
+            methods,
+            sought: false,
+        });
+    }
+    out
+}
+
+/// Finds the source of each method that has none yet: unpacked from the sources jar, or a
+/// file of the IDE's project (a module next to this one).
+fn locate_sources(project: &Project, root: &str, libraries: &str, jars: &mut [JarFacts]) {
+    for found in jars.iter_mut().flat_map(|jar| &mut jar.methods) {
+        if !found.file.is_empty() || found.method.source.is_empty() {
+            continue;
+        }
+        let unpacked = format!("{}/{}", sources_dir(libraries), found.method.source);
+        let (file, text) = match project.read_file(&format!("{root}/{unpacked}")) {
+            Ok(text) => (unpacked, text),
+            Err(_) => {
+                let glob = format!("**/{}", found.method.source);
+                let Some(path) = project.find_files(&glob, 2).ok().and_then(|found| found.into_iter().next()) else {
+                    continue;
+                };
+                let Ok(text) = project.read_file(&path) else { continue };
+                (path.replace('\\', "/"), text)
+            }
+        };
+        let line = found.method.line;
+        found.lines = found.method.texts.iter().map(|step| crate::jar::annotation_line(&text, step, line)).collect();
+        found.file = file;
+    }
 }
 
 impl Job {
     /// Starts asking about the Gauge project at `root` (absolute, in `project`). `maven` is the
     /// folder for its dependencies when it is a Maven project of the Java runner.
-    pub fn start(project: &Project, root: &str, specs_dir: &str, maven: Option<&str>) -> Self {
+    pub fn start(project: &Project, root: &str, specs_dir: &str, maven: Option<&str>, known: Vec<JarFacts>) -> Self {
         let mut job = Self {
             root: root.trim_end_matches('/').to_owned(),
             specs_dir: specs_dir.to_owned(),
@@ -328,6 +422,8 @@ impl Job {
             classpath: None,
             build_problem: None,
             leaving: None,
+            jars: None,
+            known,
         };
         if let Some(libraries) = maven {
             let command = Command::new(MAVEN).args([
@@ -337,7 +433,9 @@ impl Job {
                 &format!("{}/pom.xml", job.root),
                 "test-compile",
                 "dependency:copy-dependencies",
+                "dependency:list",
                 &format!("-DoutputDirectory={}/{libraries}", job.root),
+                &format!("-DoutputFile={}/{}", job.root, list_file(libraries)),
             ]);
             match host::start(&command, Some(project)) {
                 Ok(child) => {
@@ -392,12 +490,60 @@ impl Job {
                         let _ = child.kill();
                         self.build_problem = Some("mvn: no end after 5 minutes".to_owned());
                     }
-                    Some(0) => self.classpath = classpath(&self.root, &libraries),
+                    Some(0) => {
+                        self.classpath = classpath(&self.root, &libraries);
+                        let mut jars = scan(project, &self.root, &libraries, &self.known);
+                        locate_sources(project, &self.root, &libraries, &mut jars);
+                        // The sources of the jars with steps, where they were not asked for yet.
+                        let lacking =
+                            |jar: &&mut JarFacts| !jar.sought && jar.methods.iter().any(|m| m.file.is_empty());
+                        let mut wanted = Vec::new();
+                        for jar in jars.iter_mut().filter(lacking) {
+                            jar.sought = true;
+                            wanted.push(jar.artifact.clone());
+                        }
+                        self.jars = Some(jars);
+                        if !wanted.is_empty() {
+                            let command = Command::new(MAVEN).args([
+                                "-q",
+                                "-B",
+                                "-f",
+                                &format!("{}/pom.xml", self.root),
+                                "dependency:unpack-dependencies",
+                                "-Dclassifier=sources",
+                                "-Dmdep.failOnMissingClassifierArtifact=false",
+                                &format!("-DincludeArtifactIds={}", wanted.join(",")),
+                                "-Dmdep.unpack.includes=**/*.java",
+                                &format!("-DoutputDirectory={}/{}", self.root, sources_dir(&libraries)),
+                            ]);
+                            if let Ok(child) = host::start(&command, Some(project)) {
+                                self.started = now;
+                                self.phase = Some(Phase::Sources(child, libraries));
+                                return Outcome::Pending;
+                            }
+                        }
+                    }
                     Some(status) => {
                         let said = format!("{}{}", chunk.stdout, chunk.stderr);
                         let errors: Vec<&str> = said.lines().filter(|l| l.contains("ERROR")).take(3).collect();
                         self.build_problem = Some(format!("mvn test-compile: exit {status}. {}", errors.join(" ")));
                     }
+                }
+                self.ask(project);
+                Outcome::Pending
+            }
+            Some(Phase::Sources(child, libraries)) => {
+                // Sources that cannot be had are not a problem: the steps are known without.
+                let ended = child.wait(wait_ms).map_or(true, |chunk| chunk.status.is_some());
+                if !ended && now.duration_since(self.started) < BUILD_LIMIT {
+                    self.phase = Some(Phase::Sources(child, libraries));
+                    return Outcome::Pending;
+                }
+                if !ended {
+                    let _ = child.kill();
+                }
+                if let Some(jars) = &mut self.jars {
+                    locate_sources(project, &self.root, &libraries, jars);
                 }
                 self.ask(project);
                 Outcome::Pending
