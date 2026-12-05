@@ -457,6 +457,9 @@ pub struct GaugeProject {
     checked: Option<Instant>,
     runner: RunnerFacts,
     libraries: Vec<LibraryFile>,
+    /// What the step files load was read in this session: until then a step that is not in
+    /// the step folders may be one of a package.
+    pub libraries_asked: bool,
     /// The runner answered (or could not) since the plugin started: until then a step that is
     /// not in the sources may still be one of a library.
     pub runner_asked: bool,
@@ -479,6 +482,7 @@ impl GaugeProject {
             checked: None,
             runner: RunnerFacts::default(),
             libraries: Vec::new(),
+            libraries_asked: false,
             runner_asked: false,
         };
         project.restore();
@@ -537,6 +541,7 @@ impl GaugeProject {
 
     /// Takes what the step files load; returns whether it differs from what was known.
     pub fn set_libraries(&mut self, libraries: Vec<LibraryFile>) -> bool {
+        self.libraries_asked = true;
         if libraries == self.libraries {
             return false;
         }

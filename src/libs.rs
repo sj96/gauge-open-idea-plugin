@@ -332,9 +332,6 @@ impl Resolver<'_> {
         let direct = ["", ".js", ".cjs", ".mjs", ".ts"].iter().map(|e| format!("{path}{e}"));
         let found = direct.into_iter().find(|p| !p.ends_with(".d.ts") && self.tree.is_file(p));
         found.or_else(|| {
-            if !self.tree.is_dir(path) {
-                return None;
-            }
             let manifest = self.tree.read(&format!("{path}/package.json")).map(|text| json(&text));
             let main = manifest.as_ref().map(node_main);
             let entry = main.and_then(|main| self.node_file(&join(path, &main)).filter(|p| p != path));

@@ -1387,7 +1387,8 @@ impl DiagnosticsProvider for Gauge {
         let mut out = diagnostics::syntax(&ctx);
         let read = ctx.gauge.is_none_or(|g| g.is_complete());
         // Until the runner answered, a step that is not in the sources may be one of a library.
-        let asked = ctx.gauge.is_none_or(|g| g.runner_asked);
+        // And until what the step files load was read, it may be one of a package.
+        let asked = ctx.gauge.is_none_or(|g| g.runner_asked && g.libraries_asked);
         if read {
             let problems = diagnostics::semantic(&ctx);
             out.extend(problems.into_iter().filter(|p| asked || p.code.as_deref() != Some(diagnostics::UNIMPLEMENTED)));
@@ -2157,6 +2158,51 @@ mod tests {
             "{hover}"
         );
         assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty());
+    }
+
+    #[test]
+    fn a_step_of_a_package_the_step_files_require_opens_its_source() {
+        let granted = ["project.read", "editor.read", "editor.write", "storage", "events", "process:gauge"];
+        let host = MockHost::install().with_capabilities(&granted);
+        host.add_file("manifest.json", "{\"Language\": \"js\"}");
+        host.add_file("tests/step_implementation.js", "require('shared-steps');\nstep('Buy <n> apples', (n) => {});\n");
+        host.add_file("node_modules/shared-steps/package.json", "{\"name\": \"shared-steps\", \"version\": \"1.2.0\"}");
+        let library = "'use strict';\n\nstep('Open the shop as <user>', async (user) => {});\nstep(['Close the shop', 'Shut the shop'], () => {});\n";
+        host.add_file("node_modules/shared-steps/index.js", library);
+        let spec =
+            "# Shop\n\n## Buying\n* Open the shop as \"An\"\n* Buy \"3\" apples\n* Shut the shop\n* Pay with a card\n";
+        host.add_file("specs/shop.spec", spec);
+        host.add_file("env/default/js.properties", "STEP_IMPL_DIR = tests\n");
+        let mut plugin = Gauge::default();
+        host.set_execution_configurations(run::configurations(&mut plugin.workspace, "/project"));
+        let doc = document("/project/specs/shop.spec", spec);
+
+        // Only the step nobody implements is a problem: the package's steps are the project's.
+        let lines: Vec<u32> = plugin.diagnostics(&doc).iter().map(|p| p.range.start.line).collect();
+        assert_eq!(lines, [6]);
+        let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
+        assert!(hover.contains("**Step of a library** `Open the shop as <user>`"), "{hover}");
+        assert!(hover.contains("`shared-steps@1.2.0`"), "{hover}");
+        assert!(hover.contains("`node_modules/shared-steps/index.js:3`"), "{hover}");
+        let targets = plugin.definition(&doc, Position::new(3, 6));
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].path, "/project/node_modules/shared-steps/index.js");
+        assert_eq!((targets[0].range.start.line, targets[0].range.start.character), (2, 6));
+        let alias = plugin.definition(&doc, Position::new(5, 6));
+        assert_eq!(
+            (alias[0].path.as_str(), alias[0].range.start.line),
+            ("/project/node_modules/shared-steps/index.js", 3)
+        );
+        let markers = plugin.line_markers(&doc);
+        assert_eq!(markers[0].tooltip, "Implemented in a library: Open the shop as <user> (shared-steps@1.2.0)");
+        assert!(markers[0].target.is_some());
+        // Offered while typing, with the package it comes from.
+        let typed = "# Shop\n\n## Buying\n* shop";
+        let list = plugin.completion_list(&document("/project/specs/other.spec", typed), Position::new(3, 6), None);
+        let offer = list.items.iter().find(|i| i.label == "Close the shop").expect("the step of the package");
+        assert_eq!(offer.detail.as_deref(), Some("Library"));
+        // The project's own step is not one of a library.
+        assert!(plugin.hover(&doc, Position::new(4, 6)).unwrap().markdown.contains("**Step implementation**"));
     }
 
     #[test]

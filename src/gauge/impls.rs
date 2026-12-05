@@ -62,7 +62,9 @@ impl Lang {
     fn keyword(self) -> &'static str {
         match self {
             Self::Java | Self::Kotlin | Self::CSharp | Self::Go => "Step",
-            Self::JavaScript | Self::Python | Self::Ruby => "step",
+            Self::Python | Self::Ruby => "step",
+            // `step(…)`, and `Step` of a compiled TypeScript decorator.
+            Self::JavaScript => "tep",
             Self::TypeScript => "tep",
         }
     }
@@ -151,7 +153,16 @@ pub fn scan(lang: Lang, text: &str) -> Vec<StepImpl> {
             i += 1;
             continue;
         };
-        let called = punct(i + 1, b'(');
+        // A decorator of TypeScript compiled to JavaScript, as a package ships it:
+        // `gauge_ts_1.Step("…")`, or `(0, gauge_ts_1.Step)("…")`.
+        let wrapped = punct(i + 1, b')') && punct(i + 2, b'(');
+        let compiled = lang == Lang::JavaScript
+            && name == "Step"
+            && i >= 2
+            && punct(i - 1, b'.')
+            && ident(i - 2).is_some_and(|module| module.contains("gauge"))
+            && (wrapped || punct(i + 1, b'('));
+        let called = punct(i + 1, b'(') || (compiled && wrapped);
         let prefix = before_path(i);
         let after = |b: u8| prefix.is_some_and(|p| punct(p, b));
         let decorator = name == "Step" && called && after(b'@');
@@ -162,7 +173,7 @@ pub fn scan(lang: Lang, text: &str) -> Vec<StepImpl> {
         let (binds, start) = match lang {
             Lang::Java | Lang::Kotlin => (decorator, prefix),
             Lang::TypeScript => (decorator || function, if decorator { prefix } else { Some(i) }),
-            Lang::JavaScript => (function, Some(i)),
+            Lang::JavaScript => (function || compiled, Some(i)),
             Lang::Python => (name == "step" && called && after(b'@'), prefix),
             Lang::CSharp => {
                 (name == "Step" && called && brackets.last() == Some(&true) && (after(b'[') || after(b',')), Some(i))
@@ -177,7 +188,11 @@ pub fn scan(lang: Lang, text: &str) -> Vec<StepImpl> {
             i += 1;
             continue;
         }
-        let open = if called { i + 2 } else { i + 1 };
+        let open = match (called, compiled && wrapped) {
+            (_, true) => i + 3,
+            (true, false) => i + 2,
+            (false, false) => i + 1,
+        };
         let (texts, end) = arguments(lang, &tokens, open, called);
         if !texts.is_empty() {
             let start = start.map_or(tokens[i].1, |s| tokens[s].1);
@@ -622,6 +637,31 @@ step(variable, fn);
                 one("Namespaced", None),
                 one("Joined text", None),
             ]
+        );
+    }
+
+    #[test]
+    fn typescript_decorators_compiled_to_javascript() {
+        // What `tsc` makes of `@Step("…") public async pay(amount) {}` in a published package.
+        let source = r#"
+"use strict";
+const gauge_ts_1 = require("gauge-ts");
+class Pay {
+    async pay(amount) { }
+    async close() { }
+}
+__decorate([
+    (0, gauge_ts_1.Step)("Pay <amount> by card"),
+    __metadata("design:type", Function)
+], Pay.prototype, "pay", null);
+__decorate([
+    gauge_ts_1.Step(["Close the shop", "Shut the shop"]),
+], Pay.prototype, "close", null);
+other.Step("not Gauge's");
+"#;
+        assert_eq!(
+            texts(Lang::JavaScript, source),
+            [one("Pay <amount> by card", None), (vec!["Close the shop".into(), "Shut the shop".into()], None)]
         );
     }
 
