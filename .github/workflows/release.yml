@@ -1,0 +1,130 @@
+# A release of the plugin, made by pushing a tag:
+#
+#   git tag v0.6.0 && git push origin v0.6.0
+#
+# The tag must be "v" + the version of plugin.toml. The package is built from the sources of
+# the tag (not from the dist/plugin.wasm of the repository), checked and packed with the
+# openidea-plugin tool of the OpenIDEA release the plugin is built against, and attached to a
+# GitHub release with its notes (change-notes of plugin.toml) and a checksum.
+#
+# Signing is optional: with the repository secret PLUGIN_SIGNING_KEY (the contents of the
+# file `openidea-plugin keygen` writes) the package is signed as publisher "sj96".
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The OpenIDEA release whose SDK Cargo.toml depends on: its tool checks the package as that
+  # IDE would when installing.
+  OPENIDEA: v0.1.57
+  PUBLISHER: sj96
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag is the version of the plugin
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          manifest="$(sed -n 's/^version *= *"\(.*\)"/\1/p' plugin.toml | head -1)"
+          crate="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"
+          sdk="$(sed -n 's/^openidea-plugin *=.*tag *= *"\(v[^"]*\)".*/\1/p' Cargo.toml)"
+          fail=0
+          [ "$manifest" = "$version" ] || { echo "::error file=plugin.toml::the tag is $GITHUB_REF_NAME, plugin.toml says version $manifest"; fail=1; }
+          [ "$crate" = "$version" ] || { echo "::error file=Cargo.toml::the tag is $GITHUB_REF_NAME, Cargo.toml says version $crate"; fail=1; }
+          [ "$sdk" = "$OPENIDEA" ] || { echo "::error file=Cargo.toml::the SDK is at $sdk, this workflow packs with the tool of $OPENIDEA"; fail=1; }
+          node tools/release-notes.js "$version" > notes.md || { echo "::error file=plugin.toml::change-notes say nothing about $version"; fail=1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          exit $fail
+
+      - name: Rust with the WebAssembly target
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add wasm32-wasip2
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      - name: Build the component
+        run: |
+          cargo build --locked --release --target wasm32-wasip2
+          cp target/wasm32-wasip2/release/openidea_plugin_gauge.wasm dist/plugin.wasm
+
+      - name: The openidea-plugin tool
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            -o "$RUNNER_TEMP/openidea-plugin.gz" \
+            "https://github.com/l0ng-ai/openidea/releases/download/$OPENIDEA/openidea-plugin-linux-x86_64.gz"
+          gunzip "$RUNNER_TEMP/openidea-plugin.gz"
+          chmod +x "$RUNNER_TEMP/openidea-plugin"
+
+      - name: Pack
+        id: pack
+        env:
+          PLUGIN_SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          tool="$RUNNER_TEMP/openidea-plugin"
+          id="$(sed -n 's/^id *= *"\(.*\)"/\1/p' plugin.toml | head -1)"
+          package="$id-${{ steps.version.outputs.version }}.oiplugin"
+          mkdir -p out
+          if [ -n "$PLUGIN_SIGNING_KEY" ]; then
+            key="$RUNNER_TEMP/publisher.key"
+            ( umask 077; printf '%s\n' "$PLUGIN_SIGNING_KEY" > "$key" )
+            "$tool" pack . --key "$key" --publisher "$PUBLISHER" --out "out/$package"
+            rm -f "$key"
+            echo "signed=signed by publisher \`$PUBLISHER\`" >> "$GITHUB_OUTPUT"
+          else
+            "$tool" pack . --out "out/$package"
+            echo "signed=not signed (OpenIDEA says so when installing)" >> "$GITHUB_OUTPUT"
+          fi
+          # The package as installing would read it.
+          "$tool" check "out/$package"
+          ( cd out && sha256sum "$package" > "$package.sha256" )
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="${{ steps.pack.outputs.package }}"
+          {
+            echo "## What's new"
+            echo
+            cat notes.md
+            echo
+            echo "## Install"
+            echo
+            echo "Download \`$package\`, then in OpenIDEA: **Settings › Plugins** › gear menu › **Install Plugin from Package File…**"
+            echo
+            echo "Needs OpenIDEA ${OPENIDEA#v} or later. The package is ${{ steps.pack.outputs.signed }}."
+            echo
+            echo '```'
+            cat "out/$package.sha256"
+            echo '```'
+          } > body.md
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "out/$package" "out/$package.sha256" \
+            --title "Gauge ${{ steps.version.outputs.version }}" --notes-file body.md --verify-tag "${flags[@]}"

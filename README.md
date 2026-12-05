@@ -171,6 +171,28 @@ openidea-plugin link .        # cài bản đang phát triển vào IDE
 
 `dist/plugin.wasm` đã được commit sẵn nên có thể `openidea-plugin link .` ngay.
 
+### Phát hành (GitHub Actions)
+
+Workflow `.github/workflows/release.yml` chạy khi đẩy một tag `v<phiên bản>`:
+
+```sh
+# 1. Sửa version trong plugin.toml và Cargo.toml, thêm đoạn "<phiên bản> — …" vào change-notes
+# 2. Commit, đưa lên nhánh chính, rồi:
+git tag v0.6.0
+git push origin v0.6.0
+```
+
+Workflow kiểm tra tag khớp với `version` của `plugin.toml` và `Cargo.toml`, chạy unit test, build
+component từ mã nguồn của tag, đóng gói bằng `openidea-plugin pack` (công cụ của bản OpenIDEA mà
+plugin build theo), kiểm tra lại gói bằng `openidea-plugin check`, rồi tạo GitHub Release kèm
+`sj96.gauge-<phiên bản>.oiplugin`, file `.sha256` và ghi chú lấy từ `change-notes`
+(`node tools/release-notes.js <phiên bản>`). Tag có hậu tố (`v0.7.0-rc1`) thành pre-release.
+
+Ký gói là tuỳ chọn: tạo khoá bằng `openidea-plugin keygen sj96.key` và lưu nội dung file vào secret
+`PLUGIN_SIGNING_KEY` của repository; không có secret thì gói không ký (IDE cảnh báo khi cài).
+Test tích hợp và test trong cửa sổ IDE không chạy trong workflow này (cần build cả OpenIDEA và
+Gauge thật): chạy `node tools/test-report.js` trước khi gắn tag.
+
 Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `events`, `storage`,
 `process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới).
 
