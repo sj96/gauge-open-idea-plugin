@@ -10,6 +10,9 @@ use ide_core::{CancellationToken, Pos};
 const SPEC: &str = "specs/shop.spec";
 const WISHLIST: &str = "specs/wishlist.spec";
 
+/// The tests install the same library and ask the same Gauge: one at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn unimplemented(ide: &Ide, rel: &str) -> Vec<u32> {
     let found = ide.plugins.provide_diagnostics(&ide.doc(rel), &CancellationToken::new());
     let mut lines: Vec<u32> = found
@@ -24,6 +27,7 @@ fn unimplemented(ide: &Ide, rel: &str) -> Vec<u32> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn steps_of_a_maven_dependency_are_known_from_gauges_runner() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let ide = Ide::start_maven().await;
     ide.open(SPEC).await;
 
@@ -79,6 +83,7 @@ async fn steps_of_a_maven_dependency_are_known_from_gauges_runner() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_runner_is_asked_in_the_background_when_a_specification_is_opened() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let ide = Ide::start_maven().await;
     ide.open(SPEC).await;
     // Right away nothing is known of the library: its steps are not called unimplemented
