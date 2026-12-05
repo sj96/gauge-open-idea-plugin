@@ -31,6 +31,8 @@ const DRIVER = "http://127.0.0.1:4455";
 const DISPLAY = ":78";
 const PLUGIN = "sj96.gauge";
 const TOOLS = process.env.GAUGE_TOOLS ?? path.join(require("os").homedir(), "gauge-tools");
+// A Maven project some of whose steps are in a dependency (integration/gauge/maven).
+const MAVEN = path.join(WORK, "maven-shop");
 const REPORT = path.join(PROJECT, "reports", "json-report", "result.json");
 const HTML = path.join(PROJECT, "reports", "html-report", "index.html");
 
@@ -240,6 +242,16 @@ async function main() {
   for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(PROJECT, made), { recursive: true, force: true });
   for (const name of ["plugin.toml", "settings.schema.json", "README.md", "dist", "icons", "languages", "mcp", "snippets", "templates", "web"])
     if (fs.existsSync(path.join(REPO, name))) fs.cpSync(path.join(REPO, name), path.join(PACKAGE, name), { recursive: true });
+  // The Maven project, and its step library in the local Maven repository (as a team's shared
+  // library would be, from their repository).
+  fs.cpSync(path.join(REPO, "integration", "gauge", "maven", "shop"), MAVEN, { recursive: true });
+  for (const made of ["target", "reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(MAVEN, made), { recursive: true, force: true });
+  const library = spawnSync("mvn", ["-q", "-B", "install", "-DskipTests", `-DbuildDirectory=${path.join(WORK, "library-target")}`], { cwd: path.join(REPO, "integration", "gauge", "maven", "library"), encoding: "utf8" });
+  if (library.status !== 0) {
+    console.log(`mvn install of integration/gauge/maven/library failed:\n${library.stdout}${library.stderr}`);
+    process.exit(2);
+  }
+  fs.rmSync(path.join(REPO, "integration", "gauge", "maven", "library", "target"), { recursive: true, force: true });
   // The real gauge: the first one on the PATH, with its plugins (Java runner, reports).
   fs.symlinkSync(path.join(TOOLS, "bin", "gauge"), path.join(WORK, "bin", "gauge"));
 
@@ -285,15 +297,19 @@ async function main() {
       ],
       "install-consent",
     );
-    await s.click("[role=dialog] input[type=checkbox], [role=dialog] [role=checkbox], input[type=checkbox]");
+    // Every optional permission: creating files, and running Maven.
+    await s.run("for (const box of document.querySelectorAll('input[type=checkbox]')) if (!box.checked) box.click();");
+    await sleep(300);
+    const optional = await s.run("return [...document.querySelectorAll('input[type=checkbox]')].map((box) => box.checked).join(' ');");
     await s.clickText("Install");
     await s.wait("body", "Installed Gauge", 30000);
     await s.wait(stripe("specs"));
     const buttons = await s.run("return [...document.querySelectorAll('[data-stripe-button]')].map((e) => e.getAttribute('data-stripe-button'));");
     await step(
       s,
-      "Allow the optional permission and press **Install**.",
+      "Allow the optional permissions (creating files; running `mvn` for Maven projects) and press **Install**.",
       [
+        ["The consent lists running `mvn` as optional, and every optional permission is ticked", consent.includes("process:mvn") && optional.split(" ").every((ticked) => ticked === "true"), `${optional} ${consent.includes("process:mvn")}`],
         ["The IDE reports “Installed Gauge <version>”", (await body(s)).includes("Installed Gauge"), ""],
         ["No error is reported", !(await body(s)).includes("Could not install"), (await body(s)).slice(-300)],
         ["The plugin's tool windows appear: Gauge, Gauge Mind Map", ["specs", "mindmap"].every((v) => buttons.includes(`plugin.${PLUGIN}.${v}`)), buttons.join(" ")],
@@ -847,6 +863,120 @@ async function main() {
       "completion",
     );
     await s.keys(KEY.escape);
+
+    // ------------------------------------------------------------ D11
+    heading(
+      "D11",
+      "Steps implemented in a Maven dependency",
+      "A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them, Gauge's runner does: the plugin asks it, so those steps are not marked as missing, are offered while typing, and run.",
+    );
+    await s.end();
+    s = await Session.start(DRIVER, APP, [MAVEN]);
+    await s.wait("body", "maven-shop", 60000);
+    await s.clickText("Trust Project").catch(() => {});
+    await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+    await openFile(s, ["specs"], "wishlist.spec");
+    // The plugin has Maven prepare the class path, then asks Gauge's runner: in the background.
+    await until("Maven's copy of the dependencies", () => fs.existsSync(path.join(MAVEN, "target", "gauge-openidea")), 180000);
+    const markerTitles = () => s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].map((b) => b.getAttribute('aria-label') || b.title || '');");
+    // Each look of the editor at the plugin is a chance for it to take the runner's answer.
+    await until(
+      "the runner's answer in the gutter",
+      async () => {
+        // The editor asks for the markers again after an edit: a space typed and taken back.
+        const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('# Wishlist')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 200), Math.round(r.top + r.height / 2)];");
+        await s.clickAt(at[0], at[1]);
+        await s.keys(`${KEY.end} `);
+        await sleep(300);
+        await s.keys(KEY.backspace);
+        await sleep(1500);
+        return (await markerTitles()).some((t) => t.includes("library"));
+      },
+      120000,
+    ).catch(() => {});
+    await sleep(1500);
+    const wishMarkers = await markerTitles();
+    const jars = fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea")).flatMap((d) => fs.readdirSync(path.join(MAVEN, "target", "gauge-openidea", d)));
+    const waves = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
+    await step(
+      s,
+      "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.",
+      [
+        ["Maven copied the project's dependencies for the runner, the step library among them", jars.includes("shared-steps-1.0.0.jar"), jars.join(" ")],
+        ["`* Open the shop as \"Binh\"` (implemented in the library) has the marker “Implemented in a library”", wishMarkers.some((t) => t.includes("Implemented in a library") && t.includes("Open the shop as")), wishMarkers.join(" | ") || "no markers"],
+        ["Only `* Pay with a card`, which nobody implements, is underlined as a problem", waves.length === 1 && waves[0].includes("Pay with a card"), waves.join(" | ") || "nothing underlined"],
+      ],
+      "maven-library-steps",
+    );
+    const libAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Open the shop')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];");
+    await s.hover(libAt[0] - 40, libAt[1] + 80);
+    await s.hover(libAt[0], libAt[1]);
+    await s.wait(".cm-tooltip", null, 8000).catch(() => {});
+    const libTip = await text(s, ".cm-tooltip");
+    await step(
+      s,
+      "Rest the pointer on `* Open the shop as \"Binh\"`.",
+      [["The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project", libTip.includes("Step of a library") && libTip.includes("runner"), libTip.slice(0, 300) || "no tooltip"]],
+      "maven-library-hover",
+    );
+    await s.hover(700, 20);
+    const lastStep = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Pay with a card')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + r.height / 2)];");
+    await s.clickAt(lastStep[0], lastStep[1]);
+    await s.keys(`${KEY.end}${KEY.enter}* shop`);
+    await s.chord(KEY.control, " ");
+    await s.wait(".cm-tooltip-autocomplete", null, 10000).catch(() => {});
+    const libOffer = await text(s, ".cm-tooltip-autocomplete");
+    await step(
+      s,
+      "Start a new step with `* shop` and press Ctrl+Space.",
+      [
+        ["The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”", libOffer.includes("Open the shop as") && libOffer.includes("Shut the shop") && libOffer.includes("Library"), libOffer.slice(0, 300) || "no completion list"],
+        ["Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it", libOffer.includes("Close the shop"), libOffer.slice(0, 300)],
+      ],
+      "maven-library-completion",
+    );
+    await s.keys(KEY.escape);
+    // The line typed for the completion is taken back: the file runs as it was.
+    await s.chord(KEY.control, "z");
+    await s.chord(KEY.control, "z");
+    await sleep(500);
+    // The IDE reads the run configurations when a project opens: opened again, the runs
+    // have the class path Maven prepared.
+    await s.end();
+    s = await Session.start(DRIVER, APP, [MAVEN]);
+    await s.wait("body", "maven-shop", 60000);
+    await s.wait('[data-toolwindow="project"]', "manifest.json", 30000).catch(() => showProject(s));
+    await sleep(4000);
+    const shopReport = path.join(MAVEN, "reports", "html-report", "index.html");
+    const before = Date.now();
+    await showProject(s);
+    // The folder is open already when the window remembers it from before.
+    if (!(await s.run("return [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].some((e) => e.innerText.trim() === 'shop.spec');"))) {
+      const shopAt = await projectRow(s, "specs");
+      await s.clickAt(shopAt[0], shopAt[1], { count: 2 });
+      await sleep(800);
+    }
+    const fileAt = await projectRow(s, "shop.spec");
+    await s.clickAt(fileAt[0], fileAt[1]);
+    await sleep(300);
+    await s.clickAt(fileAt[0], fileAt[1], { button: 2 });
+    await s.wait("[role=menu]", "Run Gauge Specifications", 10000);
+    await s.clickText("Run Gauge Specifications", "[role=menuitem], [role=menu] *");
+    await until("Gauge's html-report of the Maven project", () => fs.existsSync(shopReport) && fs.statSync(shopReport).mtimeMs > before, 180000).catch(() => {});
+    await sleep(2500);
+    const mavenRun = await runTree(s);
+    const mavenLines = (await consoleLines(s)).join("\n");
+    await step(
+      s,
+      "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.",
+      [
+        ["The scenario passes: its steps from the library ran", /1 passed/.test(mavenRun) && !/fail/i.test(mavenRun.replace(/0 failed/g, "")), mavenRun.slice(0, 300)],
+        ["The test tree shows the scenario “Buying” of “Shop”", mavenRun.includes("Shop") && mavenRun.includes("Buying"), mavenRun.slice(0, 300)],
+        ["Gauge wrote its report for this run", fs.existsSync(shopReport) && fs.statSync(shopReport).mtimeMs > before, shopReport],
+      ],
+      "maven-run",
+    );
+    void mavenLines;
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

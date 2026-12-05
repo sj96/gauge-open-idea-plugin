@@ -92,6 +92,34 @@ impl Ide {
         Self::start_project(true, &repo().join("integration/gauge/project"), "shop", &gauge).await
     }
 
+    /// The Maven project of `integration/gauge/maven/shop`, some of whose steps are in a
+    /// library (`integration/gauge/maven/library`, installed into the local Maven repository
+    /// first), with the real `gauge`, its Java runner and the real `mvn`.
+    pub async fn start_maven() -> Self {
+        let tools = gauge_tools();
+        let gauge = tools.join("bin/gauge");
+        assert!(gauge.is_file(), "no Gauge at {}: run integration/gauge/setup.sh first", gauge.display());
+        let maven = which("mvn").expect("mvn on the PATH");
+        let library = repo().join("integration/gauge/maven/library");
+        let built = std::process::Command::new(&maven)
+            .args(["-q", "-B", "install", "-DskipTests", &format!("-DbuildDirectory={}", std::env::temp_dir().join("gauge-openidea-library").display())])
+            .current_dir(&library)
+            .output()
+            .expect("mvn runs");
+        assert!(built.status.success(), "mvn install of the step library: {}", String::from_utf8_lossy(&built.stdout));
+        let _ = std::fs::remove_dir_all(library.join("target"));
+        // What the IDE's own environment would hold on a machine where Gauge is installed.
+        // SAFETY: set before the IDE of this test process starts any thread that reads it.
+        unsafe {
+            std::env::set_var("GAUGE_HOME", tools.join("home"));
+            let path = format!("{}:{}", tools.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+            std::env::set_var("PATH", path);
+        }
+        let ide = Self::start_project(true, &repo().join("integration/gauge/maven/shop"), "shop", &gauge).await;
+        ide.plugins.choose_program(ID, "process:mvn", Some(&ide.root), Some(&maven)).expect("approve mvn");
+        ide
+    }
+
     async fn start_with(trusted: bool) -> Self {
         let stub = repo().join("integration/fixtures/gauge");
         Self::start_project(trusted, &repo().join("tools/visual/shop"), "shop", &stub).await
@@ -301,8 +329,14 @@ impl Ide {
         let args: Vec<&str> = config["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
         let tools = gauge_tools();
         let path = format!("{}:{}", tools.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+        // What the configuration adds to the environment of the run.
+        let env: Vec<(String, String)> = config["env"]
+            .as_object()
+            .map(|env| env.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_owned())).collect())
+            .unwrap_or_default();
         let output = std::process::Command::new(tools.join("bin/gauge"))
             .args(&args)
+            .envs(env)
             .current_dir(config["cwd"].as_str().map_or(self.root.clone(), PathBuf::from))
             .env("GAUGE_HOME", tools.join("home"))
             .env("PATH", path)
@@ -320,6 +354,12 @@ impl Ide {
 fn find_view_message(event: &Value, view: &str) -> Option<String> {
     let inner = event.get("viewMessage").or_else(|| event.get("ViewMessage")).unwrap_or(event);
     (inner.get("view")?.as_str()? == view).then(|| inner.get("message")?.as_str().map(str::to_owned)).flatten()
+}
+
+/// The program `name` on the `PATH`.
+pub fn which(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|dir| dir.join(name)).find(|file| file.is_file())
 }
 
 /// Where `integration/gauge/setup.sh` put Gauge: `$GAUGE_TOOLS`, or `~/gauge-tools`.

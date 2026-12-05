@@ -88,7 +88,7 @@ if (!quick)
   add(
     "integration",
     "Integration tests",
-    "The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script.",
+    "The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script.",
     () => sh("cargo test --no-fail-fast 2>&1", path.join(ROOT, "integration")),
     (text) => cargoTests(text, (_, binary) => ({ package: "1 Package", editor: "2 Editor", editor_requests: "2 Editor", views: "3 Tool windows and pages", run: "4 Running", lifecycle: "5 Over time" })[binary] ?? binary).sort((a, b) => a.group.localeCompare(b.group)),
   );

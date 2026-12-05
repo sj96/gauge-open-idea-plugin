@@ -110,8 +110,18 @@ async fn hover_definition_markers_and_links() {
 #[tokio::test(flavor = "multi_thread")]
 async fn problems_are_reported_like_gauge_validate() {
     let ide = Ide::start().await;
-    let found = ide.plugins.provide_diagnostics(&ide.doc(SPEC), &CancellationToken::new());
-    let found = serde_json::to_value(&found).unwrap();
+    // A step that is not in the sources is called unimplemented once Gauge's runner had its
+    // say (a library may implement it). The stand-in `gauge` has no runner: the plugin sees
+    // that at once or the next time it is called, and then says everything.
+    let mut found = serde_json::Value::Null;
+    for _ in 0..20 {
+        let answer = ide.plugins.provide_diagnostics(&ide.doc(SPEC), &CancellationToken::new());
+        found = serde_json::to_value(&answer).unwrap();
+        if found.to_string().contains("implementation not found") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
     let list = found[0][1].as_array().unwrap();
     let summary: Vec<(String, String, u64)> = list
         .iter()

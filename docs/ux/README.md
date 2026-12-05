@@ -125,3 +125,50 @@ Những kỳ vọng **chưa** đáp ứng được, và vì sao:
   không nằm cạnh nhau nếu không ghim.
 - Mind map một chiều cao hơn bản hai bên: trong tool window thấp, bản đồ lớn cần cuộn dọc
   hoặc **Fit**.
+
+## 7. Bản 0.7: step nằm trong thư viện (dependency)
+
+Phản hồi: *"Việc scan các implement step theo ngôn ngữ chưa tối ưu. Ví dụ: Java dùng mvn thì
+không đọc được step trong dependency."*
+
+**Người dùng đang làm gì.** Nhóm có một thư viện step dùng chung (một jar, khai báo trong
+`pom.xml`); dự án Gauge chỉ viết thêm vài step riêng. Họ mở một spec để đọc hoặc viết tiếp.
+
+**Họ gặp gì ở bản 0.6.** Plugin chỉ quét mã nguồn của dự án, nên mọi step của thư viện bị gạch
+chân "Step implementation not found", không được gợi ý khi gõ, và cả file trông như hỏng —
+trong khi `gauge validate` nói dự án không lỗi. Chạy từ IDE còn thất bại, vì runner Java không
+có classpath của Maven.
+
+**Kỳ vọng.** Điều plugin nói phải khớp với điều Gauge nói; step của thư viện dùng được như step
+của dự án; không phải cấu hình gì thêm.
+
+**Thiết kế.** Không viết thêm bộ quét cho từng kiểu đóng gói (jar, wheel, npm…) mà **hỏi chính
+runner của Gauge** — nguồn sự thật mà `gauge run` dùng:
+
+1. Dự án Maven: `mvn test-compile dependency:copy-dependencies` chép dependency vào một thư mục,
+   để classpath đủ ngắn cho biến môi trường (IDE giới hạn 4 KiB).
+2. `gauge daemon --lsp` (cơ chế mà plugin Gauge của các editor khác dùng): hỏi danh sách step
+   runner có, và những step trong spec mà Gauge không tìm thấy cài đặt.
+3. Step runner có mà mã nguồn không có = step của thư viện. Chạy nền, không chặn việc gõ.
+
+**Đánh giá lại ở góc nhìn người dùng** (ảnh chụp trong cửa sổ OpenIDEA thật, cảnh D11 của
+`docs/desktop-ide/README.md`; đối chiếu với `gauge validate` thật trong `integration/tests/maven.rs`):
+
+| Kỳ vọng | Kết quả |
+| --- | --- |
+| Step của thư viện không bị báo thiếu | Chỉ `* Pay with a card` (không ai cài đặt) bị gạch chân — đúng một dòng mà `gauge validate` báo. |
+| Biết step đến từ đâu | Dấu ở lề và hover: *Step of a library… a dependency implements it*. |
+| Gợi ý khi gõ | `* shop` + Ctrl+Space: các step của thư viện, nhãn *Library*, kể cả *Close the shop* chưa spec nào dùng. |
+| Chạy được | Chuột phải `shop.spec` → Run: scenario pass, step của thư viện đã chạy. |
+| Không phải cấu hình | Mở dự án là đủ; chỉ cần đã cho phép chạy `mvn` lúc cài plugin. |
+
+Chưa đạt, và vì sao:
+
+- **Không nhảy được tới mã nguồn** của step thư viện: jar không có nguồn trong dự án.
+- **Phải chờ vài giây** sau khi mở dự án (Maven + khởi động runner); lần đầu Maven tải
+  dependency thì lâu hơn. Trong lúc chờ plugin không báo "thiếu cài đặt" để khỏi báo sai.
+- **Dấu ở lề của file đang mở chỉ cập nhật ở lần sửa kế tiếp**, và **lần chạy đầu tiên của phiên
+  đầu tiên chưa có classpath** (phải mở lại dự án): IDE không có API để plugin yêu cầu vẽ lại
+  lề hoặc đọc lại run configuration.
+- **Quyền chạy `mvn` là quyền rủi ro cao**; để tuỳ chọn. Không cấp thì mọi thứ như bản 0.6.
+- **Gradle** chưa được chuẩn bị classpath.

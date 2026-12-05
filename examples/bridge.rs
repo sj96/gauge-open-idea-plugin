@@ -172,7 +172,8 @@ fn main() {
         host.set_locale(&locale);
     }
     add(&host, Path::new(&root), Path::new(&root));
-    let mut plugin = Gauge::default();
+    // No IDE here to run Gauge in: the pages are shown from what the sources say.
+    let mut plugin = Gauge::default().offline();
     let declared = plugin.execution_configurations("/project");
     // The configurations of single files and folders: id, name, and what each runs.
     let targets: Vec<(String, String, String)> = declared

@@ -380,6 +380,18 @@ pub struct Definition {
     pub concept: bool,
     /// The method or function of an implementation.
     pub name: Option<String>,
+    /// Gauge's runner has the step, the sources of the project do not: it is implemented in a
+    /// library (a dependency). `file` is empty.
+    pub library: bool,
+}
+
+/// What Gauge's runner said of the project, kept between sessions.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunnerFacts {
+    /// Steps the runner has that the sources of the project do not show.
+    pub library: Vec<Used>,
+    /// The class path the plugin prepared for the runner (a Maven project).
+    pub classpath: Option<String>,
 }
 
 /// The lookups made from the files' facts.
@@ -412,6 +424,10 @@ pub struct GaugeProject {
     /// The project generation the files were last listed at, when no file events arrive.
     generation: u64,
     checked: Option<Instant>,
+    runner: RunnerFacts,
+    /// The runner answered (or could not) since the plugin started: until then a step that is
+    /// not in the sources may still be one of a library.
+    pub runner_asked: bool,
 }
 
 impl GaugeProject {
@@ -429,6 +445,8 @@ impl GaugeProject {
             csv: HashMap::new(),
             generation: 0,
             checked: None,
+            runner: RunnerFacts::default(),
+            runner_asked: false,
         };
         project.restore();
         project
@@ -469,7 +487,33 @@ impl GaugeProject {
         format!("catalog:{}", self.root())
     }
 
+    fn runner_key(&self) -> String {
+        format!("runner:{}", self.root())
+    }
+
+    /// What the runner said the last time it was asked.
+    pub fn runner(&self) -> &RunnerFacts {
+        &self.runner
+    }
+
+    /// Takes what the runner said; returns whether it differs from what was known.
+    pub fn set_runner(&mut self, facts: RunnerFacts) -> bool {
+        self.runner_asked = true;
+        if facts == self.runner {
+            return false;
+        }
+        self.runner = facts;
+        if let Ok(json) = serde_json::to_string(&self.runner) {
+            let _ = host::storage::set(&self.runner_key(), &json);
+        }
+        self.index.replace(None);
+        true
+    }
+
     fn restore(&mut self) {
+        if let Ok(Some(stored)) = host::storage::get(&self.runner_key()) {
+            self.runner = serde_json::from_str(&stored).unwrap_or_default();
+        }
         let Ok(Some(stored)) = host::storage::get(&self.storage_key()) else { return };
         let Ok(stored) = serde_json::from_str::<Stored>(&stored) else { return };
         if stored.version == STORAGE_VERSION && stored.key == self.config.key() {
@@ -686,6 +730,7 @@ impl GaugeProject {
                                 params: concept.params.clone(),
                                 concept: true,
                                 name: None,
+                                library: false,
                             };
                             // Concepts go first: a concept wins over an implementation.
                             let list = index.defined.entry(concept.value.clone()).or_default();
@@ -704,10 +749,28 @@ impl GaugeProject {
                                 params: step.params.clone(),
                                 concept: false,
                                 name: step.name.clone(),
+                                library: false,
                             });
                         }
                     }
                 }
+            }
+            // What only the runner has: steps of a library, unless the sources caught up.
+            for step in &self.runner.library {
+                index.defined.entry(step.value.clone()).or_insert_with(|| {
+                    let params = step::parse(&step.text).params().map(|p| p.value.clone()).collect();
+                    vec![Definition {
+                        file: String::new(),
+                        line: 0,
+                        start: 0,
+                        end: 0,
+                        text: step.text.clone(),
+                        params,
+                        concept: false,
+                        name: None,
+                        library: true,
+                    }]
+                });
             }
             index
         });

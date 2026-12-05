@@ -1,0 +1,474 @@
+//! What Gauge's own runner knows: the steps it would run, wherever they are implemented.
+//!
+//! The plugin reads step implementations from the sources of the project. A runner finds more:
+//! steps in a library the project depends on (a Maven dependency), or registered in a way the
+//! source does not show. So the plugin also asks Gauge: it starts `gauge daemon --lsp` (what
+//! Gauge's editor plugins talk to), which starts the runner, and asks two things — every step
+//! the runner has (a completion request on an empty step) and the steps of the specifications
+//! that have no implementation (its diagnostics). A step Gauge has and the sources do not is a
+//! step from a library.
+//!
+//! A Java runner needs the class path of the project to see its dependencies. For a Maven
+//! project the plugin has Maven compile the tests and copy the dependencies to one folder
+//! (`target/gauge-openidea/<pom>`), so that the class path is short: the IDE passes at most
+//! 4 KiB in an environment variable, a list of the jars of a real project is longer.
+
+use openidea_plugin::host::{self, Child, Command, Project};
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+
+/// The program that builds a Maven project (`process:mvn`, optional).
+pub const MAVEN: &str = "mvn";
+/// Gauge's Java runner takes its class path from here instead of compiling the project itself.
+pub const CLASSPATH: &str = "gauge_custom_classpath";
+/// Longest value of an environment variable the IDE passes to a program.
+const MAX_ENV: usize = 4096;
+/// A build that takes longer is given up (Maven downloading the dependencies the first time).
+const BUILD_LIMIT: Duration = Duration::from_secs(300);
+/// A runner that has not answered by then is given up.
+const ASK_LIMIT: Duration = Duration::from_secs(60);
+/// The diagnostics come one file after the other: this long without one means they are all in.
+const QUIET: Duration = Duration::from_millis(700);
+/// How long the diagnostics are waited for after the steps arrived.
+const DIAGNOSTICS_LIMIT: Duration = Duration::from_secs(8);
+
+/// What Gauge answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// Every step Gauge offers: implemented ones, and ones only used so far.
+    pub steps: Vec<String>,
+    /// Places (absolute path, 0-based line) of steps without an implementation.
+    pub missing: Vec<(String, u32)>,
+    /// Gauge told the problems of the files: `missing` is all there is.
+    pub diagnosed: bool,
+}
+
+/// The messages of one conversation with `gauge daemon --lsp`.
+pub struct Session {
+    root: String,
+    probe: String,
+    buffer: String,
+    steps: Option<Vec<String>>,
+    missing: Vec<(String, u32)>,
+    answered: Option<Instant>,
+    last_diagnostics: Option<Instant>,
+}
+
+fn frame(message: &Value) -> String {
+    let body = message.to_string();
+    format!("Content-Length: {}\r\n\r\n{body}", body.len())
+}
+
+fn uri_of(path: &str) -> String {
+    let mut out = String::from(if path.starts_with('/') { "file://" } else { "file:///" });
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' | b':' => out.push(byte as char),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+fn path_of(uri: &str) -> String {
+    let rest = uri.strip_prefix("file://").unwrap_or(uri);
+    let mut bytes = Vec::with_capacity(rest.len());
+    let raw = rest.as_bytes();
+    let mut at = 0;
+    while at < raw.len() {
+        let hex = (raw[at] == b'%').then(|| rest.get(at + 1..at + 3)).flatten();
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(byte) => {
+                bytes.push(byte);
+                at += 3;
+            }
+            None => {
+                bytes.push(raw[at]);
+                at += 1;
+            }
+        }
+    }
+    let path = String::from_utf8_lossy(&bytes).replace('\\', "/");
+    // file:///C:/project → C:/project
+    match path.as_bytes() {
+        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => path[1..].to_owned(),
+        _ => path,
+    }
+}
+
+impl Session {
+    /// The conversation about the Gauge project at `root`, with a specifications directory of
+    /// it, and the first message to send.
+    pub fn open(root: &str, specs_dir: &str) -> (Self, String) {
+        let root = root.trim_end_matches('/').to_owned();
+        let dir = specs_dir.trim_matches('/');
+        // A specification that is not on disk: an empty step to complete.
+        let probe = format!("{root}/{}{}openidea-probe.spec", dir, if dir.is_empty() { "" } else { "/" });
+        let first = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "processId": null, "rootPath": root, "rootUri": uri_of(&root),
+                "capabilities": { "textDocument": { "publishDiagnostics": {} } },
+            },
+        });
+        let session = Self {
+            root,
+            probe,
+            buffer: String::new(),
+            steps: None,
+            missing: Vec::new(),
+            answered: None,
+            last_diagnostics: None,
+        };
+        (session, frame(&first))
+    }
+
+    /// Takes what the daemon printed and returns what to send it.
+    pub fn feed(&mut self, output: &str, now: Instant) -> Vec<String> {
+        self.buffer.push_str(output);
+        let mut send = Vec::new();
+        while let Some(message) = self.next_message() {
+            let id = message.get("id").cloned().unwrap_or(Value::Null);
+            match message.get("method").and_then(Value::as_str) {
+                // What the daemon asks of an editor (watching files): granted, nothing done.
+                Some(_) if !id.is_null() => send.push(frame(&json!({ "jsonrpc": "2.0", "id": id, "result": null }))),
+                Some("textDocument/publishDiagnostics") => {
+                    self.last_diagnostics = Some(now);
+                    let path = path_of(message["params"]["uri"].as_str().unwrap_or_default());
+                    // Told again for a file: what was said before is replaced.
+                    self.missing.retain(|(file, _)| *file != path);
+                    for problem in message["params"]["diagnostics"].as_array().into_iter().flatten() {
+                        let text = problem["message"].as_str().unwrap_or_default();
+                        if text.contains("implementation not found") && path != self.probe {
+                            let line = problem["range"]["start"]["line"].as_u64().unwrap_or(0) as u32;
+                            self.missing.push((path.clone(), line));
+                        }
+                    }
+                }
+                Some(_) => {}
+                None if id == json!(1) => {
+                    let document = uri_of(&self.probe);
+                    send.push(frame(&json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} })));
+                    send.push(frame(&json!({
+                        "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                        "params": { "textDocument": {
+                            "uri": document, "languageId": "gauge", "version": 1, "text": "# Probe\n\n## Probe\n* ",
+                        } },
+                    })));
+                    send.push(frame(&json!({
+                        "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
+                        "params": { "textDocument": { "uri": document }, "position": { "line": 3, "character": 2 } },
+                    })));
+                }
+                None if id == json!(2) => {
+                    let items = message["result"]["items"].as_array().cloned().unwrap_or_default();
+                    let steps = items.iter().filter(|item| item["detail"].as_str() != Some("Concept"));
+                    self.steps = Some(steps.filter_map(|item| item["label"].as_str().map(str::to_owned)).collect());
+                    self.answered = Some(now);
+                }
+                None => {}
+            }
+        }
+        send
+    }
+
+    fn next_message(&mut self) -> Option<Value> {
+        loop {
+            let header = self.buffer.find("Content-Length:")?;
+            let body = header + self.buffer[header..].find("\r\n\r\n")? + 4;
+            let length: usize = self.buffer[header + 15..body].lines().next()?.trim().parse().ok()?;
+            let end = body + length;
+            if self.buffer.len() < end {
+                return None;
+            }
+            // A length that does not end on a character: not a message, skip its header.
+            let message = self.buffer.is_char_boundary(end).then(|| self.buffer[body..end].to_owned());
+            self.buffer.drain(..if message.is_some() { end } else { body });
+            if let Some(Ok(value)) = message.map(|m| serde_json::from_str(&m)) {
+                return Some(value);
+            }
+        }
+    }
+
+    /// Whether Gauge said all it has to say: its steps, and the problems of the files.
+    pub fn is_done(&self, now: Instant) -> bool {
+        let Some(answered) = self.answered else { return false };
+        match self.last_diagnostics {
+            Some(last) => now.duration_since(last) >= QUIET && now.duration_since(answered) >= QUIET,
+            None => now.duration_since(answered) >= DIAGNOSTICS_LIMIT,
+        }
+    }
+
+    /// What ends the conversation.
+    pub fn close(&self) -> String {
+        let shutdown = frame(&json!({ "jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": null }));
+        shutdown + &frame(&json!({ "jsonrpc": "2.0", "method": "exit", "params": null }))
+    }
+
+    pub fn answer(self) -> Option<Answer> {
+        let _ = &self.root;
+        Some(Answer { steps: self.steps?, missing: self.missing, diagnosed: self.last_diagnostics.is_some() })
+    }
+}
+
+/// The folder Maven copies the dependencies of the project with this `pom.xml` to, relative to
+/// the Gauge project: another folder when the pom changes, so that a dependency that was
+/// removed is not on the class path.
+pub fn libraries_dir(pom: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in pom.bytes() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("target/gauge-openidea/{:08x}", hash as u32)
+}
+
+/// The class path of a Maven project at `root` whose dependencies are in `libraries`: its
+/// compiled tests and classes, and every jar of that folder. `None` when it is too long to
+/// pass on.
+pub fn classpath(root: &str, libraries: &str) -> Option<String> {
+    let root = root.trim_end_matches('/');
+    // C:/project: the entries of a Windows class path are separated by `;`.
+    let windows = matches!(root.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
+    let separator = if windows { ";" } else { ":" };
+    let entries =
+        [format!("{root}/target/test-classes"), format!("{root}/target/classes"), format!("{root}/{libraries}/*")];
+    let path = entries.join(separator);
+    (path.len() <= MAX_ENV).then_some(path)
+}
+
+/// How asking went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Still at it.
+    Pending,
+    /// Gauge answered; the class path the runner had, when the project was built for it.
+    Answered(Answer, Option<String>),
+    /// Gauge did not answer (not installed, no runner, too slow): why.
+    Failed(String),
+}
+
+enum Phase {
+    Build(Child, String),
+    Ask(Child, Session),
+}
+
+/// One round of asking the runner of a Gauge project, a step at a time: nothing here waits.
+pub struct Job {
+    root: String,
+    specs_dir: String,
+    phase: Option<Phase>,
+    started: Instant,
+    classpath: Option<String>,
+    /// Why the project could not be built for the runner, when it could not.
+    pub build_problem: Option<String>,
+    /// The daemon after its answer, told to stop: kept until it did, so that nothing waits
+    /// for it (the IDE drops what it asks a plugin that is busy, a run's output included).
+    pub leaving: Option<Child>,
+}
+
+impl Job {
+    /// Starts asking about the Gauge project at `root` (absolute, in `project`). `maven` is the
+    /// folder for its dependencies when it is a Maven project of the Java runner.
+    pub fn start(project: &Project, root: &str, specs_dir: &str, maven: Option<&str>) -> Self {
+        let mut job = Self {
+            root: root.trim_end_matches('/').to_owned(),
+            specs_dir: specs_dir.to_owned(),
+            phase: None,
+            started: Instant::now(),
+            classpath: None,
+            build_problem: None,
+            leaving: None,
+        };
+        if let Some(libraries) = maven {
+            let command = Command::new(MAVEN).args([
+                "-q",
+                "-B",
+                "-f",
+                &format!("{}/pom.xml", job.root),
+                "test-compile",
+                "dependency:copy-dependencies",
+                &format!("-DoutputDirectory={}/{libraries}", job.root),
+            ]);
+            match host::start(&command, Some(project)) {
+                Ok(child) => {
+                    job.phase = Some(Phase::Build(child, libraries.to_owned()));
+                    return job;
+                }
+                // Maven is not allowed or not installed: the runner is asked as it is.
+                Err(error) => job.build_problem = Some(format!("mvn: {error:?}")),
+            }
+        }
+        job.ask(project);
+        job
+    }
+
+    fn ask(&mut self, project: &Project) {
+        let (session, first) = Session::open(&self.root, &self.specs_dir);
+        let command = Command::new(crate::run::PROGRAM).args(["daemon", "--lsp", "--dir", &self.root]);
+        let with_path = self.classpath.as_ref().map(|path| command.clone().env(CLASSPATH, path));
+        // A variable the IDE's environment already has is refused: then that one is used.
+        let started = match with_path.map(|command| host::start(&command, Some(project))) {
+            Some(Ok(child)) => Ok(child),
+            _ => {
+                self.classpath = None;
+                host::start(&command, Some(project))
+            }
+        };
+        self.started = Instant::now();
+        self.phase = match started {
+            Ok(child) if child.write(&first).is_ok() => Some(Phase::Ask(child, session)),
+            _ => None,
+        };
+    }
+
+    /// Looks at what the programs did since the last time and goes on.
+    /// `wait_ms` is how long to wait for a program that has nothing new (0: not at all).
+    pub fn advance(&mut self, project: &Project, wait_ms: u32) -> Outcome {
+        let now = Instant::now();
+        match self.phase.take() {
+            None => Outcome::Failed("gauge daemon --lsp did not start".to_owned()),
+            Some(Phase::Build(child, libraries)) => {
+                let Ok(chunk) = child.wait(wait_ms) else {
+                    self.build_problem = Some("mvn: lost".to_owned());
+                    self.ask(project);
+                    return Outcome::Pending;
+                };
+                match chunk.status {
+                    None if now.duration_since(self.started) < BUILD_LIMIT => {
+                        self.phase = Some(Phase::Build(child, libraries));
+                        return Outcome::Pending;
+                    }
+                    None => {
+                        let _ = child.kill();
+                        self.build_problem = Some("mvn: no end after 5 minutes".to_owned());
+                    }
+                    Some(0) => self.classpath = classpath(&self.root, &libraries),
+                    Some(status) => {
+                        let said = format!("{}{}", chunk.stdout, chunk.stderr);
+                        let errors: Vec<&str> = said.lines().filter(|l| l.contains("ERROR")).take(3).collect();
+                        self.build_problem = Some(format!("mvn test-compile: exit {status}. {}", errors.join(" ")));
+                    }
+                }
+                self.ask(project);
+                Outcome::Pending
+            }
+            Some(Phase::Ask(child, mut session)) => {
+                let chunk = match wait_ms {
+                    0 => child.poll(1 << 20),
+                    // Waits for its end, which does not come: a pause, then what it printed.
+                    _ => child.wait(wait_ms),
+                }
+                .unwrap_or_default();
+                for message in session.feed(&chunk.stdout, now) {
+                    let _ = child.write(&message);
+                }
+                if session.is_done(now) {
+                    let _ = child.write(&session.close());
+                    // The daemon stops its runner on the way out; dropping the handle ends it
+                    // if it lingers.
+                    match wait_ms {
+                        0 => self.leaving = Some(child),
+                        _ => drop(child.wait(1500)),
+                    }
+                    return match session.answer() {
+                        Some(answer) => Outcome::Answered(answer, self.classpath.clone()),
+                        None => Outcome::Failed("no answer".to_owned()),
+                    };
+                }
+                if chunk.status.is_some() {
+                    let said = chunk.stderr.lines().last().unwrap_or_default().to_owned();
+                    return Outcome::Failed(format!("gauge daemon --lsp ended. {said}"));
+                }
+                if now.duration_since(self.started) >= ASK_LIMIT {
+                    let _ = child.kill();
+                    return Outcome::Failed("the runner did not answer within a minute".to_owned());
+                }
+                self.phase = Some(Phase::Ask(child, session));
+                Outcome::Pending
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(value: Value) -> String {
+        frame(&value)
+    }
+
+    #[test]
+    fn asks_gauge_for_its_steps_and_for_the_steps_without_implementation() {
+        let (mut session, first) = Session::open("/work/shop", "specs");
+        assert!(first.starts_with("Content-Length: "));
+        assert!(first.contains(r#""method":"initialize""#) && first.contains(r#""rootUri":"file:///work/shop""#));
+        let start = Instant::now();
+
+        // The daemon asks to watch files, then answers `initialize`: in two pieces.
+        let asks = reply(json!({ "jsonrpc": "2.0", "id": 0, "method": "client/registerCapability", "params": {} }));
+        let ready = reply(json!({ "jsonrpc": "2.0", "id": 1, "result": { "capabilities": {} } }));
+        let (head, tail) = ready.split_at(30);
+        let sent = session.feed(&(asks + head), start);
+        assert_eq!(sent.len(), 1, "the daemon's request is answered");
+        assert!(sent[0].contains(r#""id":0"#) && sent[0].contains(r#""result":null"#));
+        let sent = session.feed(tail, start);
+        assert_eq!(sent.len(), 3);
+        assert!(sent[1].contains("textDocument/didOpen") && sent[1].contains("/work/shop/specs/openidea-probe.spec"));
+        assert!(sent[2].contains("textDocument/completion") && sent[2].contains(r#""line":3"#));
+        assert!(!session.is_done(start + Duration::from_secs(30)), "nothing is known before the steps arrive");
+
+        let steps = reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [
+            { "label": "Open the shop as <An>", "detail": "Step" },
+            { "label": "Đóng cửa hàng", "detail": "Step" },
+            { "label": "Login as <user>", "detail": "Concept" },
+        ] } }));
+        let problems = reply(json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {
+            "uri": "file:///work/shop/specs/my%20shop.spec",
+            "diagnostics": [
+                { "range": { "start": { "line": 5, "character": 0 } }, "message": "Step implementation not found" },
+                { "range": { "start": { "line": 1, "character": 0 } }, "message": "Duplicate scenario" },
+            ],
+        } }));
+        assert!(session.feed(&(steps + &problems), start).is_empty());
+        assert!(!session.is_done(start + Duration::from_millis(100)), "more diagnostics may follow");
+        assert!(session.is_done(start + Duration::from_secs(1)));
+        assert!(session.close().contains("shutdown") && session.close().contains(r#""method":"exit""#));
+        let answer = session.answer().unwrap();
+        assert_eq!(answer.steps, ["Open the shop as <An>", "Đóng cửa hàng"]);
+        assert_eq!(answer.missing, [("/work/shop/specs/my shop.spec".to_owned(), 5)]);
+        assert!(answer.diagnosed);
+    }
+
+    #[test]
+    fn without_diagnostics_the_steps_are_the_answer_after_a_while() {
+        let (mut session, _) = Session::open("C:/work/shop/", "");
+        let start = Instant::now();
+        let sent = session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 1, "result": {} })), start);
+        assert!(sent[1].contains("file:///C:/work/shop/openidea-probe.spec"));
+        session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [] } })), start);
+        assert!(!session.is_done(start + Duration::from_secs(2)));
+        assert!(session.is_done(start + Duration::from_secs(9)));
+        assert_eq!(session.answer(), Some(Answer::default()));
+    }
+
+    #[test]
+    fn the_class_path_of_a_maven_project_is_short() {
+        let dir = libraries_dir("<project/>");
+        assert!(dir.starts_with("target/gauge-openidea/") && dir.len() == 30);
+        assert_ne!(dir, libraries_dir("<project> </project>"));
+        assert_eq!(
+            classpath("/work/shop", "target/gauge-openidea/ab").unwrap(),
+            "/work/shop/target/test-classes:/work/shop/target/classes:/work/shop/target/gauge-openidea/ab/*"
+        );
+        assert!(classpath("C:/work/shop", "libs").unwrap().contains("classes;C:/work/shop/libs/*"));
+        assert_eq!(classpath(&format!("/{}", "a".repeat(2000)), "libs"), None);
+    }
+
+    #[test]
+    fn paths_and_uris() {
+        assert_eq!(uri_of("/a b/ô.spec"), "file:///a%20b/%C3%B4.spec");
+        assert_eq!(path_of("file:///a%20b/%C3%B4.spec"), "/a b/ô.spec");
+        assert_eq!(path_of("file:///c:/a/b.spec"), "c:/a/b.spec");
+    }
+}

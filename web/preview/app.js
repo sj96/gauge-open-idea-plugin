@@ -510,6 +510,10 @@
       badges.push(h("span", { class: "badge warn", title: t("No column of the data table has this name.") }, `${t("no column")} ${missing.join(", ")}`));
     }
     if (step.undefined) badges.push(h("span", { class: "badge warn" }, t("not implemented")));
+    if (step.library) {
+      const title = t("Gauge's runner has this step; a library the project depends on implements it.");
+      badges.push(h("span", { class: "badge lib", title }, t("library")));
+    }
     if (step.error) badges.push(h("span", { class: "badge warn", title: step.error }, "!"));
     const target = step.impl ?? null;
     return h(

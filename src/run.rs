@@ -368,6 +368,11 @@ fn configuration(
     debugger: Option<Debugger>,
 ) -> PluginExecutionConfiguration {
     let name = if gauge.prefix.is_empty() { name.to_owned() } else { format!("{name} ({})", gauge.prefix) };
+    // The class path prepared for the runner of a Maven project: its dependencies are on it.
+    let mut env = env;
+    if let Some(classpath) = &gauge.runner().classpath {
+        env.push((crate::runner::CLASSPATH.to_owned(), classpath.clone()));
+    }
     PluginExecutionConfiguration {
         launch: PluginLaunchConfiguration {
             config: PluginRunConfiguration {
@@ -385,6 +390,19 @@ fn configuration(
         },
         output_mode: OutputMode::Pipes,
     }
+}
+
+/// The class path of a Maven project whose dependencies the plugin had Maven copy (see
+/// `runner`): known from the files alone, so a run has it as soon as the folder is there.
+pub fn prepared_classpath(project: &Project, gauge: &GaugeProject) -> Option<String> {
+    if gauge.config.runner != "java" {
+        return None;
+    }
+    let pom = project.read_file(&gauge.host_path("pom.xml")).ok()?;
+    let libraries = crate::runner::libraries_dir(&pom);
+    let there =
+        project.stat(&gauge.host_path(&libraries)).is_ok_and(|s| s.kind == openidea_plugin::FileKind::Directory);
+    there.then(|| crate::runner::classpath(&gauge.root(), &libraries)).flatten()
 }
 
 /// How many specifications and folders get a configuration of their own. The IDE takes at
@@ -507,6 +525,16 @@ pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecut
         // The specifications are what the configurations of single files are made of.
         if let Some(project) = &project {
             gauge.pump(project, Instant::now() + Duration::from_millis(700));
+            // Prepared in an earlier session, or a moment ago: the runs use it from now on.
+            if gauge.runner().classpath.is_none()
+                && let Some(classpath) = prepared_classpath(project, gauge)
+            {
+                let mut facts = gauge.runner().clone();
+                facts.classpath = Some(classpath);
+                let asked = gauge.runner_asked;
+                gauge.set_runner(facts);
+                gauge.runner_asked = asked;
+            }
         }
         let gauge = &*gauge;
         let (env, debugger) = debugging(&gauge.config.runner);

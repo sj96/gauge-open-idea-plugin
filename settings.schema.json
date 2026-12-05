@@ -98,6 +98,12 @@
       "title": "Format without inserting empty lines",
       "description": "Like gauge format --skip-empty-line-insertions.",
       "default": false
+    },
+    "askRunner": {
+      "type": "boolean",
+      "title": "Ask the runner for its steps",
+      "description": "Gauge's runner is asked (gauge daemon --lsp) for the steps it has, so that steps implemented in a library the project depends on are known. For a Maven project of the Java runner, Maven first compiles the tests and copies the dependencies to target/gauge-openidea (needs the permission to run mvn). Off: only the sources of the project are read.",
+      "default": true
     }
   }
 }

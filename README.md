@@ -22,6 +22,7 @@ trong sandbox của IDE; không cần Gauge language server.
 | Gợi ý (completion) | Step đã có cài đặt, concept, step đang được dùng ở spec khác; tham số động theo cột bảng dữ liệu / tham số concept; `file:` và `table:` kèm đường dẫn file; tag; property trong `env/*/*.properties` (kèm mô tả, giá trị mặc định, đánh dấu *thử nghiệm*). Snippet cho spec, scenario, bảng, tear down… |
 | Báo lỗi | Lỗi cú pháp giống `gauge validate` (không có heading, scenario trùng tên, header bảng trùng hoặc trống, tham số động không có trong bảng, file dữ liệu không tồn tại…), step chưa có cài đặt, step có nhiều cài đặt, concept trùng, concept tham chiếu vòng, concept chưa được dùng. |
 | Quick fix | Tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go), tạo concept, **Extract concept** từ các step đang chọn. |
+| Step trong thư viện | Ngoài việc quét mã nguồn, plugin **hỏi chính runner của Gauge** (`gauge daemon --lsp`) danh sách step nó có. Step được cài đặt trong một dependency (ví dụ jar dùng chung của nhóm trong dự án Maven) không còn bị báo "chưa có cài đặt", có dấu *Implemented in a library* ở lề, hover nói rõ nguồn, và được gợi ý khi gõ (nhãn *Library*) kể cả khi chưa spec nào dùng. Với dự án Maven của runner Java, plugin gọi `mvn test-compile dependency:copy-dependencies` để chuẩn bị classpath (`target/gauge-openidea/…`) và các lần chạy từ IDE cũng dùng classpath đó. Lệnh **Gauge: Reload Steps from the Runner** hỏi lại ngay; cài đặt *Ask the runner for its steps* để tắt. |
 | Điều hướng | Go to Definition từ step tới cài đặt / concept, từ `<tham số>` tới cột bảng hoặc tham số concept, từ `<file:…>` tới file; marker ở lề; hover xem cài đặt hoặc nội dung concept; hover lên `<table:…>`, `<file:…>` hoặc dòng `table: file.csv` xem ngay các dòng đầu của bảng / file; tô sáng các chỗ dùng cùng step / tham số; link tới file dữ liệu. |
 | Find Usages, Rename | Qua chỉ mục toàn dự án của IDE: hoạt động cả trong file mã nguồn cài đặt step. Đổi tên từng phần chữ của step đồng thời ở mọi nơi dùng và nơi định nghĩa; đổi tên tham số concept, cột bảng, tag. Lệnh **Gauge: Rename Step…** gọi `gauge refactor`. |
 | Format | Giống `gauge format` (căn bảng, chuẩn hoá heading, tag, dòng trống). Chọn trong *Settings › Editor › Code Style › Formatter › Plugin Formatters*, hoặc dùng lệnh **Gauge: Format Specification**. |
@@ -218,7 +219,9 @@ Không có `REGISTRY_TOKEN` thì release vẫn được tạo, phần ghi chú c
 sj96.gauge --version … --package <url> --sha256 … --repository <url>`.
 
 Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `events`, `storage`,
-`process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới).
+`process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới) và `process:mvn`
+(dự án Maven: biên dịch test và chép dependency vào `target/gauge-openidea` để runner của Gauge
+thấy step trong thư viện; không cấp thì plugin chỉ đọc mã nguồn của dự án như trước).
 
 ## Cài đặt (Settings › Gauge)
 
@@ -285,7 +288,25 @@ so với lần báo cáo trước (`docs/test-report.json` giữ kết quả đ�
 - Icon là logo chính thức của Gauge, dựng lại dạng vector từ `Gauge-Logo.png` của repo
   getgauge/gauge (xem `NOTICE`); Gauge không phát hành bộ icon 16px riêng cho spec / concept.
 - Cài đặt step được tìm bằng cách quét mã nguồn (annotation `@Step`, `step(...)`, …);
-  text ghép từ hằng số hoặc biến không được nhận.
+  text ghép từ hằng số hoặc biến không được nhận từ mã nguồn — nhưng nếu runner của Gauge có step
+  đó thì plugin biết qua runner (xem *Step trong thư viện*), chỉ là không có chỗ để nhảy tới.
+- Step lấy từ runner (thư viện):
+  - Không có Go to Definition / Find Usages tới mã nguồn (thư viện không có nguồn trong dự án).
+  - Tên tham số của step **đang được dùng** là giá trị ở một chỗ dùng (`Open the shop as <An>`),
+    vì Gauge trả lời như vậy; step chưa dùng ở đâu có tên tham số thật.
+  - Runner được hỏi khi mở dự án, khi `pom.xml` hoặc file cài đặt step thay đổi, và bằng lệnh
+    *Reload Steps from the Runner*. Trong lúc chờ câu trả lời đầu tiên của phiên (vài giây; lâu
+    hơn khi Maven tải dependency lần đầu) plugin dùng câu trả lời của phiên trước nếu có, nếu
+    chưa có thì tạm chưa báo "chưa có cài đặt". Dấu ở lề của file đang mở cập nhật ở lần sửa kế
+    tiếp (IDE không có API để plugin yêu cầu vẽ lại).
+  - Classpath cho lần **chạy**: IDE đọc run configuration khi mở dự án, nên ở phiên đầu tiên
+    (khi `target/gauge-openidea` chưa có) cần mở lại dự án sau khi Maven chuẩn bị xong thì các
+    lần chạy mới có classpath. Nếu môi trường của IDE đã có biến `gauge_custom_classpath` thì
+    plugin dùng biến đó, không ghi đè.
+  - Mới hỗ trợ chuẩn bị classpath cho **Maven**. Dự án Gradle và các runner khác vẫn được hỏi
+    runner, nhưng runner chỉ thấy những gì môi trường của nó cho thấy.
+  - Dependency được chép vào `target/gauge-openidea/<mã của pom>` (vài chục MB); `mvn clean`
+    xoá, plugin tạo lại.
 - OpenIDEA 1.20 không cho plugin đặt công tắc code/preview *ngay trong một tab* mà mặc định
   là code (kiểu công tắc đó luôn khởi đầu ở chế độ chia đôi), cũng không cho plugin tự ẩn
   tool window hay tự mở tab preview. Vì vậy preview nằm ở tool window bên cạnh code, còn tab
@@ -328,10 +349,18 @@ WebAssembly component written in Rust. No language server is needed.
   found on the `PATH`, and only that program, to run, debug and validate specifications
   (`gauge run`, `gauge validate`), format and refactor (`gauge format`, `gauge refactor`), and
   for `gauge init`, `gauge install`, `gauge version`. No network access is asked for.
-  Optional: `project.write`, to create new specification and concept files.
+  Optional: `project.write`, to create new specification and concept files; `process:mvn` —
+  high-risk too: for a Maven project the plugin runs `mvn -q -B test-compile
+  dependency:copy-dependencies` in it, so that Gauge's runner sees the steps of the
+  project's dependencies. Without it only the sources of the project are read.
 - **Releases**: pushing a tag `v<version>` builds, signs and publishes the package
   (`.github/workflows/release.yml`) and opens the pull request that lists it in OpenIDEA's
   marketplace registry.
+- **Steps of libraries**: besides reading the sources, the plugin asks Gauge's own runner
+  (`gauge daemon --lsp`) for the steps it has, so a step implemented in a dependency is not
+  marked as missing, says where it comes from and is offered in completion. For a Maven
+  project of the Java runner, `mvn test-compile dependency:copy-dependencies` prepares a
+  short class path (`target/gauge-openidea`), which runs started in the IDE use too.
 - **Experimental Gauge features**: `allow_multiline_step`,
   `allow_filtered_parallel_execution` (`--only`), `enable_multithreading`.
 - **MCP tools**: `gauge_list_specs`, `gauge_list_steps`, `gauge_validate`.

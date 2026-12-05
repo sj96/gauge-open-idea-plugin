@@ -9,6 +9,7 @@ pub mod plugin;
 pub mod preview;
 pub mod project;
 mod run;
+mod runner;
 
 openidea_plugin::register_plugin!(
     plugin::Gauge,

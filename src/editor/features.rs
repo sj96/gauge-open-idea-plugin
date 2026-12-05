@@ -25,6 +25,10 @@ fn point(line: u32, start: u32, end: u32) -> Range {
 
 fn location(ctx: &Ctx, definition: &Definition) -> Option<Location> {
     let gauge = ctx.gauge?;
+    // A step of a library has no source to go to.
+    if definition.library {
+        return None;
+    }
     Some(Location {
         path: gauge.absolute(&definition.file),
         range: point(definition.line, definition.start, definition.end),
@@ -112,7 +116,13 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
             out.push_str("\n\n---\n\n");
         }
         let place = format!("`{}:{}`", definition.file, definition.line + 1);
-        if definition.concept {
+        if definition.library {
+            out.push_str(&format!("**{}** `{}`\n\n", tr("Step of a library", "Step của thư viện"), definition.text));
+            out.push_str(tr(
+                "Gauge's runner has this step; it is not in the sources of this project (a dependency implements it).",
+                "Runner của Gauge có step này; step không nằm trong mã nguồn của dự án (một dependency cài đặt nó).",
+            ));
+        } else if definition.concept {
             out.push_str(&format!("**Concept** `{}`\n\n", definition.text));
             for inner in gauge.concept_steps(&value) {
                 out.push_str(&format!("* {inner}\n"));
@@ -370,7 +380,9 @@ pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
     for step in ctx.doc.steps().into_iter().filter(|s| s.is_valid()) {
         let definitions = gauge.definitions(&step.value());
         let Some(first) = definitions.first() else { continue };
-        let tooltip = if first.concept {
+        let tooltip = if first.library {
+            format!("{}: {}", tr("Implemented in a library", "Cài đặt trong thư viện"), first.text)
+        } else if first.concept {
             format!("{}: {}", tr("Concept", "Concept"), first.text)
         } else {
             let name = first.name.clone().unwrap_or_else(|| first.text.clone());

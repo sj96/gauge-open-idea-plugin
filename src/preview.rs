@@ -332,6 +332,9 @@ impl Builder<'_> {
                     expanded.insert("steps".into(), json!(steps));
                 }
                 out.insert("concept".into(), Value::Object(expanded));
+            } else if definitions.first().is_some_and(|d| d.library) {
+                // Gauge's runner has the step, the sources do not: nothing to open.
+                out.insert("library".into(), json!(true));
             } else if let Some(implementation) = definitions.first() {
                 out.insert(
                     "impl".into(),

@@ -9,8 +9,9 @@ use crate::gauge::{props, step};
 use crate::i18n::tr;
 use crate::paths;
 use crate::preview;
-use crate::project::{GaugeProject, Kind, Workspace};
+use crate::project::{GaugeProject, Kind, RunnerFacts, Used, Workspace};
 use crate::run::{self, Results};
+use crate::runner::{self, Job, Outcome};
 use openidea_plugin::diagnostics::DiagnosticsProvider;
 use openidea_plugin::host::Command;
 use openidea_plugin::hover::{Hover, HoverProvider};
@@ -26,7 +27,7 @@ use openidea_plugin::{
     host,
 };
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 pub const SPECS_VIEW: &str = "specs";
@@ -60,7 +61,22 @@ pub struct Gauge {
     stale: BTreeSet<String>,
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
+    /// Gauge's runner being asked for its steps, by root of the Gauge project.
+    asking: HashMap<String, Job>,
+    /// The daemons that answered and were told to stop, with when.
+    leaving: Vec<(host::Child, Instant)>,
+    /// Gauge projects whose runner is to be asked again: an implementation or the build changed.
+    ask_again: BTreeSet<String>,
+    /// When the runner of a project last answered, and what went wrong on the way (if anything).
+    asked: HashMap<String, (Instant, Option<String>)>,
+    /// The runner is not asked: the plugin's pages run outside an IDE (examples/bridge.rs).
+    offline: bool,
 }
+
+/// A runner is not asked again sooner than this after it answered.
+const ASK_GAP: Duration = Duration::from_secs(3);
+/// How long a daemon may take to stop after its answer.
+const LEAVE_LIMIT: Duration = Duration::from_secs(5);
 
 /// A place in a file, as commands take it from lenses, gutter buttons and menus.
 struct Place {
@@ -89,6 +105,153 @@ fn not_gauge() -> Error {
 }
 
 impl Gauge {
+    /// The plugin without Gauge's runner: only what the sources of the project say.
+    pub fn offline(mut self) -> Self {
+        self.offline = true;
+        self
+    }
+
+    /// Asks Gauge's runner of each project for the steps it has, where that is due, and takes
+    /// the answers that arrived. Never waits unless `wait_ms` says so.
+    fn ask_runners(&mut self, wait_ms: u32) {
+        let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
+        let roots: Vec<String> = self.workspace.known().filter(|g| g.is_complete()).map(|g| g.root()).collect();
+        // A daemon that was told to stop is let go once it did, or after a few seconds.
+        self.leaving.retain(|(child, since)| {
+            since.elapsed() < LEAVE_LIMIT && child.poll(1 << 16).is_ok_and(|chunk| chunk.status.is_none())
+        });
+        for root in roots {
+            let manifest = paths::join(&root, "manifest.json");
+            if !self.asking.contains_key(&root) {
+                let Some(located) = self.workspace.locate(&manifest) else { continue };
+                if !enabled {
+                    located.gauge.runner_asked = true;
+                    continue;
+                }
+                let rested = self.asked.get(&root).is_none_or(|(at, _)| at.elapsed() >= ASK_GAP);
+                let due = !self.asked.contains_key(&root) || (self.ask_again.contains(&root) && rested);
+                if !due {
+                    continue;
+                }
+                self.ask_again.remove(&root);
+                let gauge = &*located.gauge;
+                // The Java runner of a Maven project sees the dependencies through a class path.
+                let pom = (gauge.config.runner == "java")
+                    .then(|| located.host.read_file(&gauge.host_path("pom.xml")).ok())
+                    .flatten();
+                let libraries = pom.map(|pom| runner::libraries_dir(&pom));
+                let specs_dir = gauge.config.specs_dirs.first().cloned().unwrap_or_default();
+                let job = Job::start(&located.host, &root, &specs_dir, libraries.as_deref());
+                self.asking.insert(root.clone(), job);
+            }
+            let Some(located) = self.workspace.locate(&manifest) else { continue };
+            let Some(job) = self.asking.get_mut(&root) else { continue };
+            let outcome = job.advance(&located.host, wait_ms);
+            if outcome == Outcome::Pending {
+                continue;
+            }
+            let mut job = self.asking.remove(&root);
+            if let Some(child) = job.as_mut().and_then(|job| job.leaving.take()) {
+                self.leaving.push((child, Instant::now()));
+            }
+            let mut problem = job.and_then(|job| job.build_problem);
+            let changed = match outcome {
+                Outcome::Answered(answer, classpath) => {
+                    let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath);
+                    located.gauge.set_runner(facts)
+                }
+                other => {
+                    if let Outcome::Failed(why) = other {
+                        problem = Some(problem.map_or(why.clone(), |build| format!("{build} {why}")));
+                    }
+                    // What was known stays; problems are no longer held back for an answer.
+                    let waited = !located.gauge.runner_asked;
+                    located.gauge.runner_asked = true;
+                    waited
+                }
+            };
+            self.asked.insert(root, (Instant::now(), problem));
+            if changed {
+                self.cache = None;
+                self.publish_stale();
+                views_changed();
+            }
+        }
+    }
+
+    /// What the runner's answer adds to the sources: the steps only it has.
+    fn runner_facts(
+        project: &Project,
+        gauge: &GaugeProject,
+        answer: &runner::Answer,
+        classpath: Option<String>,
+    ) -> RunnerFacts {
+        // The steps Gauge found no implementation for, from the places it named.
+        let mut missing = HashSet::new();
+        let mut files: HashMap<&str, Option<Parsed>> = HashMap::new();
+        for (path, line) in &answer.missing {
+            let doc = files.entry(path.as_str()).or_insert_with(|| {
+                let rel = gauge.relative(path)?;
+                let kind = match gauge.config.kind_of(rel)? {
+                    Kind::Spec => FileKind::Spec,
+                    Kind::Concept => FileKind::Concept,
+                    Kind::Impl(_) => return None,
+                };
+                let text = project.read_file(&gauge.host_path(rel)).ok()?;
+                Some(Parsed::parse(kind, &text, gauge.config.options(), &NoFiles))
+            });
+            if let Some(step) = doc.as_ref().and_then(|doc| doc.step_at(*line as usize)) {
+                missing.insert(step.value());
+            }
+        }
+        let mut library = BTreeMap::new();
+        for label in &answer.steps {
+            let parsed = step::parse(label);
+            if parsed.error.is_some() || parsed.value.is_empty() || missing.contains(&parsed.value) {
+                continue;
+            }
+            // Gauge also offers steps that are only used so far. Without its word on which of
+            // them lack an implementation, a step in use is not taken for one of a library.
+            if !answer.diagnosed && gauge.is_used(&parsed.value) {
+                continue;
+            }
+            if gauge.definitions(&parsed.value).iter().all(|d| d.library) {
+                library.insert(parsed.value.clone(), parsed.signature());
+            }
+        }
+        let library = library.into_iter().map(|(value, text)| Used { value, text }).collect();
+        RunnerFacts { library, classpath }
+    }
+
+    /// Shows the problems that waited for the whole project or for the runner.
+    fn publish_stale(&mut self) {
+        for path in std::mem::take(&mut self.stale) {
+            let Some(project) = host::project_of(&path) else { continue };
+            let Ok(text) = project.read_file(&path) else { continue };
+            let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
+                continue;
+            };
+            if ctx.gauge.is_some_and(|g| !g.is_complete() || !g.runner_asked) {
+                drop(ctx);
+                self.stale.insert(path);
+                continue;
+            }
+            let problems = diagnostics::semantic(&ctx);
+            if !problems.is_empty() && host::publish_diagnostics(&path, &problems).is_ok() {
+                self.published.insert(path);
+            }
+        }
+    }
+
+    /// Notes a change that can change what the runner has: the build file, an implementation.
+    fn runner_may_differ(&mut self, path: &str) {
+        let Some(located) = self.workspace.locate(path) else { return };
+        let build = matches!(paths::name(&located.rel), "pom.xml" | "build.gradle" | "build.gradle.kts");
+        if build || matches!(located.gauge.config.kind_of(&located.rel), Some(Kind::Impl(_))) {
+            self.ask_again.insert(located.gauge.root());
+        }
+    }
+
     fn ctx<'a>(&'a mut self, doc: &'a Document, budget: Duration) -> Option<Ctx<'a>> {
         let ctx = Ctx::open(&mut self.workspace, &mut self.cache, &doc.path, Some(doc.version), &doc.text, budget)?;
         if let Some(gauge) = ctx.gauge {
@@ -120,17 +283,8 @@ impl Gauge {
         if !complete {
             return;
         }
-        for path in std::mem::take(&mut self.stale) {
-            let Some(project) = host::project_of(&path) else { continue };
-            let Ok(text) = project.read_file(&path) else { continue };
-            let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
-                continue;
-            };
-            let problems = diagnostics::semantic(&ctx);
-            if !problems.is_empty() && host::publish_diagnostics(&path, &problems).is_ok() {
-                self.published.insert(path);
-            }
-        }
+        self.ask_runners(0);
+        self.publish_stale();
         views_changed();
     }
 
@@ -547,7 +701,14 @@ impl Gauge {
         let root = located.gauge.root();
         let command = Command::new(run::PROGRAM).args(args.iter().copied()).arg("--dir").arg(&root);
         let _task = host::begin_task(&format!("gauge {}", args.join(" ")), true);
-        let output = host::run_command(&command, Some(&located.host), None)?;
+        // With the class path prepared for the runner; without it when the IDE's environment
+        // has one already.
+        let prepared =
+            located.gauge.runner().classpath.as_ref().map(|path| command.clone().env(runner::CLASSPATH, path));
+        let output = match prepared.map(|command| host::run_command(&command, Some(&located.host), None)) {
+            Some(Ok(output)) => output,
+            _ => host::run_command(&command, Some(&located.host), None)?,
+        };
         Ok(format!("{}{}", output.stdout, output.stderr))
     }
 
@@ -903,6 +1064,53 @@ impl Plugin for Gauge {
                 views_changed();
                 Ok(None)
             }
+            // Gauge's runner is asked now, and the answer waited for.
+            "reload-steps" => {
+                let path = Self::anywhere(ctx, arg)?;
+                self.settle(&path);
+                let root = self.workspace.locate(&path).map(|l| l.gauge.root()).ok_or_else(not_gauge)?;
+                if self.offline || !host::setting_bool("askRunner").unwrap_or(true) {
+                    return Err(failed(
+                        "Asking Gauge's runner is turned off (Settings › Gauge › Ask the runner for its steps).",
+                        "Việc hỏi runner của Gauge đang tắt (Settings › Gauge › Ask the runner for its steps).",
+                    ));
+                }
+                self.ask_again.insert(root.clone());
+                self.asked.remove(&root);
+                let task =
+                    host::begin_task(tr("Asking Gauge's runner for its steps", "Đang hỏi runner của Gauge"), true);
+                let end = Instant::now() + Duration::from_secs(360);
+                let mut rounds = 0;
+                loop {
+                    self.ask_runners(400);
+                    rounds += 1;
+                    task.report(rounds, None, None);
+                    if !self.asking.contains_key(&root) || task.is_cancelled() || Instant::now() >= end {
+                        break;
+                    }
+                }
+                self.asking.remove(&root);
+                let problem = self.asked.get(&root).and_then(|(_, problem)| problem.clone());
+                let located = self.workspace.locate(&path).ok_or_else(not_gauge)?;
+                let library = located.gauge.runner().library.len();
+                let steps = located.gauge.defined_steps().iter().filter(|(_, d)| !d.concept).count();
+                let mut message = format!(
+                    "{}: {steps} {}, {library} {}.",
+                    tr("Gauge's runner", "Runner của Gauge"),
+                    tr("step implementations", "cài đặt step"),
+                    tr("of them in libraries the project depends on", "trong số đó nằm ở thư viện mà dự án phụ thuộc"),
+                );
+                let level = match &problem {
+                    Some(problem) => {
+                        message.push_str(&format!(" {problem}"));
+                        NotificationLevel::Warning
+                    }
+                    None => NotificationLevel::Info,
+                };
+                host::notify(level, "Gauge", &message);
+                views_changed();
+                Ok(Some(message))
+            }
             _ => Err(Error::NotFound(format!("command {id}"))),
         }
     }
@@ -913,6 +1121,9 @@ impl Plugin for Gauge {
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
+                    for path in batch.created.iter().chain(&batch.modified).chain(&batch.removed) {
+                        self.runner_may_differ(&paths::normalize(path));
+                    }
                     self.workspace.files_changed(batch);
                     self.cache = None;
                     refresh = true;
@@ -929,6 +1140,7 @@ impl Plugin for Gauge {
                     let path = paths::normalize(path);
                     if self.workspace.knows(&path) != Some(false) {
                         self.settle(&path);
+                        self.runner_may_differ(&path);
                         let batch = openidea_plugin::FilesChanged { modified: vec![path], ..Default::default() };
                         self.workspace.files_changed(&batch);
                         self.cache = None;
@@ -944,6 +1156,8 @@ impl Plugin for Gauge {
                 }
             }
         }
+        // Every event is a chance to see whether a runner answered.
+        self.ask_runners(0);
         if refresh {
             views_changed();
         } else if follow {
@@ -1031,16 +1245,21 @@ impl HoverProvider for Gauge {
 
 impl DiagnosticsProvider for Gauge {
     fn diagnostics(&mut self, doc: &Document) -> Vec<Diagnostic> {
+        self.ask_runners(0);
         let path = paths::normalize(&doc.path);
         if self.published.remove(&path) {
             let _ = host::publish_diagnostics(&path, &[]);
         }
         let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
         let mut out = diagnostics::syntax(&ctx);
-        let complete = ctx.gauge.is_none_or(|g| g.is_complete());
-        if complete {
-            out.extend(diagnostics::semantic(&ctx));
+        let read = ctx.gauge.is_none_or(|g| g.is_complete());
+        // Until the runner answered, a step that is not in the sources may be one of a library.
+        let asked = ctx.gauge.is_none_or(|g| g.runner_asked);
+        if read {
+            let problems = diagnostics::semantic(&ctx);
+            out.extend(problems.into_iter().filter(|p| asked || p.code.as_deref() != Some(diagnostics::UNIMPLEMENTED)));
         }
+        let complete = read && asked;
         drop(ctx);
         match complete {
             true => self.stale.remove(&path),
@@ -1481,7 +1700,7 @@ impl McpProvider for Gauge {
                         .filter(|(_, d)| d.text.to_lowercase().contains(&wanted))
                         .map(|(_, d)| {
                             serde_json::json!({
-                                "step": d.text, "kind": if d.concept { "concept" } else { "implementation" },
+                                "step": d.text, "kind": if d.library { "library" } else if d.concept { "concept" } else { "implementation" },
                                 "file": d.file, "line": d.line + 1, "name": d.name,
                             })
                         })
@@ -1660,6 +1879,56 @@ mod tests {
         assert_eq!(host.opened_locations().len(), 1);
         plugin.run_command("run-item", &host.invocation(), Some(&items[3].key)).unwrap();
         assert_eq!(host.configuration_runs()[0].2, ["specs/login.spec:7"]);
+    }
+
+    #[test]
+    fn a_step_only_the_runner_has_is_a_step_of_a_library() {
+        let (host, mut plugin) = project();
+        let spec = "# Shop\n\n## Buying\n* Open the shop as \"An\"\n* Open \"home\" page\n* Pay with a card\n";
+        host.add_file("specs/shop.spec", spec);
+        plugin.run_command("refresh", &host.invocation(), None).unwrap();
+        let doc = document("/project/specs/shop.spec", spec);
+        // From the sources alone, the two steps that are not in src/ have no implementation.
+        let lines = |problems: &[Diagnostic]| problems.iter().map(|p| p.range.start.line).collect::<Vec<_>>();
+        assert_eq!(lines(&plugin.diagnostics(&doc)), [3, 5]);
+
+        // Gauge offers the steps of the project, of its library, and the ones only used; it
+        // found no implementation for line 6 of shop.spec and line 8 of login.spec.
+        let answer = runner::Answer {
+            steps: ["Open the shop as <An>", "Open <home> page", "Pay with a card", "Missing step", "Close the shop"]
+                .map(str::to_owned)
+                .to_vec(),
+            missing: vec![("/project/specs/shop.spec".to_owned(), 5), ("/project/specs/login.spec".to_owned(), 7)],
+            diagnosed: true,
+        };
+        let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
+        let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None);
+        let library: Vec<&str> = facts.library.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(library, ["Close the shop", "Open the shop as <An>"]);
+        assert!(located.gauge.set_runner(facts.clone()));
+        assert!(!located.gauge.set_runner(facts), "the same answer changes nothing");
+        plugin.cache = None;
+
+        assert_eq!(lines(&plugin.diagnostics(&doc)), [5], "only the step nobody implements is a problem");
+        let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap();
+        assert!(hover.markdown.contains("Step of a library"), "{}", hover.markdown);
+        assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty(), "no source to go to");
+        let markers = plugin.line_markers(&doc);
+        assert_eq!(markers[0].tooltip, "Implemented in a library: Open the shop as <An>");
+        assert!(markers[0].target.is_none() && markers[1].target.is_some());
+        // A step of the library nobody uses yet is offered.
+        let typed = "# Shop\n\n## Buying\n* Clos";
+        let list = plugin.completion_list(&document("/project/specs/other.spec", typed), Position::new(3, 6), None);
+        let offer = list.items.iter().find(|i| i.label == "Close the shop").expect("the step of the library");
+        assert_eq!(offer.detail.as_deref(), Some("Library"));
+
+        // Without Gauge's word on what lacks an implementation, a step in use is not taken
+        // for one of a library.
+        let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
+        located.gauge.set_runner(RunnerFacts::default());
+        let unsure = runner::Answer { diagnosed: false, missing: Vec::new(), ..answer };
+        let facts = Gauge::runner_facts(&located.host, located.gauge, &unsure, None);
+        assert_eq!(facts.library.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Close the shop"]);
     }
 
     #[test]
