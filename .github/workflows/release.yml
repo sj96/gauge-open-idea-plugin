@@ -9,6 +9,14 @@
 #
 # Signing is optional: with the repository secret PLUGIN_SIGNING_KEY (the contents of the
 # file `openidea-plugin keygen` writes) the package is signed as publisher "sj96".
+#
+# OpenIDEA's marketplace lists community plugins through the registry
+# l0ng-ai/openidea-plugins: a pull request there names the released package and its SHA-256.
+# A signed release (not a pre-release) gets that pull request opened by the job "registry"
+# when the secret REGISTRY_TOKEN is set: a token of the publisher's GitHub account that may
+# write to its fork of the registry and open pull requests (classic: scope public_repo).
+# Without the token the release notes carry the entry to paste by hand. A maintainer of the
+# registry merges the pull request; the first one (new publisher, new plugin) is reviewed.
 name: Release
 
 on:
@@ -27,11 +35,20 @@ env:
   # IDE would when installing.
   OPENIDEA: v0.1.57
   PUBLISHER: sj96
+  REGISTRY: l0ng-ai/openidea-plugins
+  # A file of a Gauge project: the IDE suggests the plugin for projects that have it.
+  SUGGEST: env/default/default.properties
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      package: ${{ steps.pack.outputs.package }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      key: ${{ steps.pack.outputs.key }}
+      listed: ${{ steps.pack.outputs.listed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -94,7 +111,11 @@ jobs:
             ( umask 077; printf '%s\n' "$PLUGIN_SIGNING_KEY" > "$key" )
             "$tool" pack . --key "$key" --publisher "$PUBLISHER" --out "out/$package"
             rm -f "$key"
-            echo "signed=signed by publisher \`$PUBLISHER\`" >> "$GITHUB_OUTPUT"
+            echo "signed=signed by publisher $PUBLISHER" >> "$GITHUB_OUTPUT"
+            # The public key of the signature: what the registry lists for the publisher.
+            echo "key=$(unzip -p "out/$package" SIGNATURE.json | jq -r .key)" >> "$GITHUB_OUTPUT"
+            # The marketplace takes signed releases, not pre-releases.
+            case "$GITHUB_REF_NAME" in *-*) ;; *) echo "listed=true" >> "$GITHUB_OUTPUT" ;; esac
           else
             "$tool" pack . --out "out/$package"
             echo "signed=not signed (OpenIDEA says so when installing)" >> "$GITHUB_OUTPUT"
@@ -102,6 +123,7 @@ jobs:
           # The package as installing would read it.
           "$tool" check "out/$package"
           ( cd out && sha256sum "$package" > "$package.sha256" )
+          echo "sha256=$(cut -d' ' -f1 "out/$package.sha256")" >> "$GITHUB_OUTPUT"
           echo "package=$package" >> "$GITHUB_OUTPUT"
 
       - name: Release
@@ -123,8 +145,98 @@ jobs:
             echo '```'
             cat "out/$package.sha256"
             echo '```'
+            if [ "${{ steps.pack.outputs.listed }}" = "true" ]; then
+              mkdir -p entry
+              node tools/registry-entry.js entry --id "${package%-*}" --version "${{ steps.version.outputs.version }}" \
+                --package "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$package" \
+                --sha256 "${{ steps.pack.outputs.sha256 }}" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > /dev/null
+              echo
+              echo "## Marketplace"
+              echo
+              echo "The entry of this version in \`plugins/${package%-*}.toml\` of [$REGISTRY]($GITHUB_SERVER_URL/$REGISTRY):"
+              echo
+              echo '```toml'
+              sed -n '/^\[\[versions\]\]/,$p' "entry/plugins/${package%-*}.toml"
+              echo '```'
+            fi
           } > body.md
           flags=()
           case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" "out/$package" "out/$package.sha256" \
             --title "Gauge ${{ steps.version.outputs.version }}" --notes-file body.md --verify-tag "${flags[@]}"
+
+  # The pull request that lists the release in OpenIDEA's marketplace.
+  registry:
+    needs: release
+    if: needs.release.outputs.listed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+      VERSION: ${{ needs.release.outputs.version }}
+      PACKAGE: ${{ needs.release.outputs.package }}
+      SHA256: ${{ needs.release.outputs.sha256 }}
+      KEY: ${{ needs.release.outputs.key }}
+    steps:
+      - name: Is there a token for the registry
+        id: token
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No secret REGISTRY_TOKEN: open the pull request in $REGISTRY by hand, with the entry in the notes of the release."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.set == 'true'
+        with:
+          persist-credentials: false
+
+      - name: The package as the registry will download it
+        if: steps.token.outputs.set == 'true'
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$PACKAGE"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$PACKAGE" "$url"
+          echo "$SHA256  $RUNNER_TEMP/$PACKAGE" | sha256sum --check
+          echo "URL=$url" >> "$GITHUB_ENV"
+
+      - name: Pull request
+        if: steps.token.outputs.set == 'true'
+        run: |
+          id="${PACKAGE%-*}"
+          login="$(gh api user --jq .login)"
+          base="$(gh api "repos/$REGISTRY" --jq .default_branch)"
+          # The publisher's fork (made once), level with the registry.
+          fork="$(gh api -X POST "repos/$REGISTRY/forks" --jq .full_name)"
+          for _ in 1 2 3 4 5 6; do gh api "repos/$fork/branches/$base" > /dev/null 2>&1 && break; sleep 10; done
+          gh api -X POST "repos/$fork/merge-upstream" -f branch="$base" > /dev/null
+          git clone --quiet --depth 1 --branch "$base" "https://x-access-token:$GH_TOKEN@github.com/$fork.git" "$RUNNER_TEMP/registry"
+          node tools/registry-entry.js "$RUNNER_TEMP/registry" --id "$id" --version "$VERSION" --package "$URL" --sha256 "$SHA256" \
+            --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --suggest "$SUGGEST" \
+            --publisher-name "$PUBLISHER" --owner "$login" --key "$KEY"
+          cd "$RUNNER_TEMP/registry"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::$REGISTRY already lists $id $VERSION."
+            exit 0
+          fi
+          branch="$id-$VERSION"
+          git checkout --quiet -b "$branch"
+          git add publishers plugins
+          git -c user.name="$login" -c user.email="$login@users.noreply.github.com" commit --quiet -m "$id $VERSION"
+          git push --quiet --force origin "$branch"
+          {
+            echo "Version $VERSION of [$id]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY), released by its workflow from the tag $GITHUB_REF_NAME."
+            echo
+            echo "- Package: $URL"
+            echo "- SHA-256: \`$SHA256\`"
+            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          } > "$RUNNER_TEMP/pr.md"
+          if url="$(gh api -X POST "repos/$REGISTRY/pulls" -f title="$id $VERSION" -f head="${fork%%/*}:$branch" -f base="$base" \
+            -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url)"; then
+            echo "::notice::Pull request: $url"
+          else
+            # A second run for the same tag: the pull request is there, the push updated it.
+            gh api "repos/$REGISTRY/pulls?head=${fork%%/*}:$branch&state=open" --jq '.[0].html_url' | grep -q http
+          fi

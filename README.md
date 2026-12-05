@@ -193,6 +193,30 @@ Ký gói là tuỳ chọn: tạo khoá bằng `openidea-plugin keygen sj96.key` 
 Test tích hợp và test trong cửa sổ IDE không chạy trong workflow này (cần build cả OpenIDEA và
 Gauge thật): chạy `node tools/test-report.js` trước khi gắn tag.
 
+### Đưa lên kho plugin của OpenIDEA (marketplace)
+
+Marketplace của OpenIDEA liệt kê plugin cộng đồng qua kho
+[l0ng-ai/openidea-plugins](https://github.com/l0ng-ai/openidea-plugins): mỗi phiên bản là một pull
+request ghi URL của gói đã phát hành và SHA-256 của nó; gói phải được ký. Thiết lập một lần:
+
+1. Tạo khoá của publisher và giữ bí mật file: `openidea-plugin keygen sj96.key` (lệnh in ra public key).
+2. Lưu nội dung `sj96.key` vào secret **`PLUGIN_SIGNING_KEY`** của repository
+   (Settings › Secrets and variables › Actions).
+3. Tạo một token của tài khoản GitHub sở hữu publisher, có quyền ghi vào fork của kho plugin và mở
+   pull request (classic token: scope `public_repo`), lưu vào secret **`REGISTRY_TOKEN`**.
+
+Từ đó mỗi tag `v<phiên bản>` (không phải pre-release): job `registry` của workflow tải lại gói từ
+release, đối chiếu SHA-256, fork / đồng bộ kho plugin, thêm bảng `[[versions]]` vào
+`plugins/sj96.gauge.toml` (lần đầu tạo cả `publishers/sj96.toml` với public key lấy từ chữ ký của
+gói) rồi mở pull request. Maintainer của kho duyệt và merge; lần đầu (publisher mới, plugin mới) họ
+xem mã nguồn và các quyền plugin xin. Sau khi merge, plugin xuất hiện trong
+**Settings › Plugins › Marketplace** trong vòng khoảng một giờ.
+
+Không có `REGISTRY_TOKEN` thì release vẫn được tạo, phần ghi chú của release có sẵn đoạn
+`[[versions]]` để tự mở pull request. Không có `PLUGIN_SIGNING_KEY` thì gói không ký và không được
+đưa lên kho. Tự tạo các file của kho trên máy: `node tools/registry-entry.js <thư mục kho> --id
+sj96.gauge --version … --package <url> --sha256 … --repository <url>`.
+
 Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `events`, `storage`,
 `process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới).
 
@@ -297,6 +321,17 @@ WebAssembly component written in Rust. No language server is needed.
 - **Mind map**: a tool window with the project's specifications and their scenarios as a
   two-level mind map drawn left to right, with colour themes, with search by name (case and accent insensitive), tag filter (any /
   all), open, run, fold, pan and zoom.
+- **Permissions, and why**: `project.read` (specifications, concepts, step implementations,
+  data files), `editor.read` / `editor.write` (features of the open file, quick fixes, rename),
+  `events` (follow files as they change), `storage` (the catalog of steps, the theme of the mind
+  map), and `process:gauge` — a high-risk capability: the plugin starts the `gauge` program
+  found on the `PATH`, and only that program, to run, debug and validate specifications
+  (`gauge run`, `gauge validate`), format and refactor (`gauge format`, `gauge refactor`), and
+  for `gauge init`, `gauge install`, `gauge version`. No network access is asked for.
+  Optional: `project.write`, to create new specification and concept files.
+- **Releases**: pushing a tag `v<version>` builds, signs and publishes the package
+  (`.github/workflows/release.yml`) and opens the pull request that lists it in OpenIDEA's
+  marketplace registry.
 - **Experimental Gauge features**: `allow_multiline_step`,
   `allow_filtered_parallel_execution` (`--only`), `enable_multithreading`.
 - **MCP tools**: `gauge_list_specs`, `gauge_list_steps`, `gauge_validate`.
