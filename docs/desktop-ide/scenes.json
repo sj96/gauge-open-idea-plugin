@@ -8,7 +8,7 @@
    },
    {
     "file": "02-installed.png",
-    "did": "Allow the optional permission and press **Install**."
+    "did": "Allow the optional permissions (creating files; running `mvn` for Maven projects) and press **Install**."
    },
    {
     "file": "03-settings-plugins.png",
@@ -174,6 +174,27 @@
    {
     "file": "32-completion.png",
     "did": "Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space."
+   }
+  ]
+ },
+ {
+  "title": "D11 Steps implemented in a Maven dependency",
+  "pictures": [
+   {
+    "file": "33-maven-library-steps.png",
+    "did": "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself."
+   },
+   {
+    "file": "34-maven-library-hover.png",
+    "did": "Rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "35-maven-library-completion.png",
+    "did": "Start a new step with `* shop` and press Ctrl+Space."
+   },
+   {
+    "file": "36-maven-run.png",
+    "did": "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**."
    }
   ]
  }

@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**88/88 checks passed** — plugin 0.6.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-04.
+**98/98 checks passed** — plugin 0.7.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-05.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -22,8 +22,9 @@ A user gets the package folder and installs it: the IDE must say what the plugin
 
 ![Install the plugin from disk](01-install-consent.png)
 
-**Allow the optional permission and press **Install**.**
+**Allow the optional permissions (creating files; running `mvn` for Maven projects) and press **Install**.**
 
+- ✅ The consent lists running `mvn` as optional, and every optional permission is ticked
 - ✅ The IDE reports “Installed Gauge <version>”
 - ✅ No error is reported
 - ✅ The plugin's tool windows appear: Gauge, Gauge Mind Map
@@ -297,3 +298,36 @@ Typing a step offers the steps the project already has, so wording stays consist
 - ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
 
 ![Completion while writing a step](32-completion.png)
+
+## D11 Steps implemented in a Maven dependency
+
+A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them, Gauge's runner does: the plugin asks it, so those steps are not marked as missing, are offered while typing, and run.
+
+**Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.**
+
+- ✅ Maven copied the project's dependencies for the runner, the step library among them
+- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
+- ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
+
+![Steps implemented in a Maven dependency](33-maven-library-steps.png)
+
+**Rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
+
+![Steps implemented in a Maven dependency](34-maven-library-hover.png)
+
+**Start a new step with `* shop` and press Ctrl+Space.**
+
+- ✅ The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
+- ✅ Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
+
+![Steps implemented in a Maven dependency](35-maven-library-completion.png)
+
+**Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.**
+
+- ✅ The scenario passes: its steps from the library ran
+- ✅ The test tree shows the scenario “Buying” of “Shop”
+- ✅ Gauge wrote its report for this run
+
+![Steps implemented in a Maven dependency](36-maven-run.png)

@@ -1,29 +1,28 @@
 # Test report
 
-**✅ All passed** — 360/360 checks in 5 suites.
+**✅ All passed** — 377/377 checks in 5 suites.
 
-Plugin 0.6.0 · commit `cfb0c0a` + 42 uncommitted file(s) · 2026-12-04 10:02 UTC
+Plugin 0.7.0 · commit `a6082db` + 24 uncommitted file(s) · 2026-12-05 15:45 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 104 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 30 | 0 | 158s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 88 | 0 | 110s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 109 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 32 | 0 | 199s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 98 | 0 | 169s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 125 | 0 | 11s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `cfb0c0a` (plugin 0.6.0). Source changed: 10 files changed, 291 insertions(+), 14 deletions(-).
+Compared with commit `2db3c26` (plugin 0.7.0). Source changed: 2 files changed, 98 insertions(+), 14 deletions(-).
 
-**✅ Failed before, pass now (2)**
+**✅ Failed before, pass now (5)**
 
-- Pages: preview and mind map — Plugin gọi `gauge run --table-rows 5` cho spec
-- Pages: preview and mind map — Chạy cả spec
-
-**➕ New tests (1)**
-
-- Pages: preview and mind map — Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
+- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
+- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card`, which nobody implements, is underlined as a problem
+- Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
+- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
+- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
 
 ## Unit tests
 
@@ -45,31 +44,32 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | gauge › step | 9 | 0 |
 | gauge › text | 2 | 0 |
 | paths | 2 | 0 |
-| plugin | 12 | 0 |
+| plugin | 13 | 0 |
 | preview | 4 | 0 |
 | project | 8 | 0 |
 | run | 2 | 0 |
+| runner | 4 | 0 |
 
 ## Integration tests
 
-The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; in the other files `gauge` is a stand-in script.
+The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script.
 
 **1 Package**
 
 - ✅ The ide installs the package and lists it without warnings
-- ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
+- ✅ Every contribution of the manifest is registered
 
 **2 Editor**
 
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Files open in the plugins languages
-- ✅ Run buttons lenses and quick fixes
 - ✅ Structure and folds
-- ✅ Hover definition markers and links
+- ✅ Run buttons lenses and quick fixes
 - ✅ Problems are reported like gauge validate
+- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
@@ -91,9 +91,9 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
+- ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
 - ✅ Ai agents read the project over mcp
-- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -101,6 +101,11 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 - ✅ A row chosen in the preview is the only row gauge runs
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
+
+**maven**
+
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The runner is asked in the background when a specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -111,6 +116,7 @@ The real OpenIDEA application with the package installed in it, used step by ste
 - ✅ The IDE asks before installing: “Install Gauge <version>?”
 - ✅ It lists running `gauge` as a permission
 - ✅ It lists reading the project, the editor, events and storage
+- ✅ The consent lists running `mvn` as optional, and every optional permission is ticked
 - ✅ The IDE reports “Installed Gauge <version>”
 - ✅ No error is reported
 - ✅ The plugin's tool windows appear: Gauge, Gauge Mind Map
@@ -121,7 +127,7 @@ Open the project, run **Install Plugin from Disk…** on the package folder (the
 
 ![D1 Install the plugin from disk](desktop-ide/01-install-consent.png)
 
-Allow the optional permission and press **Install**.
+Allow the optional permissions (creating files; running `mvn` for Maven projects) and press **Install**.
 
 ![D1 Install the plugin from disk](desktop-ide/02-installed.png)
 
@@ -351,6 +357,34 @@ The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.
 
 ![D10 Completion while writing a step](desktop-ide/32-completion.png)
+
+**D11 Steps implemented in a Maven dependency**
+
+- ✅ Maven copied the project's dependencies for the runner, the step library among them
+- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
+- ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
+- ✅ The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
+- ✅ The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
+- ✅ Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
+- ✅ The scenario passes: its steps from the library ran
+- ✅ The test tree shows the scenario “Buying” of “Shop”
+- ✅ Gauge wrote its report for this run
+
+Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.
+
+![D11 Steps implemented in a Maven dependency](desktop-ide/33-maven-library-steps.png)
+
+Rest the pointer on `* Open the shop as "Binh"`.
+
+![D11 Steps implemented in a Maven dependency](desktop-ide/34-maven-library-hover.png)
+
+Start a new step with `* shop` and press Ctrl+Space.
+
+![D11 Steps implemented in a Maven dependency](desktop-ide/35-maven-library-completion.png)
+
+Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.
+
+![D11 Steps implemented in a Maven dependency](desktop-ide/36-maven-run.png)
 
 ## Pages: preview and mind map
 
