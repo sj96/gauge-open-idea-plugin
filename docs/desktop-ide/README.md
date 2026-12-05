@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**98/98 checks passed** — plugin 0.7.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-05.
+**102/102 checks passed** — plugin 0.8.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-05.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -301,28 +301,37 @@ Typing a step offers the steps the project already has, so wording stays consist
 
 ## D11 Steps implemented in a Maven dependency
 
-A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them, Gauge's runner does: the plugin asks it, so those steps are not marked as missing, are offered while typing, and run.
+A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them. The plugin reads them from the jars when it starts (and asks Gauge's runner), so those steps are not marked as missing, read as the library wrote them, open their source, are offered while typing, and run.
 
-**Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.**
+**Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself.**
 
 - ✅ Maven copied the project's dependencies for the runner, the step library among them
-- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
+- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
 - ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
 
 ![Steps implemented in a Maven dependency](33-maven-library-steps.png)
 
 **Rest the pointer on `* Open the shop as "Binh"`.**
 
-- ✅ The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
+- ✅ The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
+- ✅ It names the method and the jar: `SharedSteps.open` — `shared-steps-1.0.0.jar`
+- ✅ It names the source file Maven unpacked
 
 ![Steps implemented in a Maven dependency](34-maven-library-hover.png)
 
 **Start a new step with `* shop` and press Ctrl+Space.**
 
-- ✅ The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
-- ✅ Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
+- ✅ The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
+- ✅ Among them “Close the shop”, which no specification uses yet
 
 ![Steps implemented in a Maven dependency](35-maven-library-completion.png)
+
+**Hold **Ctrl** and click the step `* Open the shop as "Binh"`.**
+
+- ✅ The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+
+![Steps implemented in a Maven dependency](36-maven-library-source.png)
 
 **Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.**
 
@@ -330,4 +339,4 @@ A team keeps shared steps in a library (a jar the project depends on). The sourc
 - ✅ The test tree shows the scenario “Buying” of “Shop”
 - ✅ Gauge wrote its report for this run
 
-![Steps implemented in a Maven dependency](36-maven-run.png)
+![Steps implemented in a Maven dependency](37-maven-run.png)

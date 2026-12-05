@@ -1,25 +1,41 @@
 # Test report
 
-**✅ All passed** — 377/377 checks in 5 suites.
+**✅ All passed** — 387/387 checks in 5 suites.
 
-Plugin 0.7.0 · commit `a6082db` + 24 uncommitted file(s) · 2026-12-05 15:45 UTC
+Plugin 0.8.0 · commit `53e24be` + 17 uncommitted file(s) · 2026-12-05 23:18 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 109 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 32 | 0 | 199s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 98 | 0 | 169s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 114 | 0 | 5s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 33 | 0 | 287s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 102 | 0 | 183s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 125 | 0 | 11s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `2db3c26` (plugin 0.7.0). Source changed: 2 files changed, 98 insertions(+), 14 deletions(-).
+Compared with commit `a6082db` (plugin 0.7.0). Source changed: 18 files changed, 969 insertions(+), 40 deletions(-).
 
-**✅ Failed before, pass now (5)**
+**➕ New tests (14)**
+
+- Unit tests — Time to read the jars of a folder
+- Unit tests — The steps of a jar are read from its classes as their author wrote them
+- Unit tests — The source of a class is in the sources jar and the step on its line
+- Unit tests — What is not a jar or a class has no steps
+- Unit tests — A step read from a jar reads as its author wrote it and opens its source
+- Integration tests — The libraries are indexed when the ide starts before any specification is opened
+- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
+- Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
+- Desktop: the plugin in OpenIDEA's window — It names the method and the jar: `SharedSteps.open`
+- Desktop: the plugin in OpenIDEA's window — It names the source file Maven unpacked
+- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
+- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet
+- Desktop: the plugin in OpenIDEA's window — The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
+- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
+
+**➖ Tests removed (4)**
 
 - Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
-- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card`, which nobody implements, is underlined as a problem
 - Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
 - Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
 - Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
@@ -43,8 +59,9 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | gauge › props | 4 | 0 |
 | gauge › step | 9 | 0 |
 | gauge › text | 2 | 0 |
+| jar | 3 | 0 |
 | paths | 2 | 0 |
-| plugin | 13 | 0 |
+| plugin | 14 | 0 |
 | preview | 4 | 0 |
 | project | 8 | 0 |
 | run | 2 | 0 |
@@ -57,25 +74,25 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **1 Package**
 
 - ✅ The ide installs the package and lists it without warnings
-- ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
 - ✅ Code is coloured with kinds the default schemes colour
-- ✅ Completion offers steps concepts and columns
-- ✅ Format lays a specification out like gauge format
 - ✅ Files open in the plugins languages
-- ✅ Structure and folds
-- ✅ Run buttons lenses and quick fixes
+- ✅ Format lays a specification out like gauge format
+- ✅ Completion offers steps concepts and columns
 - ✅ Problems are reported like gauge validate
 - ✅ Hover definition markers and links
+- ✅ Structure and folds
+- ✅ Run buttons lenses and quick fixes
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The gauge tree lists specifications and scenarios
 - ✅ Commands reveal the tool windows
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The mind map page gets every specification
 - ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
@@ -91,21 +108,22 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
+- ✅ Ai agents read the project over mcp
 - ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
-- ✅ Ai agents read the project over mcp
 - ✅ The plugin stays within the ides limits
 
 **gauge**
 
-- ✅ A row chosen in the preview is the only row gauge runs
 - ✅ The test tree of a real run agrees with gauges reports
+- ✅ A row chosen in the preview is the only row gauge runs
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **maven**
 
-- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The libraries are indexed when the ide starts before any specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -361,16 +379,20 @@ Put the caret after a step of `refund.spec`, start a new line with `* P` and pre
 **D11 Steps implemented in a Maven dependency**
 
 - ✅ Maven copied the project's dependencies for the runner, the step library among them
-- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
+- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
 - ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
-- ✅ The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
-- ✅ The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
-- ✅ Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
+- ✅ The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
+- ✅ It names the method and the jar: `SharedSteps.open`
+- ✅ It names the source file Maven unpacked
+- ✅ The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
+- ✅ Among them “Close the shop”, which no specification uses yet
+- ✅ The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
 - ✅ The scenario passes: its steps from the library ran
 - ✅ The test tree shows the scenario “Buying” of “Shop”
 - ✅ Gauge wrote its report for this run
 
-Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself.
+Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself.
 
 ![D11 Steps implemented in a Maven dependency](desktop-ide/33-maven-library-steps.png)
 
@@ -382,9 +404,13 @@ Start a new step with `* shop` and press Ctrl+Space.
 
 ![D11 Steps implemented in a Maven dependency](desktop-ide/35-maven-library-completion.png)
 
+Hold **Ctrl** and click the step `* Open the shop as "Binh"`.
+
+![D11 Steps implemented in a Maven dependency](desktop-ide/36-maven-library-source.png)
+
 Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/36-maven-run.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/37-maven-run.png)
 
 ## Pages: preview and mind map
 

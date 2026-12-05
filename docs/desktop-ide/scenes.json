@@ -182,7 +182,7 @@
   "pictures": [
    {
     "file": "33-maven-library-steps.png",
-    "did": "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn` and asks Gauge's runner by itself."
+    "did": "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself."
    },
    {
     "file": "34-maven-library-hover.png",
@@ -193,7 +193,11 @@
     "did": "Start a new step with `* shop` and press Ctrl+Space."
    },
    {
-    "file": "36-maven-run.png",
+    "file": "36-maven-library-source.png",
+    "did": "Hold **Ctrl** and click the step `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "37-maven-run.png",
     "did": "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**."
    }
   ]
