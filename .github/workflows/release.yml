@@ -163,7 +163,7 @@ jobs:
           flags=()
           case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" "out/$package" "out/$package.sha256" \
-            --title "Gauge ${{ steps.version.outputs.version }}" --notes-file body.md --verify-tag "${flags[@]}"
+            --title "Gauge Plugin ${{ steps.version.outputs.version }}" --notes-file body.md --verify-tag "${flags[@]}"
 
   # The pull request that lists the release in OpenIDEA's marketplace.
   registry:
