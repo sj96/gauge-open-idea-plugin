@@ -1,0 +1,12 @@
+{
+  "name": "gauge-ts-example",
+  "private": true,
+  "dependencies": {
+    "gauge-ts": "0.5.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
+  }
+}

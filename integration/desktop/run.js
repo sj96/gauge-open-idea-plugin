@@ -157,6 +157,15 @@ const openFile = async (s, folders, file) => {
     const at = await s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
     await s.clickAt(at[0], at[1], { count: 2 });
     await sleep(900);
+    // A double click the tree did not take (the window was still settling) is made again.
+    const open = () => s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); return !!e && e.getAttribute('aria-expanded') === 'true';", name);
+    if (name !== file && !(await open())) {
+      await sleep(1500);
+      if (!(await open())) {
+        await s.clickAt(at[0], at[1], { count: 2 });
+        await sleep(1200);
+      }
+    }
   }
   await s.wait(".cm-content");
 };
@@ -252,6 +261,17 @@ async function main() {
     process.exit(2);
   }
   fs.rmSync(path.join(REPO, "integration", "gauge", "maven", "library", "target"), { recursive: true, force: true });
+  // The workspaces of the other runners' languages, with what their package managers install.
+  for (const lang of ["js", "ts", "python", "ruby", "go"]) {
+    const root = path.join(WORK, `${lang}-shop`);
+    fs.cpSync(path.join(REPO, "integration", "gauge", "languages", lang), root, { recursive: true, verbatimSymlinks: true });
+    for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, "shop", made), { recursive: true, force: true });
+    const install = { ts: ["npm", ["ci", "--silent"], root], ruby: ["bundle", ["install", "--quiet"], path.join(root, "shop")] }[lang];
+    if (install && spawnSync(install[0], install[1], { cwd: install[2], encoding: "utf8" }).status !== 0) {
+      console.log(`${install[0]} ${install[1].join(" ")} failed in ${install[2]}`);
+      process.exit(2);
+    }
+  }
   // The real gauge: the first one on the PATH, with its plugins (Java runner, reports).
   fs.symlinkSync(path.join(TOOLS, "bin", "gauge"), path.join(WORK, "bin", "gauge"));
 
@@ -267,6 +287,8 @@ async function main() {
     XDG_CONFIG_HOME: path.join(WORK, "xdg", "config"),
     PATH: `${path.join(WORK, "bin")}:${process.env.PATH}`,
     GAUGE_HOME: path.join(TOOLS, "home"),
+    // The python that has getgauge (the runner starts in its plugin folder).
+    GAUGE_PYTHON_COMMAND: path.join(TOOLS, "python-venv", "bin", "python"),
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WEBKIT_DISABLE_COMPOSITING_MODE: "1",
@@ -997,6 +1019,78 @@ async function main() {
       "maven-run",
     );
     void mavenLines;
+
+    // ------------------------------------------------------------ D12
+    heading(
+      "D12",
+      "Steps from outside the step files, in every runner's language",
+      "Teams share steps in other ways than a jar: a package in `node_modules`, a folder beside the project that `STEP_IMPL_DIR` names, a file linked into Ruby's step folder, a Go package of another module. The plugin takes the files Gauge's runner itself reads (and, for Go, the packages the step files import), so those steps are not marked as missing, read as their author wrote them and open their source. A step in a file that is merely required or imported is *not* a step for Gauge, and stays marked as missing — as `gauge validate` says.",
+    );
+    const LANGUAGES = [
+      { id: "js", name: "JavaScript", how: "`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`", origin: "shared-steps@1.2.0", tab: "index.js", line: 'step("Open the shop as <user>"' },
+      { id: "ts", name: "TypeScript", how: "`STEP_IMPL_DIR = tests, ../shared`", origin: "shared", tab: "ShopSteps.ts", line: '@Step("Open the shop as <user>")' },
+      { id: "python", name: "Python", how: "`STEP_IMPL_DIR = step_impl, ../shared`", origin: "shared", tab: "shop_steps.py", line: '@step("Open the shop as <user>")' },
+      { id: "ruby", name: "Ruby", how: "`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`", origin: "step_implementations", tab: "shop_steps.rb", line: "step 'Open the shop as <user>'" },
+      { id: "go", name: "Go", how: "`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`", origin: "example.com/shared/steplib", tab: "steps.go", line: 'gauge.Step("Open the shop as <user>"' },
+    ];
+    for (const lang of LANGUAGES) {
+      const root = path.join(WORK, `${lang.id}-shop`);
+      await s.end();
+      s = await Session.start(DRIVER, APP, [root]);
+      await s.wait("body", `${lang.id}-shop`, 60000);
+      await s.clickText("Trust Project").catch(() => {});
+      await s.wait('[data-toolwindow="project"]', "shop", 30000);
+      await openFile(s, ["shop", "specs"], "wishlist.spec");
+      await until(
+        `the ${lang.name} library steps in the gutter`,
+        async () => {
+          const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('# Wishlist')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 200), Math.round(r.top + r.height / 2)];");
+          await s.clickAt(at[0], at[1]);
+          await s.keys(`${KEY.end} `);
+          await sleep(300);
+          await s.keys(KEY.backspace);
+          await sleep(1500);
+          const waves = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].filter((l) => l.querySelector('.cm-lintRange')).length;");
+          return (await markerTitles()).some((t) => t.includes("library")) && waves === 1;
+        },
+        120000,
+      ).catch(() => {});
+      await sleep(1500);
+      const titles = await markerTitles();
+      const marked = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
+      const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Open the shop')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];");
+      await s.hover(at[0] - 40, at[1] + 80);
+      await s.hover(at[0], at[1]);
+      await s.wait(".cm-tooltip", null, 8000).catch(() => {});
+      const tip = await text(s, ".cm-tooltip");
+      await step(
+        s,
+        `**${lang.name}** — open the workspace \`${lang.id}-shop\` (${lang.how}), then \`shop/specs/wishlist.spec\`, and rest the pointer on \`* Open the shop as "Binh"\`.`,
+        [
+          ["The step has the marker “Implemented in a library”, with where it comes from", titles.some((t) => t.includes("Implemented in a library") && t.includes(lang.origin)), titles.join(" | ") || "no markers"],
+          ["Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)", marked.length === 1 && marked[0].includes("Pay with a card"), marked.join(" | ") || "nothing underlined"],
+          ["The tooltip reads the step as its author wrote it (`<user>`) and names its source file", tip.includes("Open the shop as <user>") && !tip.includes("<Binh>") && tip.includes(lang.tab), tip.slice(0, 300) || "no tooltip"],
+        ],
+        `${lang.id}-library-steps`,
+      );
+      await s.hover(700, 20);
+      await s.clickAt(at[0], at[1], { keys: [KEY.control] });
+      await s.wait("[role=tab][aria-selected=true]", lang.tab, 15000).catch(() => {});
+      const activeLine = () => s.run("const l = document.querySelector('.cm-activeLine'); return l ? l.textContent : '';");
+      await until("the caret in the source", async () => (await activeLine()).includes(lang.line), 10000).catch(() => {});
+      await sleep(800);
+      const tab = await text(s, "[role=tab][aria-selected=true]");
+      const caret = await activeLine();
+      await step(
+        s,
+        `**${lang.name}** — hold **Ctrl** and click the step.`,
+        [
+          [`Its source opens: \`${lang.tab}\``, tab.includes(lang.tab), tab || "no tab"],
+          [`The caret is on the implementation: \`${lang.line}\``, caret.includes(lang.line), caret || "no active line"],
+        ],
+        `${lang.id}-library-source`,
+      );
+    }
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

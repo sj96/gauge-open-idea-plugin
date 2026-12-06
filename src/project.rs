@@ -133,9 +133,18 @@ impl Config {
         let multiline_steps = props::value(&properties, props::MULTILINE_STEP).and_then(props::boolean) == Some(true);
         let csv_delimiter =
             props::value(&properties, "csv_delimiter").filter(|d| !d.is_empty()).unwrap_or(",").to_owned();
+        // Where each runner reads step files when the project does not say (checked with the
+        // real runners). Ruby's folder is not a setting; Java, Go and C# compile the project.
+        let mut impl_dirs = list(props::STEP_IMPL_DIR);
+        match runner.to_ascii_lowercase().as_str() {
+            "ruby" => impl_dirs = vec!["step_implementations".to_owned()],
+            "js" | "ts" if impl_dirs.is_empty() => impl_dirs = vec!["tests".to_owned()],
+            "python" if impl_dirs.is_empty() => impl_dirs = vec!["step_impl".to_owned()],
+            _ => {}
+        }
         Self {
             concepts_dirs: list(props::CONCEPTS_DIR),
-            impl_dirs: list(props::STEP_IMPL_DIR),
+            impl_dirs,
             specs_dirs,
             spec_extensions,
             data_dir,
@@ -423,6 +432,9 @@ pub struct RunnerFacts {
     /// The jars of the class path, with the steps they implement.
     #[serde(default)]
     pub jars: Vec<JarFacts>,
+    /// The files the runner said it reads for steps (absolute).
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 /// The lookups made from the files' facts.
@@ -828,6 +840,11 @@ impl GaugeProject {
             }
             // The steps of the sources the step files load from outside the step folders.
             for library in &self.libraries {
+                // Opened in an editor since, a file of a step folder is one of the project's
+                // own files: its steps are not listed twice.
+                if self.relative(&library.path).is_some_and(|rel| self.files.contains_key(rel)) {
+                    continue;
+                }
                 for step in &library.steps {
                     let list = index.defined.entry(step.value.clone()).or_default();
                     // The project's own implementation of a step comes first.

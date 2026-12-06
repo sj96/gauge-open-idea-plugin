@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::libs;
 use crate::paths;
 use crate::preview;
-use crate::project::{GaugeProject, JarFacts, Kind, RunnerFacts, Used, Workspace};
+use crate::project::{GaugeProject, JarFacts, Kind, Located, RunnerFacts, Used, Workspace};
 use crate::run::{self, Results};
 use crate::runner::{self, Job, Outcome};
 use openidea_plugin::diagnostics::DiagnosticsProvider;
@@ -146,30 +146,15 @@ impl Gauge {
         }
     }
 
-    /// Reads what the step files of each project load from outside its step folders (packages,
-    /// modules, gems, referenced projects), where that is due.
+    /// Reads the step implementations of each project that are not in its own step files (the
+    /// files the runner said it reads, Go packages, referenced C# projects), where that is due.
     fn read_libraries(&mut self) {
         let due = |g: &&GaugeProject| g.is_complete() && !self.libraries_read.contains(&g.root());
         let roots: Vec<String> = self.workspace.known().filter(due).map(|g| g.root()).collect();
         let mut changed = false;
         for root in roots {
-            let Some(located) = self.workspace.locate(&paths::join(&root, "manifest.json")) else { continue };
-            let found = {
-                let gauge = &*located.gauge;
-                let seeds = gauge.impl_files();
-                let own = |path: &str| {
-                    gauge.relative(path).is_some_and(|rel| matches!(gauge.config.kind_of(rel), Some(Kind::Impl(_))))
-                };
-                let scope = libs::Scope {
-                    ide_root: &gauge.ide_root,
-                    root: &root,
-                    runner: &gauge.config.runner,
-                    seeds: &seeds,
-                    own: &own,
-                };
-                libs::resolve(&ProjectTree(&located.host), &scope, gauge.libraries())
-            };
-            changed |= located.gauge.set_libraries(found);
+            let Some(mut located) = self.workspace.locate(&paths::join(&root, "manifest.json")) else { continue };
+            changed |= Self::read_libraries_of(&mut located);
             self.libraries_read.insert(root);
         }
         if changed {
@@ -177,6 +162,29 @@ impl Gauge {
             self.publish_stale();
             views_changed();
         }
+    }
+
+    /// Reads the libraries of one project; returns whether they differ from what was known.
+    fn read_libraries_of(located: &mut Located) -> bool {
+        let found = {
+            let gauge = &*located.gauge;
+            let root = gauge.root();
+            let seeds = gauge.impl_files();
+            // A file of a step folder the IDE does not list (`node_modules/shared-steps` in
+            // STEP_IMPL_DIR) is not indexed: it is read as a library.
+            let indexed: HashSet<&str> = seeds.iter().map(String::as_str).collect();
+            let own = |path: &str| indexed.contains(path);
+            let scope = libs::Scope {
+                ide_root: &gauge.ide_root,
+                root: &root,
+                runner: &gauge.config.runner,
+                seeds: &seeds,
+                own: &own,
+                runner_files: &gauge.runner().files,
+            };
+            libs::resolve(&ProjectTree(&located.host), &scope, gauge.libraries())
+        };
+        located.gauge.set_libraries(found)
     }
 
     /// Asks Gauge's runner of each project for the steps it has, where that is due, and takes
@@ -193,7 +201,7 @@ impl Gauge {
             let manifest = paths::join(&root, "manifest.json");
             if !self.asking.contains_key(&root) {
                 let Some(located) = self.workspace.locate(&manifest) else { continue };
-                if !enabled {
+                if !enabled || !runner::answers(&located.gauge.config.runner) {
                     located.gauge.runner_asked = true;
                     continue;
                 }
@@ -208,10 +216,11 @@ impl Gauge {
                 let build = run::build_of(&located.host, gauge);
                 let specs_dir = gauge.config.specs_dirs.first().cloned().unwrap_or_default();
                 let known = gauge.runner().jars.clone();
-                let job = Job::start(&located.host, &root, &specs_dir, build, known);
+                let tells_files = runner::tells_files(&gauge.config.runner);
+                let job = Job::start(&located.host, &root, &specs_dir, build, known, tells_files);
                 self.asking.insert(root.clone(), job);
             }
-            let Some(located) = self.workspace.locate(&manifest) else { continue };
+            let Some(mut located) = self.workspace.locate(&manifest) else { continue };
             let Some(job) = self.asking.get_mut(&root) else { continue };
             let outcome = job.advance(&located.host, wait_ms);
             if outcome == Outcome::Pending {
@@ -227,8 +236,17 @@ impl Gauge {
             let changed = match outcome {
                 Outcome::Answered(answer, classpath) => {
                     let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
+                    // The files the runner reads come first: the steps read from them are
+                    // known as their author wrote them.
+                    let known = located.gauge.runner().clone();
+                    let files = answer.files.clone().unwrap_or_else(|| known.files.clone());
+                    let mut read = false;
+                    if files != known.files {
+                        located.gauge.set_runner(RunnerFacts { files, ..known });
+                        read = Self::read_libraries_of(&mut located);
+                    }
                     let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath, jars);
-                    located.gauge.set_runner(facts)
+                    located.gauge.set_runner(facts) || read
                 }
                 other => {
                     if let Outcome::Failed(why) = other {
@@ -308,7 +326,7 @@ impl Gauge {
             }
         }
         let library = library.into_iter().map(|(value, text)| Used { value, text }).collect();
-        RunnerFacts { library, classpath, jars }
+        RunnerFacts { library, classpath, jars, files: gauge.runner().files.clone() }
     }
 
     /// Shows the problems that waited for the whole project or for the runner.
@@ -1227,9 +1245,17 @@ impl Plugin for Gauge {
                 let located = self.workspace.locate(&path).ok_or_else(not_gauge)?;
                 let library = located.gauge.defined_steps().iter().filter(|(_, d)| d.library).count();
                 let steps = located.gauge.defined_steps().iter().filter(|(_, d)| !d.concept).count();
+                let asked = runner::answers(&located.gauge.config.runner);
+                let source = match asked {
+                    true => tr("Gauge's runner", "Runner của Gauge"),
+                    false => tr(
+                        "Read from the sources and the packages they import (Gauge's Go runner cannot be asked)",
+                        "Đọc từ mã nguồn và các package được import (không hỏi được runner Go của Gauge)",
+                    ),
+                };
                 let mut message = format!(
                     "{}: {steps} {}, {library} {}.",
-                    tr("Gauge's runner", "Runner của Gauge"),
+                    source,
                     tr("step implementations", "cài đặt step"),
                     tr("of them in libraries the project depends on", "trong số đó nằm ở thư viện mà dự án phụ thuộc"),
                 );
@@ -2034,6 +2060,7 @@ mod tests {
                 .to_vec(),
             missing: vec![("/project/specs/shop.spec".to_owned(), 5), ("/project/specs/login.spec".to_owned(), 7)],
             diagnosed: true,
+            files: None,
         };
         let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
         let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None, Vec::new());
@@ -2115,6 +2142,7 @@ mod tests {
             steps: ["Open the shop as <An>", "Shut the shop", "Open <home> page"].map(str::to_owned).to_vec(),
             missing: Vec::new(),
             diagnosed: true,
+            files: None,
         };
         let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
         let facts = Gauge::runner_facts(&located.host, located.gauge, &answer, None, jars);
@@ -2161,21 +2189,32 @@ mod tests {
     }
 
     #[test]
-    fn a_step_of_a_package_the_step_files_require_opens_its_source() {
+    fn a_step_of_a_file_the_runner_reads_opens_its_source_and_one_only_required_is_a_problem() {
         let granted = ["project.read", "editor.read", "editor.write", "storage", "events", "process:gauge"];
         let host = MockHost::install().with_capabilities(&granted);
         host.add_file("manifest.json", "{\"Language\": \"js\"}");
-        host.add_file("tests/step_implementation.js", "require('shared-steps');\nstep('Buy <n> apples', (n) => {});\n");
+        host.add_file(
+            "tests/step_implementation.js",
+            "require('only-required');\nstep('Buy <n> apples', (n) => {});\n",
+        );
+        // Gauge does not take the steps of a package that is merely required.
+        host.add_file("node_modules/only-required/index.js", "step('Pay with a card', () => {});\n");
         host.add_file("node_modules/shared-steps/package.json", "{\"name\": \"shared-steps\", \"version\": \"1.2.0\"}");
         let library = "'use strict';\n\nstep('Open the shop as <user>', async (user) => {});\nstep(['Close the shop', 'Shut the shop'], () => {});\n";
         host.add_file("node_modules/shared-steps/index.js", library);
         let spec =
             "# Shop\n\n## Buying\n* Open the shop as \"An\"\n* Buy \"3\" apples\n* Shut the shop\n* Pay with a card\n";
         host.add_file("specs/shop.spec", spec);
+        // The IDE does not list the files of `node_modules`, so the plugin knows that step folder
+        // from the runner only; here the properties leave it out to the same effect.
         host.add_file("env/default/js.properties", "STEP_IMPL_DIR = tests\n");
         let mut plugin = Gauge::default();
         host.set_execution_configurations(run::configurations(&mut plugin.workspace, "/project"));
         let doc = document("/project/specs/shop.spec", spec);
+        // What the runner answers `gauge/getImplFiles` with.
+        let files = ["/project/tests/step_implementation.js", "/project/node_modules/shared-steps/index.js"];
+        let located = plugin.workspace.locate("/project/manifest.json").unwrap();
+        located.gauge.set_runner(RunnerFacts { files: files.map(str::to_owned).to_vec(), ..RunnerFacts::default() });
 
         // Only the step nobody implements is a problem: the package's steps are the project's.
         let lines: Vec<u32> = plugin.diagnostics(&doc).iter().map(|p| p.range.start.line).collect();
@@ -2203,6 +2242,41 @@ mod tests {
         assert_eq!(offer.detail.as_deref(), Some("Library"));
         // The project's own step is not one of a library.
         assert!(plugin.hover(&doc, Position::new(4, 6)).unwrap().markdown.contains("**Step implementation**"));
+    }
+
+    #[test]
+    fn a_library_file_opened_in_an_editor_does_not_define_its_steps_twice() {
+        let granted = ["project.read", "editor.read", "editor.write", "storage", "events", "process:gauge"];
+        let host = MockHost::install().with_capabilities(&granted);
+        host.add_file("manifest.json", "{\"Language\": \"js\"}");
+        host.add_file("tests/step_implementation.js", "step('Buy <n> apples', (n) => {});\n");
+        let spec = "# Shop\n\n## Buying\n* Open the shop as \"An\"\n";
+        host.add_file("specs/shop.spec", spec);
+        host.add_file("env/default/js.properties", "STEP_IMPL_DIR = tests, node_modules/shared-steps\n");
+        let mut plugin = Gauge::default();
+        let doc = document("/project/specs/shop.spec", spec);
+        // The IDE does not list the files of `node_modules`: the runner told of this one, and
+        // it was read as a library.
+        let library = "step('Open the shop as <user>', async (user) => {});\n";
+        let located = plugin.workspace.locate("/project/manifest.json").unwrap();
+        let path = "/project/node_modules/shared-steps/index.js".to_owned();
+        located.gauge.set_libraries(vec![libs::LibraryFile {
+            path: path.clone(),
+            origin: "shared-steps@1.2.0".to_owned(),
+            size: library.len() as u64,
+            modified: Some(1),
+            steps: crate::project::impl_facts(crate::gauge::impls::Lang::JavaScript, library),
+            refs: Vec::new(),
+        }]);
+        plugin.libraries_read.insert("/project".to_owned());
+        assert_eq!(plugin.definition(&doc, Position::new(3, 6)).len(), 1);
+        // The user followed the step into the package: the file is open in an editor, and
+        // being in a step folder it is one of the project's own files from then on.
+        let located = plugin.workspace.locate("/project/manifest.json").unwrap();
+        located.gauge.note_text("node_modules/shared-steps/index.js", library);
+        let targets = plugin.definition(&doc, Position::new(3, 6));
+        assert_eq!(targets.len(), 1, "{targets:?}");
+        assert_eq!(targets[0].path, path);
     }
 
     #[test]

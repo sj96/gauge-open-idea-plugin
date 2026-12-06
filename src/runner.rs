@@ -42,6 +42,8 @@ pub struct Answer {
     pub missing: Vec<(String, u32)>,
     /// Gauge told the problems of the files: `missing` is all there is.
     pub diagnosed: bool,
+    /// The files the runner reads for steps (absolute), when it told them.
+    pub files: Option<Vec<String>>,
 }
 
 /// The messages of one conversation with `gauge daemon --lsp`.
@@ -58,6 +60,10 @@ pub struct Session {
     /// What Gauge said the last time it was asked, and how many times it was.
     said: Option<(Vec<String>, Vec<(String, u32)>)>,
     rounds: u32,
+    /// The files the runner reads for steps. Not every runner tells (Go's does not answer),
+    /// so nothing waits for it.
+    files: Option<Vec<String>>,
+    asks_files: bool,
 }
 
 /// Gauge is asked until it says the same twice, at most this many times: a runner that is
@@ -132,8 +138,17 @@ impl Session {
             diagnosed: false,
             said: None,
             rounds: 0,
+            files: None,
+            asks_files: true,
         };
         (session, frame(&first))
+    }
+
+    /// For a runner that cannot tell the files it reads: Gauge's daemon ends when it is asked
+    /// for them with such a runner (checked with gauge 1.6 and the Go runner).
+    pub fn without_files(mut self) -> Self {
+        self.asks_files = false;
+        self
     }
 
     /// Takes what the daemon printed and returns what to send it.
@@ -176,6 +191,14 @@ impl Session {
                     let steps = items.iter().filter(|item| item["detail"].as_str() != Some("Concept"));
                     self.steps = Some(steps.filter_map(|item| item["label"].as_str().map(str::to_owned)).collect());
                     self.answered = Some(now);
+                }
+                None if id == json!(4) => {
+                    if let Some(files) = message["result"].as_array() {
+                        let paths = files.iter().filter_map(Value::as_str);
+                        let paths =
+                            paths.map(|file| if file.starts_with("file:") { path_of(file) } else { file.to_owned() });
+                        self.files = Some(paths.collect());
+                    }
                 }
                 None => {}
             }
@@ -243,11 +266,15 @@ impl Session {
         Err(change + &self.completion())
     }
 
+    /// Asks for the steps, and for the files the runner reads for them.
     fn completion(&self) -> String {
-        frame(&json!({
+        let files = frame(&json!({ "jsonrpc": "2.0", "id": 4, "method": "gauge/getImplFiles", "params": {} }));
+        let files = if self.asks_files { files } else { String::new() };
+        let steps = frame(&json!({
             "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
             "params": { "textDocument": { "uri": uri_of(&self.probe) }, "position": { "line": 3, "character": 2 } },
-        }))
+        }));
+        files + &steps
     }
 
     /// What ends the conversation.
@@ -258,7 +285,7 @@ impl Session {
 
     pub fn answer(self) -> Option<Answer> {
         let _ = &self.root;
-        Some(Answer { steps: self.steps?, missing: self.missing, diagnosed: self.diagnosed })
+        Some(Answer { steps: self.steps?, missing: self.missing, diagnosed: self.diagnosed, files: self.files })
     }
 }
 
@@ -429,6 +456,21 @@ pub struct Job {
     /// was known of them: a jar that did not change is not read again.
     pub jars: Option<Vec<JarFacts>>,
     known: Vec<JarFacts>,
+    /// Whether the runner can tell the files it reads.
+    tells_files: bool,
+}
+
+/// Whether the runner of this language answers Gauge through gRPC, as the daemon needs to
+/// ask it for its files. The Go runner does not.
+pub fn tells_files(runner: &str) -> bool {
+    matches!(runner.to_ascii_lowercase().as_str(), "java" | "js" | "ts" | "python" | "ruby" | "dotnet" | "csharp")
+}
+
+/// Whether Gauge's daemon can be asked about a project of this runner. With the Go runner it
+/// ends at the first question (checked with gauge 1.6 and gauge-go 0.5): the steps of a Go
+/// project are read from its sources and the packages they import instead.
+pub fn answers(runner: &str) -> bool {
+    !runner.eq_ignore_ascii_case("go")
 }
 
 /// The jars Maven's `dependency:list` names: (artifact id, file name).
@@ -521,7 +563,14 @@ fn locate_sources(project: &Project, root: &str, libraries: &str, jars: &mut [Ja
 impl Job {
     /// Starts asking about the Gauge project at `root` (absolute, in `project`). `maven` is the
     /// folder for its dependencies when it is a Maven project of the Java runner.
-    pub fn start(project: &Project, root: &str, specs_dir: &str, build: Option<Build>, known: Vec<JarFacts>) -> Self {
+    pub fn start(
+        project: &Project,
+        root: &str,
+        specs_dir: &str,
+        build: Option<Build>,
+        known: Vec<JarFacts>,
+        tells_files: bool,
+    ) -> Self {
         let mut job = Self {
             root: root.trim_end_matches('/').to_owned(),
             specs_dir: specs_dir.to_owned(),
@@ -532,6 +581,7 @@ impl Job {
             leaving: None,
             jars: None,
             known,
+            tells_files,
         };
         if let Some(build) = build {
             let started = build.copy(&job.root).and_then(|command| {
@@ -552,6 +602,7 @@ impl Job {
 
     fn ask(&mut self, project: &Project) {
         let (session, first) = Session::open(&self.root, &self.specs_dir);
+        let session = if self.tells_files { session } else { session.without_files() };
         let command = Command::new(crate::run::PROGRAM).args(["daemon", "--lsp", "--dir", &self.root]);
         let with_path = self.classpath.as_ref().map(|path| command.clone().env(CLASSPATH, path));
         // A variable the IDE's environment already has is refused: then that one is used.
@@ -691,6 +742,32 @@ mod tests {
 
     fn reply(value: Value) -> String {
         frame(&value)
+    }
+
+    #[test]
+    fn asks_the_runner_for_the_files_it_reads_unless_it_cannot_tell() {
+        let ready = reply(json!({ "jsonrpc": "2.0", "id": 1, "result": { "capabilities": {} } }));
+        let now = Instant::now();
+        let (mut session, _) = Session::open("/work/shop", "specs");
+        let sent = session.feed(&ready, now).concat();
+        assert!(sent.contains(r#""method":"gauge/getImplFiles""#), "{sent}");
+        let files = reply(json!({ "jsonrpc": "2.0", "id": 4, "result": [
+            "/work/shop/tests/steps.js", "/work/shop/../shared/closing.js", "file:///work/my%20lib/steps.js",
+        ] }));
+        let steps = reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [] } }));
+        session.feed(&(files + &steps), now);
+        assert_eq!(
+            session.answer().unwrap().files.unwrap(),
+            ["/work/shop/tests/steps.js", "/work/shop/../shared/closing.js", "/work/my lib/steps.js"]
+        );
+
+        // Gauge's daemon ends when it is asked this with the Go runner.
+        let (session, _) = Session::open("/work/shop", "specs");
+        let mut session = session.without_files();
+        let sent = session.feed(&ready, now).concat();
+        assert!(sent.contains("textDocument/completion") && !sent.contains("getImplFiles"), "{sent}");
+        session.feed(&steps, now);
+        assert_eq!(session.answer().unwrap().files, None);
     }
 
     #[test]

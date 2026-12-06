@@ -38,8 +38,13 @@ fn copy_dir(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
             copy_dir(&entry.path(), &target);
+        } else if kind.is_symlink() {
+            // A link stays a link (a step file shared between Ruby projects).
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(std::fs::read_link(entry.path()).unwrap(), &target).unwrap();
         } else {
             std::fs::copy(entry.path(), target).unwrap();
         }
@@ -131,16 +136,50 @@ impl Ide {
         ide
     }
 
+    /// The workspace of `integration/gauge/languages/<language>`: a Gauge project (`shop`)
+    /// that gets some of its steps from outside its own step files, with the real `gauge`
+    /// and the real runner of that language.
+    pub async fn start_language(language: &str) -> Self {
+        let tools = gauge_tools();
+        let gauge = tools.join("bin/gauge");
+        assert!(gauge.is_file(), "no Gauge at {}: run integration/gauge/setup.sh first", gauge.display());
+        // SAFETY: set before the IDE of this test process starts any thread that reads it.
+        unsafe {
+            std::env::set_var("GAUGE_HOME", tools.join("home"));
+            let path = format!("{}:{}", tools.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+            std::env::set_var("PATH", path);
+            // The python that has getgauge (the runner starts in its plugin folder).
+            std::env::set_var("GAUGE_PYTHON_COMMAND", tools.join("python-venv/bin/python"));
+        }
+        let from = repo().join(format!("integration/gauge/languages/{language}"));
+        let prepare = |root: &Path| {
+            // What the project's own package manager installs.
+            let (program, args, dir): (&str, &[&str], PathBuf) = match language {
+                "ts" => ("npm", &["ci", "--silent"], root.to_path_buf()),
+                "ruby" => ("bundle", &["install", "--quiet"], root.join("shop")),
+                _ => return,
+            };
+            let done = std::process::Command::new(program).args(args).current_dir(dir).output().expect("it runs");
+            assert!(done.status.success(), "{program}: {}", String::from_utf8_lossy(&done.stderr));
+        };
+        Self::start_prepared(true, &from, language, &gauge, &prepare).await
+    }
+
     async fn start_with(trusted: bool) -> Self {
         let stub = repo().join("integration/fixtures/gauge");
         Self::start_project(trusted, &repo().join("tools/visual/shop"), "shop", &stub).await
     }
 
     async fn start_project(trusted: bool, project: &Path, name: &str, gauge: &Path) -> Self {
+        Self::start_prepared(trusted, project, name, gauge, &|_| {}).await
+    }
+
+    async fn start_prepared(trusted: bool, project: &Path, name: &str, gauge: &Path, prepare: &dyn Fn(&Path)) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let root = base.join(name);
         copy_dir(project, &root);
+        prepare(&root);
         // What an earlier run left behind is not part of the project.
         for made in ["reports", "logs", "gauge_bin", ".gauge"] {
             let _ = std::fs::remove_dir_all(root.join(made));

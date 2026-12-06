@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["esnext"],
+    "strict": true,
+    "moduleResolution": "node",
+    "useDefineForClassFields": false
+  },
+  "include": ["shop/tests/**/*", "shared/**/*"],
+  "exclude": ["node_modules/"]
+}

@@ -74,7 +74,7 @@ dialog of the operating system (the IDE's action is given the folder). The save 
 mind map's export is the operating system's own, driven with `xdotool`.
 
 Set-up, once: `apt-get install libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb dbus-x11 xdotool`,
-`integration/gauge/setup.sh` (Go, Java and Maven needed; Gauge is built from source into `~/gauge-tools`),
+`integration/gauge/setup.sh` (Go, a JDK, Maven, Gradle, Node with npm, Python 3 with venv and Ruby with bundler needed; Gauge and its Java, JavaScript, TypeScript, Python, Ruby and Go runners are built from source into `~/gauge-tools`),
 `cargo install tauri-driver --locked`, `pnpm install` in the OpenIDEA checkout, and
 `CARGO_TARGET_DIR=<this repo>/integration/target cargo build -p openidea` there
 (`OPENIDEA_SRC` names the checkout).

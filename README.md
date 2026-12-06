@@ -22,7 +22,7 @@ trong sandbox của IDE; không cần Gauge language server.
 | Gợi ý (completion) | Step đã có cài đặt, concept, step đang được dùng ở spec khác; tham số động theo cột bảng dữ liệu / tham số concept; `file:` và `table:` kèm đường dẫn file; tag; property trong `env/*/*.properties` (kèm mô tả, giá trị mặc định, đánh dấu *thử nghiệm*). Snippet cho spec, scenario, bảng, tear down… |
 | Báo lỗi | Lỗi cú pháp giống `gauge validate` (không có heading, scenario trùng tên, header bảng trùng hoặc trống, tham số động không có trong bảng, file dữ liệu không tồn tại…), step chưa có cài đặt, step có nhiều cài đặt, concept trùng, concept tham chiếu vòng, concept chưa được dùng. |
 | Quick fix | Tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go), tạo concept, **Extract concept** từ các step đang chọn. |
-| Step trong thư viện | Ngoài việc quét mã nguồn, plugin **hỏi chính runner của Gauge** (`gauge daemon --lsp`) danh sách step nó có. Step được cài đặt trong một dependency (ví dụ jar dùng chung của nhóm trong dự án Maven) không còn bị báo "chưa có cài đặt", có dấu *Implemented in a library* ở lề, hover nói rõ nguồn, và được gợi ý khi gõ (nhãn *Library*) kể cả khi chưa spec nào dùng. Với dự án Maven của runner Java, plugin gọi `mvn test-compile dependency:copy-dependencies` để chuẩn bị classpath (`target/gauge-openidea/…`) và các lần chạy từ IDE cũng dùng classpath đó. Từ bản 0.8 plugin còn **đọc thẳng annotation `@Step` trong các jar** mà dự án Maven phụ thuộc, ngay khi plugin khởi động (cùng IDE, trước khi mở spec): step hiện đúng như tác giả thư viện viết (`Open the shop as <user>`, không phụ thuộc giá trị đang dùng trong spec), hover nêu class, method và jar, và **Ctrl+click / dấu ở lề mở mã nguồn của thư viện** (Maven giải nén sources jar của đúng những jar có step vào `target/gauge-openidea/…-sources`; nếu thư viện là một module trong cùng dự án IDE thì mở file của module đó). Lệnh **Gauge: Reload Steps from the Runner** hỏi lại ngay; cài đặt *Ask the runner for its steps* để tắt. |
+| Step trong thư viện | Ngoài việc quét mã nguồn, plugin **hỏi chính runner của Gauge** (`gauge daemon --lsp`) danh sách step nó có. Step được cài đặt trong một dependency (ví dụ jar dùng chung của nhóm trong dự án Maven) không còn bị báo "chưa có cài đặt", có dấu *Implemented in a library* ở lề, hover nói rõ nguồn, và được gợi ý khi gõ (nhãn *Library*) kể cả khi chưa spec nào dùng. Với dự án Maven của runner Java, plugin gọi `mvn test-compile dependency:copy-dependencies` để chuẩn bị classpath (`target/gauge-openidea/…`) và các lần chạy từ IDE cũng dùng classpath đó. Từ bản 0.8 plugin còn **đọc thẳng annotation `@Step` trong các jar** mà dự án Maven phụ thuộc, ngay khi plugin khởi động (cùng IDE, trước khi mở spec): step hiện đúng như tác giả thư viện viết (`Open the shop as <user>`, không phụ thuộc giá trị đang dùng trong spec), hover nêu class, method và jar, và **Ctrl+click / dấu ở lề mở mã nguồn của thư viện** (Maven giải nén sources jar của đúng những jar có step vào `target/gauge-openidea/…-sources`; nếu thư viện là một module trong cùng dự án IDE thì mở file của module đó). Từ bản 0.9, điều đó có cho **mọi ngôn ngữ Gauge có runner**: plugin hỏi runner *những file nó thật sự đọc để tìm step* và đọc chúng như file step của dự án, dù nằm ở đâu — package trong `node_modules` hoặc thư mục dùng chung mà `STEP_IMPL_DIR` trỏ tới (JavaScript, TypeScript, Python), file được link vào `step_implementations` (Ruby); với **Go** (runner không hỏi được) plugin lần theo các package mà file step import (module, `vendor/`, module được `replace` bằng thư mục trong `go.mod`); với **C#** là mã nguồn của các project được `ProjectReference`; dự án **Gradle** của runner Java được như Maven. Đúng như Gauge: step nằm trong file chỉ được `require`/`import` **không** phải là step, nên vẫn bị báo thiếu. Lệnh **Gauge: Reload Steps from the Runner** hỏi lại ngay; cài đặt *Ask the runner for its steps* để tắt. |
 | Điều hướng | Go to Definition từ step tới cài đặt / concept, từ `<tham số>` tới cột bảng hoặc tham số concept, từ `<file:…>` tới file; marker ở lề; hover xem cài đặt hoặc nội dung concept; hover lên `<table:…>`, `<file:…>` hoặc dòng `table: file.csv` xem ngay các dòng đầu của bảng / file; tô sáng các chỗ dùng cùng step / tham số; link tới file dữ liệu. |
 | Find Usages, Rename | Qua chỉ mục toàn dự án của IDE: hoạt động cả trong file mã nguồn cài đặt step. Đổi tên từng phần chữ của step đồng thời ở mọi nơi dùng và nơi định nghĩa; đổi tên tham số concept, cột bảng, tag. Lệnh **Gauge: Rename Step…** gọi `gauge refactor`. |
 | Format | Giống `gauge format` (căn bảng, chuẩn hoá heading, tag, dòng trống). Chọn trong *Settings › Editor › Code Style › Formatter › Plugin Formatters*, hoặc dùng lệnh **Gauge: Format Specification**. |
@@ -219,9 +219,10 @@ Không có `REGISTRY_TOKEN` thì release vẫn được tạo, phần ghi chú c
 sj96.gauge --version … --package <url> --sha256 … --repository <url>`.
 
 Quyền plugin yêu cầu: `project.read`, `editor.read`, `editor.write`, `events`, `storage`,
-`process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới) và `process:mvn`
-(dự án Maven: biên dịch test và chép dependency vào `target/gauge-openidea` để runner của Gauge
-thấy step trong thư viện; không cấp thì plugin chỉ đọc mã nguồn của dự án như trước).
+`process:gauge`; tuỳ chọn `project.write` (tạo file specification / concept mới), `process:mvn`
+và `process:gradle` (dự án Maven / Gradle: biên dịch test và chép dependency vào
+`target/gauge-openidea` hoặc `build/gauge-openidea` để runner của Gauge thấy step trong thư viện;
+không cấp thì plugin chỉ đọc mã nguồn của dự án như trước).
 
 ## Cài đặt (Settings › Gauge)
 
@@ -291,14 +292,30 @@ so với lần báo cáo trước (`docs/test-report.json` giữ kết quả đ�
   text ghép từ hằng số hoặc biến không được nhận từ mã nguồn — nhưng nếu runner của Gauge có step
   đó thì plugin biết qua runner (xem *Step trong thư viện*), chỉ là không có chỗ để nhảy tới.
 - Step của thư viện:
-  - Đọc từ jar (đúng tên tham số, có class/method, mở được mã nguồn) hiện chỉ cho **Java +
-    Maven**. Mở mã nguồn cần thư viện có **sources jar** trong kho Maven (hoặc mã nguồn là một
+  - **Java / Kotlin**: đọc từ jar (đúng tên tham số, có class/method, mở được mã nguồn) cho dự
+    án **Maven và Gradle**. Mở mã nguồn cần thư viện có **sources jar** (hoặc mã nguồn là một
     module của dự án đang mở); không có thì hover vẫn nêu class, method, jar và nói rõ là không
     có file để mở. Jar lớn hơn 16 MiB không được đọc (giới hạn của IDE). Find Usages từ file
     nguồn của thư viện chưa có.
-  - Với runner khác (hoặc không cấp quyền `mvn`), step của thư viện chỉ biết qua runner: không
-    có chỗ để nhảy tới, và tên tham số của step **đang được dùng** là giá trị ở một chỗ dùng
-    (`Open the shop as <An>`), vì Gauge trả lời như vậy.
+  - **JavaScript, TypeScript, Python, Ruby**: thư viện là những file runner nói nó đọc
+    (`STEP_IMPL_DIR`; với Ruby là `step_implementations`). Đã kiểm với runner thật: step trong
+    package chỉ được `require` / `import` không phải step của Gauge — muốn dùng step của một
+    package thì thêm thư mục của nó vào `STEP_IMPL_DIR` (ví dụ `tests, node_modules/shared-steps`).
+    Danh sách file chỉ có sau khi runner trả lời (vài giây sau khi mở dự án lần đầu; phiên sau
+    có ngay).
+  - **Go**: daemon của Gauge kết thúc khi được hỏi với runner Go (gauge 1.6, gauge-go 0.5), nên
+    plugin không hỏi mà đọc mã nguồn: mọi package của module và các package được import từ
+    `vendor/` hoặc từ module được `replace` bằng thư mục. Module nằm trong module cache
+    (`~/go/pkg/mod`, ngoài dự án IDE) không đọc được. Vì không có lời của runner, step ghép từ
+    biến không được nhận.
+  - **C#**: mã nguồn của các project được `ProjectReference`. **Chưa kiểm được với runner thật**
+    (máy thử không có .NET SDK); step trong gói NuGet (DLL) không đọc được.
+  - File nằm **ngoài dự án đang mở trong IDE** (ví dụ `STEP_IMPL_DIR = ../shared` khi IDE chỉ mở
+    thư mục của dự án Gauge) plugin không đọc được: step đó vẫn được biết qua runner (không bị
+    báo thiếu) nhưng không có chỗ để nhảy tới, và tên tham số là giá trị ở một chỗ dùng.
+  - Dự án Gauge nằm trong **thư mục con** của dự án IDE: mọi tính năng của editor hoạt động,
+    nhưng IDE chỉ nạp run configuration của plugin khi `manifest.json` nằm ở gốc dự án IDE, nên
+    muốn chạy từ IDE hãy mở chính thư mục của dự án Gauge.
   - Lần đầu tiên plugin thấy một dự án, nó đọc mọi class của mọi jar (một lần; lần sau chỉ đọc
     jar thay đổi) và chờ tối đa 40 giây lúc khởi động; lâu hơn (Maven tải dependency) thì làm
     tiếp ở nền. Những lần sau, kết quả của phiên trước có ngay khi khởi động.
@@ -311,8 +328,6 @@ so với lần báo cáo trước (`docs/test-report.json` giữ kết quả đ�
     (khi `target/gauge-openidea` chưa có) cần mở lại dự án sau khi Maven chuẩn bị xong thì các
     lần chạy mới có classpath. Nếu môi trường của IDE đã có biến `gauge_custom_classpath` thì
     plugin dùng biến đó, không ghi đè.
-  - Mới hỗ trợ chuẩn bị classpath cho **Maven**. Dự án Gradle và các runner khác vẫn được hỏi
-    runner, nhưng runner chỉ thấy những gì môi trường của nó cho thấy.
   - Dependency được chép vào `target/gauge-openidea/<mã của pom>` (vài chục MB); `mvn clean`
     xoá, plugin tạo lại.
 - OpenIDEA 1.20 không cho plugin đặt công tắc code/preview *ngay trong một tab* mà mặc định
@@ -368,7 +383,9 @@ WebAssembly component written in Rust. No language server is needed.
   (`gauge daemon --lsp`) for the steps it has, so a step implemented in a dependency is not
   marked as missing, says where it comes from and is offered in completion. For a Maven
   project of the Java runner, `mvn test-compile dependency:copy-dependencies` prepares a
-  short class path (`target/gauge-openidea`), which runs started in the IDE use too. The
+  short class path (`target/gauge-openidea`), which runs started in the IDE use too (Gradle:
+  `build/gauge-openidea`). For the other runners the plugin reads the files the runner says it
+  reads (`gauge/getImplFiles`), and for Go the packages the step files import. The
   plugin reads the `@Step` annotations in those jars when it starts, so a step reads as its
   author wrote it (parameter names included), names its class, method and jar, and opens its
   source (unpacked from the sources jar, or found in a module of the project).

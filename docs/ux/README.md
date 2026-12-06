@@ -213,3 +213,51 @@ Chưa đạt, và vì sao:
 - **Lần đầu** phải chờ Maven và việc đọc mọi jar; trong lúc đó plugin bận, và IDE bỏ output của
   một lần chạy gửi tới plugin đang bận (giới hạn 50 ms của IDE) — nên việc này làm lúc khởi
   động, khi chưa có lần chạy nào.
+
+## 9. Bản 0.9: mọi ngôn ngữ Gauge có runner
+
+Phản hồi: *"Tôi cần hỗ trợ cho toàn bộ ngôn ngữ mà runner của gauge hỗ trợ."*
+
+**Người dùng đang làm gì.** Nhóm viết step bằng JavaScript, TypeScript, Python, Ruby, Go hay C#
+cũng chia sẻ step giữa các dự án, chỉ là không bằng jar: một package trong `node_modules`, một
+thư mục chung cạnh dự án, một file link vào thư mục step, một package Go của module khác. Họ
+muốn đúng những gì người dùng Java đã có ở bản 0.8: không bị báo thiếu sai, tên step gốc,
+Ctrl+click tới mã nguồn.
+
+**Thiết kế đầu tiên sai ở đâu.** Bản nháp lần theo `require` / `import` như cách ngôn ngữ nạp
+module. Chạy runner thật cho thấy Gauge **không** làm vậy: với JS, TS, Python, Ruby, runner chỉ
+đọc các file trong thư mục step (`STEP_IMPL_DIR`), step trong package chỉ được `require` là
+"Step implementation not found" với `gauge validate`. Nếu giữ thiết kế đó, plugin sẽ nói "có"
+ở chỗ Gauge nói "thiếu" — tệ hơn là không hỗ trợ.
+
+**Thiết kế.** Hỏi chính runner *nó đọc những file nào* (`gauge/getImplFiles` của
+`gauge daemon --lsp`) rồi đọc các file đó như file step của dự án, dù ở `node_modules` (IDE
+không liệt kê) hay ngoài thư mục dự án Gauge. Riêng Go: daemon của Gauge kết thúc khi được hỏi
+với runner Go, nên plugin đọc mã nguồn và lần theo `import` — ở Go đó đúng là cách runner nhận
+step (đã kiểm với `gauge validate`). C#: mã nguồn của project được `ProjectReference`.
+
+**Đánh giá lại ở góc nhìn người dùng** (cảnh D12 trong `docs/desktop-ide/`;
+`integration/tests/languages.rs` so với `gauge validate` và một lần chạy thật):
+
+| Ngôn ngữ | Step dùng chung nằm ở | Kết quả trong IDE |
+| --- | --- | --- |
+| JavaScript | `node_modules/shared-steps` và `../shared` (qua `STEP_IMPL_DIR`) | Không báo thiếu; hover `shared-steps@1.2.0`; Ctrl+click mở `index.js` của package. |
+| TypeScript | `../shared` (qua `STEP_IMPL_DIR`) | Hover `open — shared`; mở `ShopSteps.ts` ở dòng `@Step(...)`. |
+| Python | `../shared` (qua `STEP_IMPL_DIR`) | Hover `open_shop — shared`; mở `shop_steps.py`. |
+| Ruby | file link vào `step_implementations` | Mở `shop_steps.rb`. |
+| Go | package của module khác (`replace` trong `go.mod`) | Hover `example.com/shared/steplib`; mở `steps.go`. |
+| Tất cả | `Pay with a card` chỉ có trong file được `require`/`import` (hoặc không có) | Vẫn bị gạch chân — đúng như `gauge validate`. |
+
+Chưa đạt, và vì sao:
+
+- **C# chưa kiểm với runner thật** (máy thử không cài được .NET SDK): chỉ có unit test trên mã
+  nguồn mẫu. Step trong gói NuGet không đọc được.
+- **Go không có lời của runner**: thông báo của *Reload Steps* nói rõ là đọc từ mã nguồn. Module
+  trong module cache nằm ngoài dự án IDE nên không đọc được.
+- **File ngoài dự án IDE** không đọc được (sandbox của plugin): step vẫn không bị báo thiếu nhờ
+  runner, nhưng không có chỗ để nhảy tới.
+- **Ruby**: file link trong `step_implementations` hiện là "Step of a library" với nguồn là chính
+  thư mục đó — đúng về vị trí nhưng nhãn hơi lạ; IDE không liệt kê symlink nên plugin chỉ biết
+  file qua runner.
+- **Chạy từ IDE khi dự án Gauge nằm trong thư mục con**: IDE chỉ nạp run configuration khi
+  `manifest.json` ở gốc dự án IDE (giới hạn của host, có từ trước).
