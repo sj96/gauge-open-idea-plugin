@@ -90,6 +90,26 @@ openidea-plugin link .
 
 **Settings › Gauge**: default run options (environments, tags, parallel streams, retries, order, log level), debug port, code lenses, formatting style, and whether to ask the runner for its steps.
 
+## Tests
+
+[![Tests](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml)
+
+Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
+
+<!-- tests:start -->
+Last full run: plugin 0.9.0, 2026-12-06 — **428/428 checks passed**.
+
+| Suite | Checks | Result |
+| --- | --- | --- |
+| Unit tests | 124 | ✅ passed |
+| Integration tests | 39 | ✅ passed |
+| Desktop: the plugin in OpenIDEA's window | 127 | ✅ passed |
+| Pages: preview and mind map | 125 | ✅ passed |
+| Pages: run configuration form | 13 | ✅ passed |
+<!-- tests:end -->
+
+Details of every check, with screenshots from the IDE: [test report](docs/TEST-REPORT.md).
+
 ## Known limitations
 
 - The test tree is built from Gauge's console log, which carries no per-scenario durations.

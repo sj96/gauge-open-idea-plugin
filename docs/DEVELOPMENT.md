@@ -41,6 +41,8 @@ node tools/test-report.js --quick   # without the integration suites
 | Desktop (`integration/desktop/run.js`) | Drives the OpenIDEA desktop application on a virtual screen and takes a picture of every step: [`docs/desktop-ide`](desktop-ide/README.md) |
 | Pages (`tools/visual/`) | The plugin's web pages in a browser, with screenshots |
 
+`.github/workflows/test.yml` runs `node tools/test-report.js --quick` and `openidea-plugin check .` on every push to the default branch and on pull requests. A full run also updates the totals in both READMEs.
+
 Set-up for the integration suites is described in [`integration/README.md`](../integration/README.md).
 
 ## Releasing

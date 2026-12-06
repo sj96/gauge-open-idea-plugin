@@ -90,6 +90,26 @@ openidea-plugin link .
 
 **Settings › Gauge**: tuỳ chọn chạy mặc định (môi trường, tag, số luồng song song, thử lại, thứ tự, mức log), cổng debug, code lens, kiểu định dạng, và có hỏi runner danh sách step hay không.
 
+## Kiểm thử
+
+[![Tests](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml)
+
+Mỗi thay đổi được merge vào nhánh chính sẽ chạy unit test, build component, kiểm tra gói bằng công cụ của IDE và các bộ test trang web trên GitHub Actions. Bộ tích hợp và bộ desktop cần OpenIDEA build từ mã nguồn và Gauge thật cùng các runner, nên được chạy trước mỗi lần phát hành.
+
+<!-- tests:start -->
+Lần chạy đầy đủ gần nhất: plugin 0.9.0, 2026-12-06 — **đạt 428/428 kiểm tra**.
+
+| Bộ test | Số kiểm tra | Kết quả |
+| --- | --- | --- |
+| Unit tests | 124 | ✅ đạt |
+| Integration tests | 39 | ✅ đạt |
+| Desktop: the plugin in OpenIDEA's window | 127 | ✅ đạt |
+| Pages: preview and mind map | 125 | ✅ đạt |
+| Pages: run configuration form | 13 | ✅ đạt |
+<!-- tests:end -->
+
+Chi tiết từng kiểm tra, kèm ảnh chụp trong IDE: [báo cáo kiểm thử](docs/TEST-REPORT.md).
+
 ## Giới hạn đã biết
 
 - Cây test được dựng từ log console của Gauge, vốn không có thời gian của từng scenario.

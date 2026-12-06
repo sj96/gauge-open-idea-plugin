@@ -200,5 +200,25 @@ out.push("---", "", "Written by `node tools/test-report.js`. Pictures of OpenIDE
 fs.mkdirSync(path.dirname(REPORT), { recursive: true });
 fs.writeFileSync(REPORT, out.join("\n"));
 fs.writeFileSync(DATA, JSON.stringify(now, null, 1) + "\n");
+
+// The READMEs carry the totals of the last full run, between two markers.
+if (!quick) {
+  const day = new Date().toISOString().slice(0, 10);
+  const texts = {
+    "README.md": { head: "| Suite | Checks | Result |", line: `Last full run: plugin ${now.version}, ${day} — **${total - failures.length}/${total} checks passed**.`, ok: "passed", bad: "failed", none: "did not run" },
+    "README.vi.md": { head: "| Bộ test | Số kiểm tra | Kết quả |", line: `Lần chạy đầy đủ gần nhất: plugin ${now.version}, ${day} — **đạt ${total - failures.length}/${total} kiểm tra**.`, ok: "đạt", bad: "không đạt", none: "không chạy được" },
+  };
+  for (const [name, t] of Object.entries(texts)) {
+    const file = path.join(ROOT, name);
+    if (!fs.existsSync(file)) continue;
+    const rows = suites.map((s) => {
+      const failed = s.tests.filter((x) => !x.ok && !x.skipped).length;
+      return `| ${s.title} | ${s.tests.length} | ${s.broken ? `❌ ${t.none}` : failed ? `❌ ${failed} ${t.bad}` : `✅ ${t.ok}`} |`;
+    });
+    const block = ["<!-- tests:start -->", t.line, "", t.head, "| --- | --- | --- |", ...rows, "<!-- tests:end -->"].join("\n");
+    const text = fs.readFileSync(file, "utf8");
+    if (/<!-- tests:start -->[\s\S]*<!-- tests:end -->/.test(text)) fs.writeFileSync(file, text.replace(/<!-- tests:start -->[\s\S]*<!-- tests:end -->/, () => block));
+  }
+}
 console.log(`\n${good ? "All passed" : "NOT ALL PASSED"}: ${total - failures.length}/${total} → docs/TEST-REPORT.md`);
 process.exit(good ? 0 : 1);

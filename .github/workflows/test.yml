@@ -1,0 +1,86 @@
+# Tests on every change that reaches the default branch, and on pull requests to it.
+#
+# Runs what a plain GitHub runner can: the unit tests, a build of the component, the IDE's own
+# check of the package, and the plugin's pages in a browser (`node tools/test-report.js --quick`).
+# The integration and desktop suites need OpenIDEA built from source and real Gauge with its
+# runners; they are run with `node tools/test-report.js` before a release, and their last
+# results are in docs/TEST-REPORT.md.
+name: Tests
+
+on:
+  push:
+    branches: [main, master, ccr-3c0b6668-1u93qf]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The OpenIDEA release whose SDK Cargo.toml depends on.
+  OPENIDEA: v0.1.57
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust with the WebAssembly target
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add wasm32-wasip2
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: A browser for the pages
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+
+      - name: Unit tests, build, pages
+        run: node tools/test-report.js --quick
+
+      - name: The report
+        if: always()
+        run: |
+          # The totals and what changed; the list of every test is in the artifact.
+          if [ -f docs/TEST-REPORT.md ]; then
+            awk '/^## Unit tests/ { exit } { print }' docs/TEST-REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-report
+          path: |
+            docs/TEST-REPORT.md
+            docs/evidence
+            docs/run-options
+          if-no-files-found: ignore
+
+      - name: The package, as the IDE checks it
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            -o "$RUNNER_TEMP/openidea-plugin.gz" \
+            "https://github.com/l0ng-ai/openidea/releases/download/$OPENIDEA/openidea-plugin-linux-x86_64.gz"
+          gunzip "$RUNNER_TEMP/openidea-plugin.gz"
+          chmod +x "$RUNNER_TEMP/openidea-plugin"
+          "$RUNNER_TEMP/openidea-plugin" check .
