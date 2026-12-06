@@ -213,28 +213,28 @@ jobs:
           for _ in 1 2 3 4 5 6; do gh api "repos/$fork/branches/$base" > /dev/null 2>&1 && break; sleep 10; done
           gh api -X POST "repos/$fork/merge-upstream" -f branch="$base" > /dev/null
           git clone --quiet --depth 1 --branch "$base" "https://x-access-token:$GH_TOKEN@github.com/$fork.git" "$RUNNER_TEMP/registry"
+          # The files, and the pull request named and worded as the registry does: "Add …" for
+          # a new publisher or plugin, "Update … to …" for a new version, its template filled in.
           node tools/registry-entry.js "$RUNNER_TEMP/registry" --id "$id" --version "$VERSION" --package "$URL" --sha256 "$SHA256" \
             --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --suggest "$SUGGEST" \
-            --publisher-name "$PUBLISHER" --owner "$login" --key "$KEY"
+            --publisher-name "$PUBLISHER" --owner "$login" --key "$KEY" \
+            --pull-request "$RUNNER_TEMP/pr" --tag "$GITHUB_REF_NAME"
+          title="$(cat "$RUNNER_TEMP/pr/title.txt")"
+          branch="$(cat "$RUNNER_TEMP/pr/branch.txt")"
           cd "$RUNNER_TEMP/registry"
           if [ -z "$(git status --porcelain)" ]; then
             echo "::notice::$REGISTRY already lists $id $VERSION."
             exit 0
           fi
-          branch="$id-$VERSION"
+          # The registry's own checks, before anyone is asked to review.
+          # (Run without the token: the script is the registry's, not this repository's.)
+          if [ -f scripts/registry.py ]; then env -u GH_TOKEN python3 scripts/registry.py validate; fi
           git checkout --quiet -b "$branch"
           git add publishers plugins
-          git -c user.name="$login" -c user.email="$login@users.noreply.github.com" commit --quiet -m "$id $VERSION"
+          git -c user.name="$login" -c user.email="$login@users.noreply.github.com" commit --quiet -m "$title"
           git push --quiet --force origin "$branch"
-          {
-            echo "Version $VERSION of [$id]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY), released by its workflow from the tag $GITHUB_REF_NAME."
-            echo
-            echo "- Package: $URL"
-            echo "- SHA-256: \`$SHA256\`"
-            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
-          } > "$RUNNER_TEMP/pr.md"
-          if url="$(gh api -X POST "repos/$REGISTRY/pulls" -f title="$id $VERSION" -f head="${fork%%/*}:$branch" -f base="$base" \
-            -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url)"; then
+          if url="$(gh api -X POST "repos/$REGISTRY/pulls" -f title="$title" -f head="${fork%%/*}:$branch" -f base="$base" \
+            -F body=@"$RUNNER_TEMP/pr/body.md" --jq .html_url)"; then
             echo "::notice::Pull request: $url"
           else
             # A second run for the same tag: the pull request is there, the push updated it.
