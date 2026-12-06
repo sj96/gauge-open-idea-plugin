@@ -1,0 +1,109 @@
+# Gauge cho OpenIDEA
+
+Hỗ trợ [Gauge](https://gauge.org) trong [OpenIDEA](https://openidea.sh): viết, điều hướng, chạy và debug specification ngay trong IDE.
+
+[English](README.md)
+
+![Một specification trong trình soạn thảo](docs/desktop-ide/05-editor.png)
+
+## Yêu cầu
+
+- OpenIDEA 0.1.57 trở lên (plugin API 1.20)
+- Lệnh `gauge` có trong `PATH`
+
+Dự án Gauge là thư mục có `manifest.json`. Mở thư mục đó trong IDE là plugin hoạt động.
+
+## Tính năng
+
+### Soạn thảo
+
+- **Tô màu cú pháp** cho specification (`.spec`, `.md` trong thư mục specs) và concept (`.cpt`).
+- **Gợi ý** step, concept, tham số, tag, file dữ liệu và khoá trong `env/*.properties`.
+- **Báo lỗi** khớp với `gauge validate`: lỗi cú pháp, step chưa có hoặc trùng cài đặt, concept tham chiếu vòng, thiếu file dữ liệu.
+- **Điều hướng**: tới cài đặt của step hoặc concept, tìm nơi sử dụng, dấu ở lề, hover xem cài đặt hoặc các dòng đầu của file dữ liệu.
+- **Tái cấu trúc**: đổi tên step ở mọi nơi dùng và nơi định nghĩa, tách concept từ các step đang chọn.
+- **Sửa nhanh**: tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) hoặc concept.
+- **Định dạng** như `gauge format`.
+- Structure view, gập mã và snippet.
+
+### Step trong thư viện
+
+Step dùng chung được lập chỉ mục khi IDE khởi động. Chúng không bị báo thiếu, hiện đúng tên tham số tác giả đặt, và Ctrl/Cmd+click mở mã nguồn.
+
+| Runner | Step dùng chung được đọc từ |
+| --- | --- |
+| Java, Kotlin | Các jar của dự án Maven hoặc Gradle |
+| JavaScript, TypeScript, Python | Mọi thư mục trong `STEP_IMPL_DIR`, kể cả `node_modules/<package>` và thư mục ngoài dự án |
+| Ruby | `step_implementations`, kể cả file được link vào |
+| Go | Các package mà file step import: module, `vendor/`, và module được thay bằng thư mục |
+| C# | Mã nguồn của các project được `ProjectReference` |
+
+### Chạy và debug
+
+- Chạy hoặc debug một scenario, một specification, một thư mục hay một nhóm đang chọn từ lề, trình soạn thảo, Project view hoặc tool window **Gauge**.
+- Kết quả hiện trong cây test của IDE, kèm lỗi, vị trí và output. Chạy lại scenario lỗi hoặc lặp lại lần chạy trước.
+- Tuỳ chọn chạy (`--env`, `--tags`, `--parallel`, dòng dữ liệu, số lần thử lại…) được sửa bằng form trong **Run › Edit Configurations…** và lưu cùng dự án.
+- Các lệnh chạy theo tag hoặc môi trường, validate, mở báo cáo HTML và cài plugin còn thiếu.
+
+![Một lần chạy trong cây test](docs/desktop-ide/14-run-all-real-gauge.png)
+
+### Preview theo dữ liệu
+
+Xem specification với giá trị của dòng dữ liệu đang chọn được điền vào các step. Chuyển qua từng dòng, mở concept, xem bảng và file ngay tại chỗ, và chạy specification với đúng một dòng.
+
+Mở bằng **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), hoặc **Open With › Gauge Preview** để xem trong một tab riêng.
+
+![Preview bên cạnh code](docs/desktop-ide/08-preview-beside-code.png)
+
+### Mind map
+
+Toàn cảnh dự án: các specification và scenario của chúng, tìm theo tên và lọc theo tag. Chạy từ bất kỳ node nào, đổi theme, và xuất bản đồ thành PNG hoặc SVG.
+
+![Mind map](docs/desktop-ide/26-mind-map.png)
+
+### Cho AI agent
+
+Các công cụ MCP chỉ đọc: `gauge_list_specs`, `gauge_list_steps`, `gauge_validate`.
+
+## Cài đặt
+
+Từ marketplace: **Settings › Plugins › Marketplace**, tìm *Gauge*.
+
+Từ mã nguồn:
+
+```sh
+openidea-plugin link .
+```
+
+`dist/plugin.wasm` đã được commit nên không cần build. Xem [Development](docs/DEVELOPMENT.md) nếu muốn tự build.
+
+## Quyền
+
+| Quyền | Dùng để |
+| --- | --- |
+| `project.read`, `editor.read`, `editor.write`, `events`, `storage` | Đọc specification và file step, các tính năng soạn thảo, chỉ mục step |
+| `process:gauge` | Chạy, validate, định dạng, hỏi runner danh sách step |
+| `project.write` *(tuỳ chọn)* | Tạo file specification và concept mới |
+| `process:mvn`, `process:gradle` *(tuỳ chọn)* | Chuẩn bị classpath của dự án Java để tìm step trong dependency |
+
+## Thiết lập
+
+**Settings › Gauge**: tuỳ chọn chạy mặc định (môi trường, tag, số luồng song song, thử lại, thứ tự, mức log), cổng debug, code lens, kiểu định dạng, và có hỏi runner danh sách step hay không.
+
+## Giới hạn đã biết
+
+- Cây test được dựng từ log console của Gauge, vốn không có thời gian của từng scenario.
+- Chỉ các run configuration *Gauge: …* do plugin cung cấp mới đổ kết quả vào cây test; cấu hình tự thêm vẫn chạy nhưng chỉ có output ở console.
+- Run configuration chỉ được nạp khi `manifest.json` nằm ở gốc dự án IDE. Dự án Gauge trong thư mục con có đủ tính năng soạn thảo, nhưng muốn chạy từ IDE thì phải mở riêng thư mục đó.
+- Step trong thư viện: file ngoài dự án IDE không mở được; module Go trong module cache và step trong gói NuGet không được đọc; mã nguồn Java cần có sources jar. Phần C# chưa được kiểm với runner thật.
+- Preview dành cho file `.spec` và hiện 500 dòng đầu của bảng.
+
+## Tài liệu
+
+- [Phát triển, kiểm thử và phát hành](docs/DEVELOPMENT.md) (tiếng Anh)
+- [Báo cáo kiểm thử](docs/TEST-REPORT.md) và [ảnh chụp trong IDE](docs/desktop-ide/README.md)
+- [Ghi chú thiết kế](docs/ux/README.md)
+
+## Giấy phép
+
+Apache-2.0. Logo Gauge là nhãn hiệu của chủ sở hữu; xem [`NOTICE`](NOTICE).
