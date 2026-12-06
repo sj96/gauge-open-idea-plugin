@@ -1,44 +1,35 @@
 # Test report
 
-**✅ All passed** — 387/387 checks in 5 suites.
+**✅ All passed** — 428/428 checks in 5 suites.
 
-Plugin 0.8.0 · commit `53e24be` + 17 uncommitted file(s) · 2026-12-05 23:18 UTC
+Plugin 0.9.0 · commit `11c02f4` + 27 uncommitted file(s) · 2026-12-06 00:20 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 114 | 0 | 5s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 33 | 0 | 287s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 102 | 0 | 183s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 124 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 39 | 0 | 372s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 127 | 0 | 284s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 125 | 0 | 11s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `a6082db` (plugin 0.7.0). Source changed: 18 files changed, 969 insertions(+), 40 deletions(-).
+Compared with commit `5e4047f` (plugin 0.9.0). Source changed: 65 files changed, 1773 insertions(+), 628 deletions(-).
 
-**➕ New tests (14)**
+**✅ Failed before, pass now (1)**
 
-- Unit tests — Time to read the jars of a folder
-- Unit tests — The steps of a jar are read from its classes as their author wrote them
-- Unit tests — The source of a class is in the sources jar and the step on its line
-- Unit tests — What is not a jar or a class has no steps
-- Unit tests — A step read from a jar reads as its author wrote it and opens its source
-- Integration tests — The libraries are indexed when the ide starts before any specification is opened
-- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
-- Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
-- Desktop: the plugin in OpenIDEA's window — It names the method and the jar: `SharedSteps.open`
-- Desktop: the plugin in OpenIDEA's window — It names the source file Maven unpacked
-- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
-- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet
-- Desktop: the plugin in OpenIDEA's window — The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
+- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@step("Open the shop as <user>")`
 
-**➖ Tests removed (4)**
+**➕ New tests (4)**
 
-- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”
-- Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, found by Gauge's runner, not in the sources of the project
-- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as…”, “Shut the shop”
-- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet: only Gauge's runner knows it
+- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.rb`
+- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step 'Open the shop as <user>'`
+- Desktop: the plugin in OpenIDEA's window — Its source opens: `steps.go`
+- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+
+**➖ Tests removed (1)**
+
+- Desktop: the plugin in OpenIDEA's window — D12: the scene stopped
 
 ## Unit tests
 
@@ -54,63 +45,64 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | editor › index | 3 | 0 |
 | editor › syntax | 3 | 0 |
 | gauge › format | 12 | 0 |
-| gauge › impls | 8 | 0 |
+| gauge › impls | 9 | 0 |
 | gauge › parse | 18 | 0 |
 | gauge › props | 4 | 0 |
 | gauge › step | 9 | 0 |
 | gauge › text | 2 | 0 |
 | jar | 3 | 0 |
+| libs | 6 | 0 |
 | paths | 2 | 0 |
-| plugin | 14 | 0 |
+| plugin | 16 | 0 |
 | preview | 4 | 0 |
 | project | 8 | 0 |
 | run | 2 | 0 |
-| runner | 4 | 0 |
+| runner | 5 | 0 |
 
 ## Integration tests
 
-The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; in the other files `gauge` is a stand-in script.
+The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script.
 
 **1 Package**
 
-- ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
+- ✅ The ide installs the package and lists it without warnings
 - ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
-- ✅ Code is coloured with kinds the default schemes colour
-- ✅ Files open in the plugins languages
 - ✅ Format lays a specification out like gauge format
+- ✅ Files open in the plugins languages
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Problems are reported like gauge validate
-- ✅ Hover definition markers and links
 - ✅ Structure and folds
 - ✅ Run buttons lenses and quick fixes
+- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
 - ✅ Commands reveal the tool windows
-- ✅ The gauge tree lists specifications and scenarios
-- ✅ The mind map page gets every specification
 - ✅ The preview page gets the specification with its data
+- ✅ The mind map page gets every specification
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
 - ✅ Run anything suggests and runs gauge lines
 - ✅ A project that is not trusted runs nothing
-- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The gutter button runs the scenario under it
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
+- ✅ A saved specification updates the tree and the pages
 - ✅ Ai agents read the project over mcp
 - ✅ The preview tool window follows the focused editor
-- ✅ A saved specification updates the tree and the pages
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -119,11 +111,20 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 - ✅ A row chosen in the preview is the only row gauge runs
 - ✅ One scenario run from the gutter is the only one gauge runs
 
+**languages**
+
+- ✅ Javascript steps of a package and of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
+- ✅ Python steps of a shared folder
+- ✅ Go steps of a package of another module
+- ✅ Typescript steps of a shared folder
+
 **maven**
 
-- ✅ The runner is asked in the background when a specification is opened
 - ✅ Steps of a maven dependency are known from gauges runner
+- ✅ A gradle project gets the same from gradle
 - ✅ The libraries are indexed when the ide starts before any specification is opened
+- ✅ The runner is asked in the background when a specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -411,6 +412,74 @@ Hold **Ctrl** and click the step `* Open the shop as "Binh"`.
 Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.
 
 ![D11 Steps implemented in a Maven dependency](desktop-ide/37-maven-run.png)
+
+**D12 Steps from outside the step files, in every runner's language**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+- ✅ Its source opens: `index.js`
+- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+- ✅ Its source opens: `ShopSteps.ts`
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+- ✅ Its source opens: `shop_steps.py`
+- ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+- ✅ Its source opens: `shop_steps.rb`
+- ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+- ✅ Its source opens: `steps.go`
+- ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+
+**JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/38-js-library-steps.png)
+
+**JavaScript** — hold **Ctrl** and click the step.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/39-js-library-source.png)
+
+**TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/40-ts-library-steps.png)
+
+**TypeScript** — hold **Ctrl** and click the step.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/41-ts-library-source.png)
+
+**Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/42-python-library-steps.png)
+
+**Python** — hold **Ctrl** and click the step.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/43-python-library-source.png)
+
+**Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/44-ruby-library-steps.png)
+
+**Ruby** — hold **Ctrl** and click the step.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/45-ruby-library-source.png)
+
+**Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/46-go-library-steps.png)
+
+**Go** — hold **Ctrl** and click the step.
+
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/47-go-library-source.png)
 
 ## Pages: preview and mind map
 

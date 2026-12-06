@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**102/102 checks passed** — plugin 0.8.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-05.
+**127/127 checks passed** — plugin 0.9.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-06.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -340,3 +340,82 @@ A team keeps shared steps in a library (a jar the project depends on). The sourc
 - ✅ Gauge wrote its report for this run
 
 ![Steps implemented in a Maven dependency](37-maven-run.png)
+
+## D12 Steps from outside the step files, in every runner's language
+
+Teams share steps in other ways than a jar: a package in `node_modules`, a folder beside the project that `STEP_IMPL_DIR` names, a file linked into Ruby's step folder, a Go package of another module. The plugin takes the files Gauge's runner itself reads (and, for Go, the packages the step files import), so those steps are not marked as missing, read as their author wrote them and open their source. A step in a file that is merely required or imported is *not* a step for Gauge, and stays marked as missing — as `gauge validate` says.
+
+****JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](38-js-library-steps.png)
+
+****JavaScript** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `index.js`
+- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+
+![Steps from outside the step files, in every runner's language](39-js-library-source.png)
+
+****TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](40-ts-library-steps.png)
+
+****TypeScript** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `ShopSteps.ts`
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+
+![Steps from outside the step files, in every runner's language](41-ts-library-source.png)
+
+****Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](42-python-library-steps.png)
+
+****Python** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `shop_steps.py`
+- ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
+
+![Steps from outside the step files, in every runner's language](43-python-library-source.png)
+
+****Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](44-ruby-library-steps.png)
+
+****Ruby** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `shop_steps.rb`
+- ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
+
+![Steps from outside the step files, in every runner's language](45-ruby-library-source.png)
+
+****Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](46-go-library-steps.png)
+
+****Go** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `steps.go`
+- ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+
+![Steps from outside the step files, in every runner's language](47-go-library-source.png)

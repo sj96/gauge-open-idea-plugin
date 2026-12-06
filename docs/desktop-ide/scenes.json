@@ -201,5 +201,50 @@
     "did": "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**."
    }
   ]
+ },
+ {
+  "title": "D12 Steps from outside the step files, in every runner's language",
+  "pictures": [
+   {
+    "file": "38-js-library-steps.png",
+    "did": "**JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "39-js-library-source.png",
+    "did": "**JavaScript** — hold **Ctrl** and click the step."
+   },
+   {
+    "file": "40-ts-library-steps.png",
+    "did": "**TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "41-ts-library-source.png",
+    "did": "**TypeScript** — hold **Ctrl** and click the step."
+   },
+   {
+    "file": "42-python-library-steps.png",
+    "did": "**Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "43-python-library-source.png",
+    "did": "**Python** — hold **Ctrl** and click the step."
+   },
+   {
+    "file": "44-ruby-library-steps.png",
+    "did": "**Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "45-ruby-library-source.png",
+    "did": "**Ruby** — hold **Ctrl** and click the step."
+   },
+   {
+    "file": "46-go-library-steps.png",
+    "did": "**Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
+   },
+   {
+    "file": "47-go-library-source.png",
+    "did": "**Go** — hold **Ctrl** and click the step."
+   }
+  ]
  }
 ]
