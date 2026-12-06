@@ -9,7 +9,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, master, ccr-3c0b6668-1u93qf]
+    branches: [main, master]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
