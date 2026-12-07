@@ -67,7 +67,7 @@ Read-only MCP tools: `gauge_list_specs`, `gauge_list_steps`, `gauge_validate`.
 
 ## Installation
 
-From the marketplace: **Settings › Plugins › Marketplace**, search for *Gauge*.
+From the marketplace: **Settings › Plugins › Available**, search for *Gauge*.
 
 From source:
 

@@ -67,7 +67,7 @@ Các công cụ MCP chỉ đọc: `gauge_list_specs`, `gauge_list_steps`, `gauge
 
 ## Cài đặt
 
-Từ marketplace: **Settings › Plugins › Marketplace**, tìm *Gauge*.
+Từ marketplace: **Settings › Plugins › Available**, tìm *Gauge*.
 
 Từ mã nguồn:
 
