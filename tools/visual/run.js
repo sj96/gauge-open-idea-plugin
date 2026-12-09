@@ -714,6 +714,7 @@ async function large(browser) {
   await page.fill(".search", "thanh toan");
   counts = await text(v, ".counts");
   const closedFolders = await count(".node.folder");
+  const shownSpecs = await count(".node.spec");
   await page.locator(".search").press("Enter");
   await frame();
   const first = await text(v, ".detail .name");
@@ -721,29 +722,35 @@ async function large(browser) {
   await frame();
   const second = await text(v, ".detail .name");
   await step(v, "Gõ `thanh toan` (288 spec khớp), Enter hai lần.", [
-    ["Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp", counts.startsWith("288 of") && closedFolders >= 5, `${counts}; ${closedFolders} folders`],
-    ["Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế", first.includes("Thanh toán bằng nguồn tiền Chuyển tiền 1") && second !== first && (await inView(".node.sel")), `${first} → ${second}`],
+    ["Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp", counts.startsWith("288 of") && closedFolders >= 1 && shownSpecs > 0, `${counts}; ${closedFolders} folders, ${shownSpecs} specs in view`],
+    ["Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế", /thanh toán/i.test(first) && /thanh toán/i.test(second) && second !== first && (await inView(".node.sel")), `${first} → ${second}`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "tim-nhieu");
 
   await page.fill(".search", "");
-  const chips = await count(".tagbar .tag");
-  const moreNote = await text(v, ".tagbar .more").catch(() => "");
-  await page.fill(".tagfind", "tc-4321");
-  const foundChips = await page.locator(".tagbar .tag").allTextContents();
+  const quick = await count(".tagbar .tags .tag");
+  await page.click(".tagfind");
+  const listed = await count(".tagmenu .opt");
+  const menuNote = await text(v, ".tagmenu");
+  await page.keyboard.type("tc-4321");
+  const offeredTags = await page.locator(".tagmenu .opt .name").allTextContents();
   t0 = Date.now();
-  await page.locator(".tagbar .tag", { hasText: "TC-4321" }).first().click();
+  await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector(".counts").textContent.startsWith("1 of"));
   const tagMs = Date.now() - t0;
   counts = await text(v, ".counts");
   const tagged = await page.locator(".node.scenario text").allTextContents();
-  await step(v, `Xoá ô tìm. Dự án có ${huge.scenarios + 46} tag (mỗi scenario một mã TC). Gõ \`tc-4321\` vào ô tìm tag, bấm tag đó.`, [
-    ["Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`", chips === 61 && /\+7186 more/.test(moreNote), `${chips} chips; ${moreNote}`],
-    ["Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra", foundChips.some((c) => c.startsWith("TC-4321")) && foundChips.length <= 61, foundChips.slice(0, 3).join(" | ")],
+  const chosen = await page.locator(".tagbar .tags .tag.on").allTextContents();
+  await step(v, `Xoá ô tìm. Dự án có ${huge.scenarios + 46} tag (mỗi scenario một mã TC). Bấm vào ô chọn tag, gõ \`tc-4321\`, Enter.`, [
+    ["Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh", quick === 12, `${quick} chips`],
+    ["Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)", listed === 200 && /7046 more/.test(menuNote), `${listed} rows`],
+    ["Gõ là danh sách thu lại: TC-4321 đứng đầu", offeredTags[0] === "TC-4321" && offeredTags.length < 20, offeredTags.slice(0, 3).join(" | ")],
+    ["Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp", chosen.length === 1 && chosen[0].startsWith("TC-4321") && (await page.inputValue(".tagfind")) === "", chosen.join(" | ")],
     ["Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn", counts.startsWith("1 of") && counts.includes("· 1 of") && tagged.length === 1, `${counts}; ${tagged.join(" | ")}`],
     ["Lọc xong trong dưới 1 giây", tagMs < 1000, `${tagMs} ms`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "nhieu-tag");
+  await page.keyboard.press("Escape");
   await page.click(".tagbar .btn.clear");
   await page.click('[data-act="export"]');
   await page.click('[data-export="svg"]');
@@ -758,25 +765,56 @@ async function large(browser) {
   v = await openPage(browser, { view: "mindmap", project: tagProject, width: 1400, height: 600 });
   await v.page.waitForSelector(".node.folder, .node.spec");
   scenario("M9", "Dự án có hơn 100 tag", "Thấy ngay các tag dùng nhiều; cần thì xem hết hoặc gõ tìm; thanh tag không chiếm chỗ của bản đồ.");
-  const bar = () => v.page.evaluate(() => ({ chips: document.querySelectorAll(".tagbar .tag:not(.more)").length, more: document.querySelector(".tagbar .more")?.textContent ?? "", height: Math.round(document.querySelector(".tagbar").getBoundingClientRect().height), map: Math.round(document.querySelector("svg.map").getBoundingClientRect().height) }));
+  const p9 = v.page;
+  const bar = () => p9.evaluate(() => ({ chips: document.querySelectorAll(".tagbar .tags .tag").length, on: [...document.querySelectorAll(".tagbar .tags .tag.on")].map((e) => e.textContent), height: Math.round(document.querySelector(".tagbar").getBoundingClientRect().height), map: Math.round(document.querySelector("svg.map").getBoundingClientRect().height), seg: document.querySelectorAll(".tagbar .seg").length }));
   const few = await bar();
   await step(v, "Mở mindmap của dự án 240 spec, 110 tag.", [
-    ["Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`", few.chips === 60 && few.more.includes("+50 more") && (await v.page.locator(".tagfind").count()) === 1, JSON.stringify(few)],
-    ["Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ", few.height <= 70 && few.map >= 450, JSON.stringify(few)],
+    ["Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất", few.chips === 12 && (await p9.getAttribute(".tagfind", "placeholder")).includes("110") && few.height <= 40, JSON.stringify(few)],
+    ["Chưa chọn tag nào thì không có công tắc Any/All", few.seg === 0, String(few.seg)],
   ], "100-tag");
-  await v.page.click(".tagbar .more");
-  const every = await bar();
-  await step(v, "Bấm **+50 more**.", [
-    ["Hiện đủ 110 tag, có nút `Show fewer`", every.chips === 110 && every.more.includes("Show fewer"), JSON.stringify(every)],
-    ["Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ", every.height <= 150 && every.map >= 380, JSON.stringify(every)],
-  ], "100-tag-het");
-  await v.page.fill(".tagfind", "nhom-77");
-  await v.page.locator(".tagbar .tag", { hasText: "nhóm-77" }).first().click();
-  const oneTag = await text(v, ".counts");
-  await step(v, "Gõ `nhom-77` (không dấu) vào ô tìm tag, bấm tag `nhóm-77`.", [
-    ["Bản đồ còn các spec có tag đó", /^[1-9]\d* of 240/.test(oneTag) && (await v.page.locator(".node.spec").count()) > 0, oneTag],
+  await p9.click(".tagfind");
+  const rows = await p9.locator(".tagmenu .opt").count();
+  await step(v, "Bấm vào ô chọn tag.", [
+    ["Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau", rows === 110 && (await p9.locator(".tagmenu .opt .n").first().textContent()) === "320", `${rows} rows`],
+  ], "100-tag-danh-sach");
+  await p9.keyboard.type("nhom-7");
+  const narrowed = await p9.locator(".tagmenu .opt .name").allTextContents();
+  await p9.keyboard.press("ArrowDown");
+  const secondRow = await p9.locator(".tagmenu .opt.cur .name").textContent();
+  await p9.keyboard.press("Enter");
+  await p9.keyboard.type("smoke");
+  await p9.keyboard.press("Enter");
+  const two = await bar();
+  const anyCounts = await text(v, ".counts");
+  const stillOpen = await p9.locator(".tagmenu").count();
+  await step(v, "Gõ `nhom-7` (không dấu), ↓, Enter; gõ tiếp `smoke`, Enter.", [
+    ["Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`", narrowed[0] === "nhóm-7" && narrowed.length === 11, narrowed.join(" ")],
+    ["↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím", two.on.some((c) => c.startsWith(secondRow)) && stillOpen === 1, `${secondRow}; ${two.on.join(" | ")}`],
+    ["Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện", two.on.length === 2 && two.on.every((c) => c.endsWith("×")) && two.seg === 1, two.on.join(" | ")],
+    ["Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec", /^\d+ of 240/.test(anyCounts) && !anyCounts.startsWith("240") && (await p9.locator(".node.spec").count()) > 0, anyCounts],
+  ], "100-tag-chon");
+  await p9.keyboard.press("Escape");
+  await p9.click(".tagbar .seg button:has-text('All')");
+  const allCounts = await text(v, ".counts");
+  await p9.locator(".tagbar .tags .tag.on").first().click();
+  const one = await bar();
+  const specAt = await p9.evaluate(() => {
+    const view = document.querySelector("svg.map").getBoundingClientRect();
+    for (const el of document.querySelectorAll(".node.spec rect.box")) {
+      const r = el.getBoundingClientRect();
+      if (r.left > view.left && r.right < view.right && r.top > view.top + 10 && r.bottom < view.bottom - 40) return [r.left + 20, r.top + r.height / 2];
+    }
+    return null;
+  });
+  await p9.mouse.click(specAt[0], specAt[1]);
+  await p9.locator(".detail .tag:not(.on)").first().click();
+  const fromNode = await bar();
+  await step(v, "Esc, bấm **All**; bấm × trên một tag; rồi bấm một spec và bấm tag của nó ở thanh chi tiết.", [
+    ["All: chỉ còn scenario có cả hai tag (ít hơn Any)", Number(allCounts.split(" ")[0]) < Number(anyCounts.split(" ")[0]), `${anyCounts} → ${allCounts}`],
+    ["× bỏ tag đó khỏi bộ lọc, các tag khác đứng yên", one.on.length === 1, one.on.join(" | ")],
+    ["Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc", fromNode.on.length !== one.on.length, fromNode.on.join(" | ")],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
-  ], "100-tag-loc");
+  ], "100-tag-all");
   await v.close();
   fs.rmSync(tagProject, { recursive: true, force: true });
 

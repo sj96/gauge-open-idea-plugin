@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 167/167 điều kiểm tra đạt.
+**Kết quả:** 174/174 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -468,15 +468,17 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    ![M8 bước 8](M8-8-tim.png)
 
 9. **Thao tác:** Gõ `thanh toan` (288 spec khớp), Enter hai lần.
-   - ✅ Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
-   - ✅ Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
+   - ✅ Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp
+   - ✅ Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế
    - ✅ Không có lỗi script
 
    ![M8 bước 9](M8-9-tim-nhieu.png)
 
-10. **Thao tác:** Xoá ô tìm. Dự án có 7246 tag (mỗi scenario một mã TC). Gõ `tc-4321` vào ô tìm tag, bấm tag đó.
-   - ✅ Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`
-   - ✅ Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
+10. **Thao tác:** Xoá ô tìm. Dự án có 7246 tag (mỗi scenario một mã TC). Bấm vào ô chọn tag, gõ `tc-4321`, Enter.
+   - ✅ Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh
+   - ✅ Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)
+   - ✅ Gõ là danh sách thu lại: TC-4321 đứng đầu
+   - ✅ Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp
    - ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
    - ✅ Lọc xong trong dưới 1 giây
    - ✅ Không có lỗi script
@@ -491,22 +493,31 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 *Kỳ vọng của người dùng:* Thấy ngay các tag dùng nhiều; cần thì xem hết hoặc gõ tìm; thanh tag không chiếm chỗ của bản đồ.
 
 1. **Thao tác:** Mở mindmap của dự án 240 spec, 110 tag.
-   - ✅ Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`
-   - ✅ Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ
+   - ✅ Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất
+   - ✅ Chưa chọn tag nào thì không có công tắc Any/All
 
    ![M9 bước 1](M9-1-100-tag.png)
 
-2. **Thao tác:** Bấm **+50 more**.
-   - ✅ Hiện đủ 110 tag, có nút `Show fewer`
-   - ✅ Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ
+2. **Thao tác:** Bấm vào ô chọn tag.
+   - ✅ Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau
 
-   ![M9 bước 2](M9-2-100-tag-het.png)
+   ![M9 bước 2](M9-2-100-tag-danh-sach.png)
 
-3. **Thao tác:** Gõ `nhom-77` (không dấu) vào ô tìm tag, bấm tag `nhóm-77`.
-   - ✅ Bản đồ còn các spec có tag đó
+3. **Thao tác:** Gõ `nhom-7` (không dấu), ↓, Enter; gõ tiếp `smoke`, Enter.
+   - ✅ Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`
+   - ✅ ↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím
+   - ✅ Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện
+   - ✅ Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec
+
+   ![M9 bước 3](M9-3-100-tag-chon.png)
+
+4. **Thao tác:** Esc, bấm **All**; bấm × trên một tag; rồi bấm một spec và bấm tag của nó ở thanh chi tiết.
+   - ✅ All: chỉ còn scenario có cả hai tag (ít hơn Any)
+   - ✅ × bỏ tag đó khỏi bộ lọc, các tag khác đứng yên
+   - ✅ Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc
    - ✅ Không có lỗi script
 
-   ![M9 bước 3](M9-3-100-tag-loc.png)
+   ![M9 bước 4](M9-4-100-tag-all.png)
 
 ## P13. Preview của spec có tên gõ kiểu macOS (dấu rời)
 

@@ -19,7 +19,8 @@
     all: false, // every chosen tag, not any of them
     tagQuery: "",
     showTags: true,
-    allTags: false, // the tag bar shows every tag, not the most used ones
+    tagOpen: false, // the list of every tag is open
+    tagCur: 0, // the row of that list the keys are on
     look: "ide", // the theme of the map: the IDE's colours, or one of LOOKS
     folded: new Map(), // node id → closed by the user
     foldAll: null, // Expand all (false) or Collapse all (true), until the user opens or closes a node
@@ -164,8 +165,6 @@
     return tags;
   };
 
-  /** A project can have thousands of tags: the bar shows this many, the rest is found by typing. */
-  const TAGS_SHOWN = 60;
 
   const tagsMatch = (tags) => {
     if (!state.tags.size) return true;
@@ -267,9 +266,10 @@
   const tree = (shown, filtering) => {
     const { shownSpecs, shownScenarios } = shown.totals;
     const grouped = shownSpecs > GROUP;
-    // By itself: folders stay closed (there is more below them than a view can hold),
+    // By itself: folders stay closed while there is more below them than can be gone through
+    // (a filter that leaves a few hundred specifications shows them),
     // scenarios while they would bury their specifications.
-    const foldersClosed = true;
+    const foldersClosed = !(filtering && shownSpecs <= 400);
     const scenariosClosed = shownScenarios > 250 && (!filtering || shownScenarios > 1500);
     const specItem = ({ spec, scenarios }) => {
       const id = `spec:${spec.file}`;
@@ -744,7 +744,9 @@
       ...[
       h("span", { class: "name", title: node.name }, node.parent ? `${node.parent} › ${node.name}` : node.name),
       h("span", { class: "path", title: node.detail }, node.detail),
-      ...node.tags.slice(0, 6).map((tag) => h("span", { class: "tag" }, `#${tag}`)),
+      ...node.tags.slice(0, 6).map((tag) =>
+        h("button", { class: `tag${state.tags.has(tag) ? " on" : ""}`, title: t("Filter the map by this tag"), onclick: () => toggleTag(tag) }, `#${tag}`),
+      ),
       node.kind === "folder" ? h("span", { class: "tag" }, `${node.count} ${t("specifications")}`) : null,
       node.kind === "folder" ? h("button", { class: "btn", onclick: () => toggle(node) }, node.folded ? t("Expand") : t("Collapse")) : null,
       node.kind === "spec" || node.kind === "scenario" ? h("button", { class: "btn", onclick: () => open(node) }, t("Open")) : null,
@@ -823,68 +825,152 @@
   /** The chosen tags as Gauge takes them: `a | b`, `a & b`. */
   const tagExpression = () => [...state.tags].join(state.all ? " & " : " | ");
 
-  const tagBar = () => {
-    const tags = allTags();
+  /** Chooses a tag, or takes it back; the map follows, the bar stays as it is under the pointer. */
+  const toggleTag = (tag) => {
+    state.tags.has(tag) ? state.tags.delete(tag) : state.tags.add(tag);
+    filterChanged();
+  };
+  const filterChanged = () => {
+    state.foldAll = null;
+    state.moved = false;
+    draw();
+    refreshTagBar();
+  };
+  /** The tag bar again, with the list of tags as it was: open, scrolled, the caret in its box. */
+  const refreshTagBar = () => {
+    const old = root.querySelector(".tagbar");
+    if (!old) return;
+    const typing = document.activeElement?.classList.contains("tagfind");
+    const scrolled = old.querySelector(".tagmenu")?.scrollTop ?? 0;
+    const fresh = tagBar();
+    old.replaceWith(fresh);
+    const menu = fresh.querySelector(".tagmenu");
+    if (menu) menu.scrollTop = scrolled;
+    if (typing) fresh.querySelector(".tagfind")?.focus();
+    fresh.querySelector(".tagmenu .cur")?.scrollIntoView({ block: "nearest" });
+  };
+
+  /** Up to this many tags are all on the bar, one click each; more are chosen from a list. */
+  const TAGS_ON_BAR = 24;
+  /** The rows of the list drawn at once; typing narrows it down. */
+  const TAGS_LISTED = 200;
+
+  /** The tags the list offers for what is typed: those that start with it first, then the most used. */
+  const offered = () => {
     const needle = fold(state.tagQuery.trim());
-    const matching = tags
-      .filter(([tag]) => state.tags.has(tag) || !needle || fold(tag).includes(needle))
-      .sort((a, b) => Number(state.tags.has(b[0])) - Number(state.tags.has(a[0])));
-    // The chosen tags first, then the most used ones.
-    const some = state.allTags ? matching : matching.slice(0, Math.max(TAGS_SHOWN, state.tags.size));
-    const more = matching.length - some.length;
-    const chips = some
-      .map(([tag, count]) =>
-        h(
-          "button",
-          {
-            class: `tag${state.tags.has(tag) ? " on" : ""}`,
-            onclick: () => {
-              state.tags.has(tag) ? state.tags.delete(tag) : state.tags.add(tag);
-              state.foldAll = null;
-              state.moved = false;
-              render();
-            },
-          },
-          tag,
-          h("span", { class: "n" }, count),
-        ),
-      );
+    const tags = allTags();
+    if (!needle) return tags;
+    const found = tags.filter(([tag]) => fold(tag).includes(needle));
+    return [...found.filter(([tag]) => fold(tag).startsWith(needle)), ...found.filter(([tag]) => !fold(tag).startsWith(needle))];
+  };
+
+  /** The list of every tag, under the box it is searched from. */
+  const tagMenu = () => {
+    const rows = offered();
+    const some = rows.slice(0, TAGS_LISTED);
+    state.tagCur = Math.max(0, Math.min(state.tagCur, some.length - 1));
     return h(
       "div",
-      { class: `tagbar${state.allTags ? " all" : ""}` },
-      h("span", { class: "label" }, t("Tags")),
-      tags.length > 12
-        ? h("input", {
-            class: "tagfind",
-            type: "search",
-            placeholder: t("Find a tag…"),
-            value: state.tagQuery,
-            oninput: (e) => {
-              state.tagQuery = e.target.value;
-              const bar = e.target.closest(".tagbar");
-              const fresh = tagBar();
-              bar.querySelector(".tags").replaceWith(fresh.querySelector(".tags"));
-            },
-          })
-        : null,
-      h(
-        "div",
-        { class: "tags" },
-        // First, where it is seen: the bar scrolls after two rows.
-        more > 0
-          ? h("button", { class: "tag more", title: t("Show every tag; or type in the box to find one"), onclick: () => ((state.allTags = true), render()) }, t("+{0} more", more))
-          : null,
-        state.allTags && matching.length > TAGS_SHOWN
-          ? h("button", { class: "tag more", onclick: () => ((state.allTags = false), render()) }, t("Show fewer"))
-          : null,
-
-        chips.length ? chips : h("span", { class: "label" }, tags.length ? t("No tag matches.") : t("No tags in this project.")),      ),
-      h(
-        "span",
-        { class: "seg" },
-        h("button", { class: state.all ? null : "on", title: t("Scenarios with any of the chosen tags"), onclick: () => ((state.all = false), (state.moved = false), render()) }, t("Any")),
-        h("button", { class: state.all ? "on" : null, title: t("Scenarios with all of the chosen tags"), onclick: () => ((state.all = true), (state.moved = false), render()) }, t("All")),
+      // The pointer chooses without taking the caret out of the box.
+      { class: "tagmenu", onmousedown: (e) => e.preventDefault() },
+      some.map(([tag, count], index) =>
+        h(
+          "button",
+          { class: `opt${state.tags.has(tag) ? " on" : ""}${index === state.tagCur ? " cur" : ""}`, "data-tag": tag, onclick: () => ((state.tagCur = index), toggleTag(tag)) },
+          h("span", { class: "tick" }, state.tags.has(tag) ? "✓" : ""),
+          h("span", { class: "name" }, tag),
+          h("span", { class: "n", title: t("Scenarios with this tag") }, count),
+        ),
       ),
+      some.length ? null : h("div", { class: "note" }, t("No tag matches.")),
+      rows.length > some.length ? h("div", { class: "note" }, t("{0} more: type to narrow down", rows.length - some.length)) : null,
+      h("div", { class: "note keys" }, t("↑ ↓ to move · Enter to choose · Esc to close")),
+    );
+  };
+
+  const tagBar = () => {
+    const tags = allTags();
+    const many = tags.length > TAGS_ON_BAR;
+    const chip = (tag, count, chosen) =>
+      h(
+        "button",
+        { class: `tag${chosen ? " on" : ""}`, title: chosen && many ? t("Remove from the filter") : null, onclick: () => toggleTag(tag) },
+        tag,
+        many && chosen ? h("span", { class: "x" }, "×") : h("span", { class: "n" }, count),
+      );
+    const countOf = new Map(tags);
+    // A few tags: all of them, where they always are. Many: the chosen ones, then the most used ones for one click.
+    const chips = many
+      ? [...[...state.tags].map((tag) => chip(tag, countOf.get(tag) ?? 0, true)), ...tags.filter(([tag]) => !state.tags.has(tag)).slice(0, 12).map(([tag, count]) => chip(tag, count, false))]
+      : tags.map(([tag, count]) => chip(tag, count, state.tags.has(tag)));
+    const openMenu = (open) => {
+      if (state.tagOpen === open) return;
+      state.tagOpen = open;
+      refreshTagBar();
+    };
+    return h(
+      "div",
+      { class: `tagbar${many ? " many" : ""}` },
+      h("span", { class: "label" }, t("Tags")),
+      many
+        ? h(
+            "span",
+            { class: "tagpick" },
+            h("input", {
+              class: "tagfind",
+              type: "search",
+              placeholder: t("Choose among {0} tags…", tags.length),
+              title: t("Type a part of a tag; Enter chooses it"),
+              value: state.tagQuery,
+              onfocus: () => openMenu(true),
+              onclick: () => openMenu(true),
+              oninput: (e) => {
+                state.tagQuery = e.target.value;
+                state.tagCur = 0;
+                state.tagOpen = true;
+                refreshTagBar();
+              },
+              onkeydown: (e) => {
+                const rows = offered().slice(0, TAGS_LISTED);
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  state.tagOpen = true;
+                  state.tagCur = (state.tagCur + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % Math.max(1, rows.length);
+                  refreshTagBar();
+                } else if (e.key === "Enter" && rows[state.tagCur]) {
+                  e.preventDefault();
+                  // Chosen: the box is free for the next tag.
+                  const [chosen] = rows[state.tagCur];
+                  if (state.tagQuery) {
+                    state.tagQuery = "";
+                    state.tagCur = 0;
+                  }
+                  toggleTag(chosen);
+                } else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  state.tagQuery = "";
+                  state.tagOpen = false;
+                  refreshTagBar();
+                  e.target.blur();
+                } else if (e.key === "Backspace" && !state.tagQuery && state.tags.size) {
+                  // In an empty box, Backspace takes back the tag chosen last.
+                  toggleTag([...state.tags].pop());
+                }
+              },
+            }),
+            state.tagOpen ? tagMenu() : null,
+          )
+        : null,
+      h("div", { class: "tags" }, chips.length ? chips : h("span", { class: "label" }, t("No tags in this project."))),
+      // Any or all only means something with two tags; with a few tags on the bar it is always there.
+      !many || state.tags.size > 1
+        ? h(
+            "span",
+            { class: "seg" },
+            h("button", { class: state.all ? null : "on", title: t("Scenarios with any of the chosen tags"), onclick: () => ((state.all = false), filterChanged()) }, t("Any")),
+            h("button", { class: state.all ? "on" : null, title: t("Scenarios with all of the chosen tags"), onclick: () => ((state.all = true), filterChanged()) }, t("All")),
+          )
+        : null,
       state.tags.size
         ? h(
             "button",
@@ -1100,7 +1186,14 @@
   const closeMenus = (but) => {
     for (const el of root.querySelectorAll(".drop.open")) if (el !== but) el.classList.remove("open");
   };
-  document.addEventListener("click", () => closeMenus());
+  document.addEventListener("click", (e) => {
+    closeMenus();
+    // A click outside the list of tags closes it.
+    if (state.tagOpen && !e.target.closest?.(".tagpick")) {
+      state.tagOpen = false;
+      refreshTagBar();
+    }
+  });
 
   window.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
