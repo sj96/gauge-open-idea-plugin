@@ -1,49 +1,51 @@
 # Test report
 
-**✅ All passed** — 475/475 checks in 5 suites.
+**✅ All passed** — 482/482 checks in 5 suites.
 
-Plugin 0.9.1 · commit `df1bdb5` + 23 uncommitted file(s) · 2026-12-09 16:40 UTC
+Plugin 0.9.1 · commit `8a9e21a` + 15 uncommitted file(s) · 2026-12-09 17:00 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 126 | 0 | 1s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 39 | 0 | 499s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 130 | 0 | 345s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 167 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 126 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 39 | 0 | 392s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 130 | 0 | 312s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `7e8eb8d` (plugin 0.9.1). Source changed: 6 files changed, 107 insertions(+), 50 deletions(-).
+Compared with commit `df1bdb5` (plugin 0.9.1). Source changed: 6 files changed, 297 insertions(+), 101 deletions(-).
 
-**➕ New tests (14)**
+**➕ New tests (16)**
 
-- Pages: preview and mind map — Dưới dự án là một cấp thư mục, tên theo đường dẫn `cha/con` (bỏ `specs/` chung), mỗi thư mục ghi số spec (24)
-- Pages: preview and mind map — 43 thư mục → 43 đường nối từ dự án, không còn dải 1284 đường
-- Pages: preview and mind map — Chữ đọc được (tỉ lệ ≥ 0.85)
-- Pages: preview and mind map — `thanh-toan/pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
+- Pages: preview and mind map — Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp
+- Pages: preview and mind map — Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế
+- Pages: preview and mind map — Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh
+- Pages: preview and mind map — Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)
+- Pages: preview and mind map — Gõ là danh sách thu lại: TC-4321 đứng đầu
+- Pages: preview and mind map — Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp
+- Pages: preview and mind map — Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất
+- Pages: preview and mind map — Chưa chọn tag nào thì không có công tắc Any/All
+- Pages: preview and mind map — Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau
+- Pages: preview and mind map — Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`
+- Pages: preview and mind map — ↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím
+- Pages: preview and mind map — Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện
+- Pages: preview and mind map — Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec
+- Pages: preview and mind map — All: chỉ còn scenario có cả hai tag (ít hơn Any)
+- Pages: preview and mind map — × bỏ tag đó khỏi bộ lọc, các tag khác đứng yên
+- Pages: preview and mind map — Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc
+
+**➖ Tests removed (9)**
+
+- Pages: preview and mind map — Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
+- Pages: preview and mind map — Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
 - Pages: preview and mind map — Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`
+- Pages: preview and mind map — Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
 - Pages: preview and mind map — Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`
 - Pages: preview and mind map — Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ
 - Pages: preview and mind map — Hiện đủ 110 tag, có nút `Show fewer`
 - Pages: preview and mind map — Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ
 - Pages: preview and mind map — Bản đồ còn các spec có tag đó
-- Pages: preview and mind map — Không có lỗi script
-- Pages: preview and mind map — File trên đĩa dùng dấu rời (NFD)
-- Pages: preview and mind map — Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời
-- Pages: preview and mind map — Không có lỗi script
-
-**➖ Tests removed (9)**
-
-- Pages: preview and mind map — Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong
-- Pages: preview and mind map — Chỉ 7 đường nối từ dự án, không còn dải 1284 đường
-- Pages: preview and mind map — Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)
-- Pages: preview and mind map — `thanh-toan` mở ra 7 thư mục con
-- Pages: preview and mind map — `pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
-- Pages: preview and mind map — Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa
-- Pages: preview and mind map — File trên đĩa dùng dấu rời (NFD)
-- Pages: preview and mind map — Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời
-- Pages: preview and mind map — Không có lỗi script
 
 ## Unit tests
 
@@ -80,27 +82,27 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
+- ✅ The ide installs the package and lists it without warnings
 - ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
-- ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
 - ✅ Completion offers steps concepts and columns
-- ✅ Format lays a specification out like gauge format
 - ✅ Code is coloured with kinds the default schemes colour
+- ✅ Format lays a specification out like gauge format
 - ✅ Files open in the plugins languages
 - ✅ Structure and folds
-- ✅ Problems are reported like gauge validate
-- ✅ Hover definition markers and links
 - ✅ Run buttons lenses and quick fixes
+- ✅ Hover definition markers and links
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ Commands reveal the tool windows
-- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ The mind map page gets every specification
+- ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
@@ -116,30 +118,30 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
-- ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
+- ✅ A saved specification updates the tree and the pages
 - ✅ The plugin stays within the ides limits
 
 **gauge**
 
+- ✅ A row chosen in the preview is the only row gauge runs
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
-- ✅ A row chosen in the preview is the only row gauge runs
 
 **languages**
 
-- ✅ Javascript steps of a package and of a shared folder
-- ✅ Python steps of a shared folder
 - ✅ Go steps of a package of another module
 - ✅ Ruby steps of a file linked into the step folder
+- ✅ Javascript steps of a package and of a shared folder
+- ✅ Python steps of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
+- ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The runner is asked in the background when a specification is opened
 - ✅ The libraries are indexed when the ide starts before any specification is opened
-- ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -730,11 +732,13 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Ít kết quả: bỏ tầng thư mục, spec nối thẳng vào dự án
 - ✅ Enter chọn spec đó, đưa vào giữa khung nhìn
 - ✅ Chữ đúng dấu ở node và thanh chi tiết
-- ✅ Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
-- ✅ Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
+- ✅ Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp
+- ✅ Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế
 - ✅ Không có lỗi script
-- ✅ Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`
-- ✅ Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
+- ✅ Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh
+- ✅ Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)
+- ✅ Gõ là danh sách thu lại: TC-4321 đứng đầu
+- ✅ Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp
 - ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
 - ✅ Lọc xong trong dưới 1 giây
 - ✅ Không có lỗi script
@@ -742,11 +746,16 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 
 **M9 Dự án có hơn 100 tag**
 
-- ✅ Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`
-- ✅ Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ
-- ✅ Hiện đủ 110 tag, có nút `Show fewer`
-- ✅ Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ
-- ✅ Bản đồ còn các spec có tag đó
+- ✅ Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất
+- ✅ Chưa chọn tag nào thì không có công tắc Any/All
+- ✅ Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau
+- ✅ Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`
+- ✅ ↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím
+- ✅ Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện
+- ✅ Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec
+- ✅ All: chỉ còn scenario có cả hai tag (ít hơn Any)
+- ✅ × bỏ tag đó khỏi bộ lọc, các tag khác đứng yên
+- ✅ Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc
 - ✅ Không có lỗi script
 
 **P13 Preview của spec có tên gõ kiểu macOS (dấu rời)**
