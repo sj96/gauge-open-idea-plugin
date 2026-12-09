@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**127/127 checks passed** — plugin 0.9.0, OpenIDEA 0.1.57 (debug build from source), 2026-12-06.
+**130/130 checks passed** — plugin 0.9.1, OpenIDEA 0.1.57 (debug build from source), 2026-12-09.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -419,3 +419,15 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 - ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
 
 ![Steps from outside the step files, in every runner's language](47-go-library-source.png)
+
+## D13 Vietnamese names typed with separate accent marks
+
+Files written on macOS keep accents as separate marks (Unicode NFD: `ê` + `́` for `ế`). The editor's font puts them on the letter; the fonts of the rest of the window drew them beside it. What the plugin names for the IDE (the breadcrumb and structure of the editor, the Gauge tree) is given composed; the file is not changed.
+
+**Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.**
+
+- ✅ The file keeps its separate marks: the editor shows the text as it is on disk
+- ✅ The Gauge tree names the specification with composed letters
+- ✅ The breadcrumb of the editor names the specification and the scenario with composed letters
+
+![Vietnamese names typed with separate accent marks](48-vietnamese-names.png)

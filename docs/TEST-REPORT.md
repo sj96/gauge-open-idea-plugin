@@ -1,35 +1,34 @@
 # Test report
 
-**✅ All passed** — 428/428 checks in 5 suites.
+**✅ All passed** — 470/470 checks in 5 suites.
 
-Plugin 0.9.0 · commit `11c02f4` + 27 uncommitted file(s) · 2026-12-06 00:20 UTC
+Plugin 0.9.1 · commit `7e8eb8d` + 55 uncommitted file(s) · 2026-12-09 15:41 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 124 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 39 | 0 | 372s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 127 | 0 | 284s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 125 | 0 | 11s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 126 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 39 | 0 | 426s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 130 | 0 | 335s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 162 | 0 | 15s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `5e4047f` (plugin 0.9.0). Source changed: 65 files changed, 1773 insertions(+), 628 deletions(-).
+Compared with commit `ecc5c1c` (plugin 0.9.1). Source changed: 8 files changed, 73 insertions(+), 32 deletions(-).
 
-**✅ Failed before, pass now (1)**
+**➕ New tests (6)**
 
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@step("Open the shop as <user>")`
+- Desktop: the plugin in OpenIDEA's window — The Gauge tree names the specification with composed letters
+- Desktop: the plugin in OpenIDEA's window — The breadcrumb of the editor names the specification and the scenario with composed letters
+- Pages: preview and mind map — Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa
+- Pages: preview and mind map — Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
+- Pages: preview and mind map — Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
+- Pages: preview and mind map — Lọc xong trong dưới 1 giây
 
-**➕ New tests (4)**
+**➖ Tests removed (2)**
 
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.rb`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step 'Open the shop as <user>'`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `steps.go`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
-
-**➖ Tests removed (1)**
-
-- Desktop: the plugin in OpenIDEA's window — D12: the scene stopped
+- Desktop: the plugin in OpenIDEA's window — The Gauge tree names the specification and its scenarios with composed letters
+- Desktop: the plugin in OpenIDEA's window — The breadcrumb of the editor names the scenario with composed letters
 
 ## Unit tests
 
@@ -58,6 +57,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | project | 8 | 0 |
 | run | 2 | 0 |
 | runner | 5 | 0 |
+| shown | 2 | 0 |
 
 ## Integration tests
 
@@ -71,60 +71,60 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
-- ✅ Format lays a specification out like gauge format
-- ✅ Files open in the plugins languages
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
-- ✅ Problems are reported like gauge validate
-- ✅ Structure and folds
+- ✅ Files open in the plugins languages
+- ✅ Format lays a specification out like gauge format
 - ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
+- ✅ Structure and folds
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ Commands reveal the tool windows
-- ✅ The preview page gets the specification with its data
 - ✅ The mind map page gets every specification
+- ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ Run anything suggests and runs gauge lines
-- ✅ A project that is not trusted runs nothing
 - ✅ The gutter button runs the scenario under it
+- ✅ A project that is not trusted runs nothing
+- ✅ Run anything suggests and runs gauge lines
 - ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
-- ✅ A saved specification updates the tree and the pages
 - ✅ Ai agents read the project over mcp
+- ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
 
 **gauge**
 
-- ✅ The test tree of a real run agrees with gauges reports
 - ✅ A row chosen in the preview is the only row gauge runs
+- ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **languages**
 
-- ✅ Javascript steps of a package and of a shared folder
 - ✅ Ruby steps of a file linked into the step folder
-- ✅ Python steps of a shared folder
 - ✅ Go steps of a package of another module
+- ✅ Python steps of a shared folder
+- ✅ Javascript steps of a package and of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
-- ✅ The libraries are indexed when the ide starts before any specification is opened
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The libraries are indexed when the ide starts before any specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -481,6 +481,16 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 
 ![D12 Steps from outside the step files, in every runner's language](desktop-ide/47-go-library-source.png)
 
+**D13 Vietnamese names typed with separate accent marks**
+
+- ✅ The file keeps its separate marks: the editor shows the text as it is on disk
+- ✅ The Gauge tree names the specification with composed letters
+- ✅ The breadcrumb of the editor names the specification and the scenario with composed letters
+
+Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.
+
+![D13 Vietnamese names typed with separate accent marks](desktop-ide/48-vietnamese-names.png)
+
 ## Pages: preview and mind map
 
 The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`).
@@ -677,6 +687,49 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ Scenario được thu gọn sẵn để bản đồ không quá dày
 - ✅ Còn vài spec khớp, scenario của chúng tự mở ra
 - ✅ Chữ đọc được (tỉ lệ ≥ 0.85)
+- ✅ Không có lỗi script
+
+**M8 Dự án rất lớn (1284 spec, 7200 scenario, tên gõ kiểu macOS)**
+
+- ✅ Đếm đủ 1284 spec / 7200 scenario
+- ✅ Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong
+- ✅ Chỉ 7 đường nối từ dự án, không còn dải 1284 đường
+- ✅ Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)
+- ✅ Tên thư mục và dự án không có dấu rời
+- ✅ Không có lỗi script
+- ✅ `thanh-toan` mở ra 7 thư mục con
+- ✅ `pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
+- ✅ Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời
+- ✅ Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn
+- ✅ Thanh chi tiết ghi đường dẫn thư mục và số spec
+- ✅ Plugin chạy đúng thư mục đó
+- ✅ Chia thành 3 phần theo thứ tự: 1–100, 101–200, 201–276
+- ✅ Trang chỉ vẽ phần quanh khung nhìn: dưới 400 node trên tổng 8484
+- ✅ Vẽ lại trong dưới 2 giây
+- ✅ Không có lỗi script
+- ✅ Phần mới vào khung nhìn được vẽ ngay: có scenario trên màn hình
+- ✅ Số node đang vẽ vẫn nhỏ
+- ✅ Thu nhỏ hết mức (5%): hàng nghìn node là những ô nhỏ, không vẽ chữ (quá nhỏ để đọc)
+- ✅ Bản đồ mở hết cao hơn khung nhìn kể cả ở 5%: trang nói rõ còn phần nằm ngoài
+- ✅ Vẽ trong dưới 3 giây
+- ✅ Tìm không dấu ra tên gõ kiểu macOS: còn 1 spec
+- ✅ Ít kết quả: bỏ tầng thư mục, spec nối thẳng vào dự án
+- ✅ Enter chọn spec đó, đưa vào giữa khung nhìn
+- ✅ Chữ đúng dấu ở node và thanh chi tiết
+- ✅ Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
+- ✅ Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
+- ✅ Không có lỗi script
+- ✅ Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa
+- ✅ Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
+- ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
+- ✅ Lọc xong trong dưới 1 giây
+- ✅ Không có lỗi script
+- ✅ Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu
+
+**P9 Preview của spec có tên gõ kiểu macOS (dấu rời)**
+
+- ✅ File trên đĩa dùng dấu rời (NFD)
+- ✅ Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời
 - ✅ Không có lỗi script
 
 ## Pages: run configuration form

@@ -755,7 +755,7 @@ async function large(browser) {
   await v.page.waitForSelector(".scenario");
   const shownText = await v.page.evaluate(() => document.getElementById("root").innerText);
   const raw = fs.readFileSync(path.join(huge.dir, file), "utf8");
-  scenario("P9", "Preview của spec có tên gõ kiểu macOS (dấu rời)", "Tiêu đề và tên scenario hiện đúng dấu tiếng Việt như trong editor.");
+  scenario("P13", "Preview của spec có tên gõ kiểu macOS (dấu rời)", "Tiêu đề và tên scenario hiện đúng dấu tiếng Việt như trong editor.");
   await step(v, `Mở preview của \`${file}\`.`, [
     ["File trên đĩa dùng dấu rời (NFD)", /[̀-ͯ]/.test(raw), ""],
     ["Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời", shownText.includes("Kiểm tra danh sách Phổ biến Thanh toán 1") && !/[̀-ͯ]/.test(shownText), shownText.slice(0, 80)],

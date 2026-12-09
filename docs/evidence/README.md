@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 125/125 điều kiểm tra đạt.
+**Kết quả:** 162/162 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -406,4 +406,95 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Không có lỗi script
 
    ![M5 bước 2](M5-2-du-an-lon-tim.png)
+
+## M8. Dự án rất lớn (1284 spec, 7200 scenario, tên gõ kiểu macOS)
+
+*Kỳ vọng của người dùng:* Mở ra là thấy dự án gồm những mảng nào, không phải một dải đường nối; đi từ mảng xuống spec bằng vài cú bấm; chữ tiếng Việt đúng dấu.
+
+1. **Thao tác:** Mở mindmap của dự án 1284 spec (cửa sổ 1400×800).
+   - ✅ Đếm đủ 1284 spec / 7200 scenario
+   - ✅ Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong
+   - ✅ Chỉ 7 đường nối từ dự án, không còn dải 1284 đường
+   - ✅ Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)
+   - ✅ Tên thư mục và dự án không có dấu rời
+   - ✅ Không có lỗi script
+
+   ![M8 bước 1](M8-1-mo.png)
+
+2. **Thao tác:** Bấm nút số của thư mục `thanh-toan`, rồi của `pho-bien`.
+   - ✅ `thanh-toan` mở ra 7 thư mục con
+   - ✅ `pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
+   - ✅ Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời
+   - ✅ Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn
+
+   ![M8 bước 2](M8-2-mo-thu-muc.png)
+
+3. **Thao tác:** Bấm vào thư mục `pho-bien`, rồi **▶ Run** ở thanh chi tiết.
+   - ✅ Thanh chi tiết ghi đường dẫn thư mục và số spec
+   - ✅ Plugin chạy đúng thư mục đó
+
+   ![M8 bước 3](M8-3-chay-thu-muc.png)
+
+4. **Thao tác:** Mở thư mục `chua-phan-loai` (276 spec nằm cạnh nhau trong một thư mục).
+   - ✅ Chia thành 3 phần theo thứ tự: 1–100, 101–200, 201–276
+
+   ![M8 bước 4](M8-4-thu-muc-phang.png)
+
+5. **Thao tác:** Bấm **Expand all** (mở cả 1284 spec và mọi scenario).
+   - ✅ Trang chỉ vẽ phần quanh khung nhìn: dưới 400 node trên tổng 8484
+   - ✅ Vẽ lại trong dưới 2 giây
+   - ✅ Không có lỗi script
+
+   ![M8 bước 5](M8-5-mo-het.png)
+
+6. **Thao tác:** Cuộn xuống 28 800 px bằng bánh xe chuột.
+   - ✅ Phần mới vào khung nhìn được vẽ ngay: có scenario trên màn hình
+   - ✅ Số node đang vẽ vẫn nhỏ
+
+   ![M8 bước 6](M8-6-cuon.png)
+
+7. **Thao tác:** Bấm **Fit** (cả bản đồ đã mở hết trong một khung nhìn).
+   - ✅ Thu nhỏ hết mức (5%): hàng nghìn node là những ô nhỏ, không vẽ chữ (quá nhỏ để đọc)
+   - ✅ Bản đồ mở hết cao hơn khung nhìn kể cả ở 5%: trang nói rõ còn phần nằm ngoài
+   - ✅ Vẽ trong dưới 3 giây
+
+   ![M8 bước 7](M8-7-fit-mo-het.png)
+
+8. **Thao tác:** Bấm **Collapse all**, gõ `nguon tien vi tra sau 7` (không dấu), Enter.
+   - ✅ Tìm không dấu ra tên gõ kiểu macOS: còn 1 spec
+   - ✅ Ít kết quả: bỏ tầng thư mục, spec nối thẳng vào dự án
+   - ✅ Enter chọn spec đó, đưa vào giữa khung nhìn
+   - ✅ Chữ đúng dấu ở node và thanh chi tiết
+
+   ![M8 bước 8](M8-8-tim.png)
+
+9. **Thao tác:** Gõ `thanh toan` (288 spec khớp), Enter hai lần.
+   - ✅ Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
+   - ✅ Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
+   - ✅ Không có lỗi script
+
+   ![M8 bước 9](M8-9-tim-nhieu.png)
+
+10. **Thao tác:** Xoá ô tìm. Dự án có 7246 tag (mỗi scenario một mã TC). Gõ `tc-4321` vào ô tìm tag, bấm tag đó.
+   - ✅ Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa
+   - ✅ Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
+   - ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
+   - ✅ Lọc xong trong dưới 1 giây
+   - ✅ Không có lỗi script
+
+   ![M8 bước 10](M8-10-nhieu-tag.png)
+
+11. **Thao tác:** Xoá ô tìm, **Export ▾ → SVG**.
+   - ✅ Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu
+
+## P13. Preview của spec có tên gõ kiểu macOS (dấu rời)
+
+*Kỳ vọng của người dùng:* Tiêu đề và tên scenario hiện đúng dấu tiếng Việt như trong editor.
+
+1. **Thao tác:** Mở preview của `specs/thanh-toan/pho-bien/s00.spec`.
+   - ✅ File trên đĩa dùng dấu rời (NFD)
+   - ✅ Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời
+   - ✅ Không có lỗi script
+
+   ![P13 bước 1](P13-1-dau-tieng-viet.png)
 

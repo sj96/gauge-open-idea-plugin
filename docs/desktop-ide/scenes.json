@@ -246,5 +246,14 @@
     "did": "**Go** — hold **Ctrl** and click the step."
    }
   ]
+ },
+ {
+  "title": "D13 Vietnamese names typed with separate accent marks",
+  "pictures": [
+   {
+    "file": "48-vietnamese-names.png",
+    "did": "Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window."
+   }
+  ]
  }
 ]
