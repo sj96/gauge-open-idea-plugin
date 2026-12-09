@@ -350,14 +350,14 @@ async function modes(browser) {
 }
 
 /** A project of `count` specifications, to see how the map holds up. */
-function bigProject(count) {
+function bigProject(count, manyTags = 0) {
   const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "gauge-big-"));
   fs.mkdirSync(path.join(dir, "specs"));
   fs.writeFileSync(path.join(dir, "manifest.json"), '{"Language": "java"}');
   const areas = ["Đơn hàng", "Kho", "Khách hàng", "Báo cáo", "Thanh toán", "Vận chuyển"];
   const tags = ["smoke", "regression", "api", "ui", "slow", "payment"];
   for (let i = 0; i < count; i++) {
-    let text = `# ${areas[i % areas.length]} ${i + 1}\ntags: ${tags[i % 3]}\n\n`;
+    let text = `# ${areas[i % areas.length]} ${i + 1}\ntags: ${tags[i % 3]}${manyTags ? `, nhóm-${(i % (manyTags - 6)) + 1}` : ""}\n\n`;
     for (let j = 0; j < (i % 5) + 2; j++) text += `## Trường hợp ${j + 1} của ${areas[i % areas.length].toLowerCase()} ${i + 1}\ntags: ${tags[3 + ((i + j) % 3)]}\n* Bước ${j}\n\n`;
     fs.writeFileSync(path.join(dir, "specs", `s${String(i).padStart(3, "0")}.spec`), text);
   }
@@ -614,33 +614,37 @@ async function large(browser) {
 
   scenario("M8", `Dự án rất lớn (${huge.specs} spec, ${huge.scenarios} scenario, tên gõ kiểu macOS)`, "Mở ra là thấy dự án gồm những mảng nào, không phải một dải đường nối; đi từ mảng xuống spec bằng vài cú bấm; chữ tiếng Việt đúng dấu.");
   let counts = await text(v, ".counts");
+  const folderNames = await page.locator(".node.folder text").allTextContents();
+  const foldTexts = await page.locator(".fold text").allTextContents();
+  const links = await count(".link");
   await step(v, `Mở mindmap của dự án ${huge.specs} spec (cửa sổ 1400×800).`, [
     [`Đếm đủ ${huge.specs} spec / ${huge.scenarios} scenario`, counts.includes(`${huge.specs} of ${huge.specs}`) && counts.includes(`${huge.scenarios} of ${huge.scenarios}`), counts],
-    ["Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong", (await count(".node.folder")) === 7 && (await page.locator(".fold text").allTextContents()).join(" ") === "276 168 168 168 168 168 168", (await page.locator(".fold text").allTextContents()).join(" ")],
-    ["Chỉ 7 đường nối từ dự án, không còn dải 1284 đường", (await count(".link")) === 7, String(await count(".link"))],
-    ["Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)", (await scale()) >= 0.85 && !(await page.locator(".stage.clipped").count()), String(await scale())],
+    ["Dưới dự án là một cấp thư mục, tên theo đường dẫn `cha/con` (bỏ `specs/` chung), mỗi thư mục ghi số spec (24)", folderNames.length > 10 && folderNames.includes("thanh-toan/han-muc") && folderNames.every((n) => n.split("/").length <= 2) && foldTexts.includes("24"), `${folderNames.slice(0, 3).join(", ")} · ${foldTexts.slice(0, 3).join(" ")}`],
+    ["43 thư mục → 43 đường nối từ dự án, không còn dải 1284 đường", links === 43, `${links} links`],
+    ["Chữ đọc được (tỉ lệ ≥ 0.85)", (await scale()) >= 0.85, String(await scale())],
     ["Tên thư mục và dự án không có dấu rời", (await marks()) === 0, String(await marks())],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "mo");
   console.log(`  (first draw after ${took} ms, bridge included)`);
 
   const foldOf = (name) => page.locator(".node.folder", { hasText: name }).locator("xpath=following-sibling::*[1]");
-  await foldOf("thanh-toan").click();
-  const flows = await count(".node.folder");
-  await foldOf("pho-bien").click();
+  // To the folder, as a user would: the wheel.
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 60 && !(await page.locator(".node.folder", { hasText: "thanh-toan/pho-bien" }).count()); i++) await page.mouse.wheel(0, 200);
+  await frame();
+  await foldOf("thanh-toan/pho-bien").click();
   const specNames = await page.locator(".node.spec text").allTextContents();
-  await step(v, "Bấm nút số của thư mục `thanh-toan`, rồi của `pho-bien`.", [
-    ["`thanh-toan` mở ra 7 thư mục con", flows === 14, String(flows)],
-    ["`pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)", specNames.length === 24 && (await count(".node.scenario")) === 0, String(specNames.length)],
+  await step(v, "Cuộn tới thư mục `thanh-toan/pho-bien`, bấm nút số của nó.", [
+    ["`thanh-toan/pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)", specNames.length === 24 && (await count(".node.scenario")) === 0, String(specNames.length)],
     ["Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời", specNames[0].startsWith("Kiểm tra danh sách Phổ biến") && (await marks()) === 0, specNames[0]],
-    ["Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn", await page.locator(".node.folder", { hasText: "pho-bien" }).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top > 100 && r.bottom < 800 && r.left > 0; }), ""],
+    ["Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn", await page.locator(".node.folder", { hasText: "thanh-toan/pho-bien" }).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top > 100 && r.bottom < 800 && r.left > 0; }), ""],
   ], "mo-thu-muc");
 
-  await page.locator(".node.folder", { hasText: "pho-bien" }).click();
+  await page.locator(".node.folder", { hasText: "thanh-toan/pho-bien" }).click();
   const folderDetail = await text(v, ".detail");
   await page.locator(".detail .btn.run").click();
   const ran = await last(v);
-  await step(v, "Bấm vào thư mục `pho-bien`, rồi **▶ Run** ở thanh chi tiết.", [
+  await step(v, "Bấm vào thư mục `thanh-toan/pho-bien`, rồi **▶ Run** ở thanh chi tiết.", [
     ["Thanh chi tiết ghi đường dẫn thư mục và số spec", folderDetail.includes("specs/thanh-toan/pho-bien") && folderDetail.includes("24 specifications") && !folderDetail.includes("null"), folderDetail],
     ["Plugin chạy đúng thư mục đó", ran.includes("gauge run") && ran.includes("specs/thanh-toan/pho-bien") && !ran.includes(".spec"), ran],
   ], "chay-thu-muc");
@@ -717,7 +721,7 @@ async function large(browser) {
   await frame();
   const second = await text(v, ".detail .name");
   await step(v, "Gõ `thanh toan` (288 spec khớp), Enter hai lần.", [
-    ["Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp", counts.startsWith("288 of") && closedFolders === 6, `${counts}; ${closedFolders} folders`],
+    ["Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp", counts.startsWith("288 of") && closedFolders >= 5, `${counts}; ${closedFolders} folders`],
     ["Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế", first.includes("Thanh toán bằng nguồn tiền Chuyển tiền 1") && second !== first && (await inView(".node.sel")), `${first} → ${second}`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "tim-nhieu");
@@ -734,8 +738,8 @@ async function large(browser) {
   counts = await text(v, ".counts");
   const tagged = await page.locator(".node.scenario text").allTextContents();
   await step(v, `Xoá ô tìm. Dự án có ${huge.scenarios + 46} tag (mỗi scenario một mã TC). Gõ \`tc-4321\` vào ô tìm tag, bấm tag đó.`, [
-    ["Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa", chips === 60 && /\+7186 more/.test(moreNote), `${chips} chips; ${moreNote}`],
-    ["Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra", foundChips.some((c) => c.startsWith("TC-4321")) && foundChips.length <= 60, foundChips.slice(0, 3).join(" | ")],
+    ["Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`", chips === 61 && /\+7186 more/.test(moreNote), `${chips} chips; ${moreNote}`],
+    ["Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra", foundChips.some((c) => c.startsWith("TC-4321")) && foundChips.length <= 61, foundChips.slice(0, 3).join(" | ")],
     ["Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn", counts.startsWith("1 of") && counts.includes("· 1 of") && tagged.length === 1, `${counts}; ${tagged.join(" | ")}`],
     ["Lọc xong trong dưới 1 giây", tagMs < 1000, `${tagMs} ms`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
@@ -749,6 +753,32 @@ async function large(browser) {
     ["Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu", (svgText.match(/<text/g) ?? []).length >= 7 && !/[̀-ͯ]/.test(svgText), `${(svgText.match(/<text/g) ?? []).length} texts`],
   ]);
   await v.close();
+
+  const tagProject = bigProject(240, 110);
+  v = await openPage(browser, { view: "mindmap", project: tagProject, width: 1400, height: 600 });
+  await v.page.waitForSelector(".node.folder, .node.spec");
+  scenario("M9", "Dự án có hơn 100 tag", "Thấy ngay các tag dùng nhiều; cần thì xem hết hoặc gõ tìm; thanh tag không chiếm chỗ của bản đồ.");
+  const bar = () => v.page.evaluate(() => ({ chips: document.querySelectorAll(".tagbar .tag:not(.more)").length, more: document.querySelector(".tagbar .more")?.textContent ?? "", height: Math.round(document.querySelector(".tagbar").getBoundingClientRect().height), map: Math.round(document.querySelector("svg.map").getBoundingClientRect().height) }));
+  const few = await bar();
+  await step(v, "Mở mindmap của dự án 240 spec, 110 tag.", [
+    ["Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`", few.chips === 60 && few.more.includes("+50 more") && (await v.page.locator(".tagfind").count()) === 1, JSON.stringify(few)],
+    ["Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ", few.height <= 70 && few.map >= 450, JSON.stringify(few)],
+  ], "100-tag");
+  await v.page.click(".tagbar .more");
+  const every = await bar();
+  await step(v, "Bấm **+50 more**.", [
+    ["Hiện đủ 110 tag, có nút `Show fewer`", every.chips === 110 && every.more.includes("Show fewer"), JSON.stringify(every)],
+    ["Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ", every.height <= 150 && every.map >= 380, JSON.stringify(every)],
+  ], "100-tag-het");
+  await v.page.fill(".tagfind", "nhom-77");
+  await v.page.locator(".tagbar .tag", { hasText: "nhóm-77" }).first().click();
+  const oneTag = await text(v, ".counts");
+  await step(v, "Gõ `nhom-77` (không dấu) vào ô tìm tag, bấm tag `nhóm-77`.", [
+    ["Bản đồ còn các spec có tag đó", /^[1-9]\d* of 240/.test(oneTag) && (await v.page.locator(".node.spec").count()) > 0, oneTag],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "100-tag-loc");
+  await v.close();
+  fs.rmSync(tagProject, { recursive: true, force: true });
 
   const file = "specs/thanh-toan/pho-bien/s00.spec";
   v = await openPage(browser, { view: "preview", project: huge.dir, editor: file, width: 640, height: 500 });

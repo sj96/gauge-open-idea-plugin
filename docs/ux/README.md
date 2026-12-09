@@ -268,10 +268,11 @@ Người dùng báo với dự án 1284 spec / 7485 scenario: mind map là một
 
 | Người dùng muốn | Thao tác thật | Giao diện |
 | --- | --- | --- |
-| Mở ra biết dự án gồm những mảng nào. | Nhìn, chưa bấm gì. | Trên 150 spec: dưới dự án là thư mục (bỏ thư mục chung như `specs/`, gộp chuỗi thư mục chỉ có một con), mỗi thư mục ghi số spec. Thư mục có hơn 150 spec nằm cạnh nhau được chia phần theo thứ tự. |
+| Mở ra biết dự án gồm những mảng nào. | Nhìn, chưa bấm gì. | Trên 150 spec: dưới dự án là **một cấp** thư mục, tên theo đường dẫn `cha/con` (bỏ thư mục chung như `specs/`), mỗi thư mục ghi số spec. Thư mục có hơn 150 spec nằm cạnh nhau được chia phần theo thứ tự. (Bản đầu chia thư mục thành nhiều cấp node; người dùng yêu cầu một cấp với tên `cha/con`: ít cú bấm hơn, đọc một lần là biết ở đâu.) |
 | Đi tới một spec. | Bấm nút số của thư mục, hoặc gõ tìm rồi Enter. | Thư mục vừa bấm đứng yên tại chỗ; Enter mở thư mục chứa kết quả và đưa nó vào giữa. Ít kết quả (≤ 150 spec) thì bỏ tầng thư mục. |
 | Chạy cả một mảng. | Bấm thư mục → ▶ Run. | `gauge run <thư mục>`. |
 | Mở hết vẫn dùng được. | Expand all, cuộn, thu nhỏ. | Chỉ vẽ phần quanh khung nhìn; dưới 30% thì node là ô không chữ. |
+| Lọc theo tag khi có 100 tag trở lên. | Nhìn thanh tag, bấm, hoặc gõ tìm. | 60 tag dùng nhiều nhất; nút **+N more** ở đầu hiện hết (tối đa ~5 hàng rồi cuộn); ô tìm tag lọc trên toàn bộ, không cần dấu. |
 | Chữ đúng dấu. | Không làm gì. | Tên được hiển thị ở dạng dựng sẵn (NFC); file không bị sửa. |
 
-Đánh giá lại ở góc người dùng (ảnh `docs/evidence/M8-*.png`, `P13-*.png`): mở ra thấy 7 thư mục với số spec, hai cú bấm tới 24 spec đọc được tên. Còn hạn chế: mở hết 8 484 node rồi bấm **Fit** thì bản đồ cao hơn khung nhìn kể cả ở mức thu nhỏ nhất (5%), trang báo còn phần nằm ngoài; ở mức đó chỉ thấy hình dáng, không đọc được gì. Trong cửa sổ OpenIDEA thật chưa có dự án cỡ này để chụp: bằng chứng cho dự án lớn là trang thật chạy trong Chromium với mã plugin thật.
+Đánh giá lại ở góc người dùng (ảnh `docs/evidence/M8-*.png`, `P13-*.png`): mở ra thấy các thư mục `cha/con` với số spec, một cú bấm tới 24 spec đọc được tên; với 43 thư mục bản đồ cao hơn khung nhìn nên phải cuộn hoặc gõ tìm (ảnh `M9-*.png` cho dự án 110 tag). Còn hạn chế: mở hết 8 484 node rồi bấm **Fit** thì bản đồ cao hơn khung nhìn kể cả ở mức thu nhỏ nhất (5%), trang báo còn phần nằm ngoài; ở mức đó chỉ thấy hình dáng, không đọc được gì. Trong cửa sổ OpenIDEA thật chưa có dự án cỡ này để chụp: bằng chứng cho dự án lớn là trang thật chạy trong Chromium với mã plugin thật.

@@ -152,6 +152,11 @@ input {
   max-height: 52px;
   overflow: auto;
 }
+/* Every tag, asked for: more rows before the bar scrolls. */
+.tagbar.all .tags {
+  max-height: 132px;
+}
+
 .tag {
   border: 1px solid var(--border);
   background: var(--bg-elevated);
@@ -528,4 +533,9 @@ svg.map.dragging {
 .stage[data-look="branches"] .node.sel rect.box {
   stroke-width: 2.5;
   fill: color-mix(in srgb, var(--branch) 30%, var(--bg));
+}
+.tag.more {
+  border-style: dashed;
+  color: var(--fg-muted);
+  cursor: pointer;
 }

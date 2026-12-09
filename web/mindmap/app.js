@@ -19,6 +19,7 @@
     all: false, // every chosen tag, not any of them
     tagQuery: "",
     showTags: true,
+    allTags: false, // the tag bar shows every tag, not the most used ones
     look: "ide", // the theme of the map: the IDE's colours, or one of LOOKS
     folded: new Map(), // node id → closed by the user
     foldAll: null, // Expand all (false) or Collapse all (true), until the user opens or closes a node
@@ -200,7 +201,7 @@
 
   const SIZES = {
     root: { h: 38, pad: 16, font: 14, weight: 600, max: 240 },
-    folder: { h: 30, pad: 12, font: 13, weight: 600, max: 320 },
+    folder: { h: 30, pad: 12, font: 13, weight: 600, max: 420 },
     spec: { h: 30, pad: 12, font: 13, weight: 600, max: 320 },
     scenario: { h: 24, pad: 10, font: 12, weight: 400, max: 380 },
   };
@@ -240,7 +241,13 @@
 
   const label = (kind, name, tags) => {
     const size = SIZES[kind];
-    const text = cut(name || "—", size, size.max);
+    let text = cut(name || "—", size, size.max);
+    if (kind === "folder" && text !== name && name.includes("/")) {
+      // Of a path too long, the end says which folder it is: …/payment/refund.
+      const parts = name.split("/");
+      while (parts.length > 1 && measure(`…/${parts.join("/")}`, size) > size.max) parts.shift();
+      text = cut(`…/${parts.join("/")}`, size, size.max);
+    }
     let width = measure(text, size);
     let shownTags = "";
     if (state.showTags && tags?.length) {
@@ -298,32 +305,36 @@
         at.specs.push(entry);
       }
       const only = (dir) => (dir.dirs.size === 1 && !dir.specs.length ? dir.dirs.values().next().value : null);
-      const inside = (dir) => {
-        const folders = [...dir.dirs.values()].map((child) => {
-          // A folder that holds one folder and nothing else is one node: checkout/payment.
-          let name = child.name;
-          for (let next = only(child); next; next = only(child)) {
-            child = next;
-            name += `/${child.name}`;
-          }
-          // Where the folder is on disk: the file of one of its specifications without its path.
-          const base = child.base.file.slice(0, child.base.file.length - child.base.path.length);
-          return folderItem(`dir:${project.root}:${child.rel}`, name, child.rel, `${base}${child.rel}`, inside(child));
-        });
-        const all = [...folders, ...dir.specs.map(specItem)];
+      // More side by side than can be read: in parts, by their order.
+      const parted = (all, rel) => {
         if (all.length <= GROUP) return all;
-        // Hundreds of folders or specifications side by side: in parts, by their order.
         const parts = [];
         for (let i = 0; i < all.length; i += PART) {
           const slice = all.slice(i, i + PART);
-          const name = t(slice.every((item) => item.kind === "spec") ? "Specifications {0}–{1}" : "{0}–{1}", i + 1, i + slice.length);
-          parts.push(folderItem(`part:${project.root}:${dir.rel}:${i}`, name, `${dir.rel || "."} · ${slice[0].name} … ${slice[slice.length - 1].name}`, null, slice));
+          const name = t(slice.every((item) => item.kind === "spec") ? "Specifications {0}–{1}" : "Folders {0}–{1}", i + 1, i + slice.length);
+          parts.push(folderItem(`part:${project.root}:${rel}:${i}`, name, `${rel || "."} · ${slice[0].name} … ${slice[slice.length - 1].name}`, null, slice));
         }
         return parts;
       };
       // What every specification is under (specs/) says nothing: the map starts below it.
       let start = top;
       for (let next = only(start); next; next = only(start)) start = next;
+      // One level of folders, each named by its path (payment/refund): a folder is one node
+      // beside the project, however deep it is, and holds the specifications directly in it.
+      const folders = [];
+      const walk = (dir) => {
+        for (const child of dir.dirs.values()) {
+          if (child.specs.length) {
+            const name = start.rel ? child.rel.slice(start.rel.length + 1) : child.rel;
+            // Where the folder is on disk: the file of one of its specifications without its path.
+            const base = child.base.file.slice(0, child.base.file.length - child.base.path.length);
+            folders.push(folderItem(`dir:${project.root}:${child.rel}`, name, child.rel, `${base}${child.rel}`, parted(child.specs.map(specItem), child.rel)));
+          }
+          walk(child);
+        }
+      };
+      walk(start);
+      const inside = () => parted([...folders, ...start.specs.map(specItem)], start.rel);
       return { ...rootItem, children: inside(start) };
     });
   };
@@ -819,7 +830,7 @@
       .filter(([tag]) => state.tags.has(tag) || !needle || fold(tag).includes(needle))
       .sort((a, b) => Number(state.tags.has(b[0])) - Number(state.tags.has(a[0])));
     // The chosen tags first, then the most used ones.
-    const some = matching.slice(0, Math.max(TAGS_SHOWN, state.tags.size));
+    const some = state.allTags ? matching : matching.slice(0, Math.max(TAGS_SHOWN, state.tags.size));
     const more = matching.length - some.length;
     const chips = some
       .map(([tag, count]) =>
@@ -840,7 +851,7 @@
       );
     return h(
       "div",
-      { class: "tagbar" },
+      { class: `tagbar${state.allTags ? " all" : ""}` },
       h("span", { class: "label" }, t("Tags")),
       tags.length > 12
         ? h("input", {
@@ -859,9 +870,15 @@
       h(
         "div",
         { class: "tags" },
-        chips.length ? chips : h("span", { class: "label" }, tags.length ? t("No tag matches.") : t("No tags in this project.")),
-        more > 0 ? h("span", { class: "label more" }, t("+{0} more: type to find", more)) : null,
-      ),
+        // First, where it is seen: the bar scrolls after two rows.
+        more > 0
+          ? h("button", { class: "tag more", title: t("Show every tag; or type in the box to find one"), onclick: () => ((state.allTags = true), render()) }, t("+{0} more", more))
+          : null,
+        state.allTags && matching.length > TAGS_SHOWN
+          ? h("button", { class: "tag more", onclick: () => ((state.allTags = false), render()) }, t("Show fewer"))
+          : null,
+
+        chips.length ? chips : h("span", { class: "label" }, tags.length ? t("No tag matches.") : t("No tags in this project.")),      ),
       h(
         "span",
         { class: "seg" },
