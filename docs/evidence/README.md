@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 162/162 điều kiểm tra đạt.
+**Kết quả:** 167/167 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -413,23 +413,22 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 1. **Thao tác:** Mở mindmap của dự án 1284 spec (cửa sổ 1400×800).
    - ✅ Đếm đủ 1284 spec / 7200 scenario
-   - ✅ Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong
-   - ✅ Chỉ 7 đường nối từ dự án, không còn dải 1284 đường
-   - ✅ Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)
+   - ✅ Dưới dự án là một cấp thư mục, tên theo đường dẫn `cha/con` (bỏ `specs/` chung), mỗi thư mục ghi số spec (24)
+   - ✅ 43 thư mục → 43 đường nối từ dự án, không còn dải 1284 đường
+   - ✅ Chữ đọc được (tỉ lệ ≥ 0.85)
    - ✅ Tên thư mục và dự án không có dấu rời
    - ✅ Không có lỗi script
 
    ![M8 bước 1](M8-1-mo.png)
 
-2. **Thao tác:** Bấm nút số của thư mục `thanh-toan`, rồi của `pho-bien`.
-   - ✅ `thanh-toan` mở ra 7 thư mục con
-   - ✅ `pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
+2. **Thao tác:** Cuộn tới thư mục `thanh-toan/pho-bien`, bấm nút số của nó.
+   - ✅ `thanh-toan/pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
    - ✅ Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời
    - ✅ Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn
 
    ![M8 bước 2](M8-2-mo-thu-muc.png)
 
-3. **Thao tác:** Bấm vào thư mục `pho-bien`, rồi **▶ Run** ở thanh chi tiết.
+3. **Thao tác:** Bấm vào thư mục `thanh-toan/pho-bien`, rồi **▶ Run** ở thanh chi tiết.
    - ✅ Thanh chi tiết ghi đường dẫn thư mục và số spec
    - ✅ Plugin chạy đúng thư mục đó
 
@@ -476,7 +475,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    ![M8 bước 9](M8-9-tim-nhieu.png)
 
 10. **Thao tác:** Xoá ô tìm. Dự án có 7246 tag (mỗi scenario một mã TC). Gõ `tc-4321` vào ô tìm tag, bấm tag đó.
-   - ✅ Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa
+   - ✅ Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`
    - ✅ Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
    - ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
    - ✅ Lọc xong trong dưới 1 giây
@@ -486,6 +485,28 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 11. **Thao tác:** Xoá ô tìm, **Export ▾ → SVG**.
    - ✅ Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu
+
+## M9. Dự án có hơn 100 tag
+
+*Kỳ vọng của người dùng:* Thấy ngay các tag dùng nhiều; cần thì xem hết hoặc gõ tìm; thanh tag không chiếm chỗ của bản đồ.
+
+1. **Thao tác:** Mở mindmap của dự án 240 spec, 110 tag.
+   - ✅ Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`
+   - ✅ Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ
+
+   ![M9 bước 1](M9-1-100-tag.png)
+
+2. **Thao tác:** Bấm **+50 more**.
+   - ✅ Hiện đủ 110 tag, có nút `Show fewer`
+   - ✅ Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ
+
+   ![M9 bước 2](M9-2-100-tag-het.png)
+
+3. **Thao tác:** Gõ `nhom-77` (không dấu) vào ô tìm tag, bấm tag `nhóm-77`.
+   - ✅ Bản đồ còn các spec có tag đó
+   - ✅ Không có lỗi script
+
+   ![M9 bước 3](M9-3-100-tag-loc.png)
 
 ## P13. Preview của spec có tên gõ kiểu macOS (dấu rời)
 
