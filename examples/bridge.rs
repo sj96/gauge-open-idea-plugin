@@ -25,6 +25,10 @@ fn add(host: &MockHost, root: &Path, dir: &Path) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
+            // The IDE knows a folder from a file: running a folder asks it.
+            if let Ok(rel) = path.strip_prefix(root) {
+                host.add_dir(&rel.to_string_lossy().replace('\\', "/"));
+            }
             add(host, root, &path);
         } else if let (Ok(rel), Ok(text)) = (path.strip_prefix(root), std::fs::read_to_string(&path)) {
             host.add_file(&rel.to_string_lossy().replace('\\', "/"), &text);

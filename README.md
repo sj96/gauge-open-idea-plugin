@@ -57,7 +57,7 @@ Open it with **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), or **O
 
 ### Mind map
 
-An overview of the project: specifications and their scenarios, searchable by name and filterable by tag. Run from any node, switch themes, and export the map as PNG or SVG.
+An overview of the project: specifications and their scenarios, searchable by name and filterable by tag. Run from any node, switch themes, and export the map as PNG or SVG. Large projects (more than 150 specifications) are shown by folder, and only the part in view is drawn.
 
 ![The mind map](docs/desktop-ide/26-mind-map.png)
 

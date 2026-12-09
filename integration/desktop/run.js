@@ -1091,6 +1091,47 @@ async function main() {
         `${lang.id}-library-source`,
       );
     }
+
+    // ------------------------------------------------------------ D13
+    heading(
+      "D13",
+      "Vietnamese names typed with separate accent marks",
+      "Files written on macOS keep accents as separate marks (Unicode NFD: `ê` + `́` for `ế`). The editor's font puts them on the letter; the fonts of the rest of the window drew them beside it. What the plugin names for the IDE (the breadcrumb and structure of the editor, the Gauge tree) is given composed; the file is not changed.",
+    );
+    {
+      const root = path.join(WORK, "vi-shop");
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.mkdirSync(path.join(root, "specs"), { recursive: true });
+      fs.writeFileSync(path.join(root, "manifest.json"), '{"Language": "java", "Plugins": []}');
+      const spec = "# Kiểm tra danh sách Phổ biến\n\n## Thanh toán bằng nguồn tiền\n* Chọn điểm đến\n\n## Chọn điểm đến\n* Thanh toán bằng nguồn tiền\n";
+      fs.writeFileSync(path.join(root, "specs", "pho-bien.spec"), spec.normalize("NFD"));
+      await s.end();
+      s = await Session.start(DRIVER, APP, [root]);
+      await s.wait("body", "vi-shop", 60000);
+      await s.clickText("Trust Project").catch(() => {});
+      await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+      await openFile(s, ["specs"], "pho-bien.spec");
+      const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.normalize('NFC').startsWith('* Thanh toán')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];");
+      await s.clickAt(at[0], at[1]);
+      await openPane(s, "specs");
+      await until("the specification in the Gauge tree", async () => (await text(s, pane("specs"))).normalize("NFC").includes("Phổ biến"), 30000).catch(() => {});
+      await sleep(1500);
+      // Everything the window shows outside the text of the editor, which is the file as it is.
+      const outside = await s.run("const copy = document.body.cloneNode(true); for (const e of copy.querySelectorAll('.cm-content')) e.remove(); return copy.textContent;");
+      const tree = await text(s, pane("specs"));
+      const editor = await text(s, ".cm-content");
+      const loose = (value) => /[̀-ͯ]/.test(value);
+      await step(
+        s,
+        "Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.",
+        [
+          ["The file keeps its separate marks: the editor shows the text as it is on disk", loose(editor), editor.slice(0, 40)],
+          ["The Gauge tree names the specification and its scenarios with composed letters", tree.includes("Kiểm tra danh sách Phổ biến") && tree.includes("Thanh toán bằng nguồn tiền") && !loose(tree), tree.slice(0, 200)],
+          ["The breadcrumb of the editor names the scenario with composed letters", outside.includes("Chọn điểm đến") && !loose(outside.replace(/pho-bien\.spec/g, "")), [...outside.matchAll(/.{0,12}[̀-ͯ].{0,6}/g)].map((m) => m[0]).slice(0, 4).join(" | ") || "no scenario name outside the editor"],
+        ],
+        "vietnamese-names",
+      );
+    }
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

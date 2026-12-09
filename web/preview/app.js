@@ -37,7 +37,9 @@
     }
     for (const child of children.flat(Infinity)) {
       if (child == null || child === false) continue;
-      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+      // Shown with one character for each letter: accents kept as separate marks ("ê" + "́",
+      // as macOS types them) are drawn beside the letter by the fonts of the IDE.
+      el.append(child.nodeType ? child : document.createTextNode(String(child).normalize("NFC")));
     }
     return el;
   };

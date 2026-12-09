@@ -13,6 +13,7 @@ use crate::preview;
 use crate::project::{GaugeProject, JarFacts, Kind, Located, RunnerFacts, Used, Workspace};
 use crate::run::{self, Results};
 use crate::runner::{self, Job, Outcome};
+use crate::shown::shown;
 use openidea_plugin::diagnostics::DiagnosticsProvider;
 use openidea_plugin::host::Command;
 use openidea_plugin::hover::{Hover, HoverProvider};
@@ -1598,7 +1599,7 @@ impl RunAnything for Gauge {
                 let specs = located.gauge.specs().filter(|(file, _)| file.to_lowercase().contains(&wanted));
                 items.extend(specs.take(60).map(|(file, spec)| RunAnythingItem {
                     label: format!("gauge run {file}"),
-                    detail: Some(spec.heading.clone()),
+                    detail: Some(shown(&spec.heading).into_owned()),
                     line: None,
                 }));
             }
@@ -1688,7 +1689,7 @@ impl RunConfigurationCompletion for Gauge {
                     .map(|d| item(d, "Directory")),
             );
             let specs = gauge.specs().filter(|(file, _)| file.to_lowercase().contains(&word));
-            out.extend(specs.take(80).map(|(file, spec)| item(file, &spec.heading)));
+            out.extend(specs.take(80).map(|(file, spec)| item(file, &shown(&spec.heading))));
             out.extend(
                 gauge.tags().iter().filter(|t| t.to_lowercase().starts_with(&word)).take(40).map(|t| item(t, "Tag")),
             );
@@ -1766,7 +1767,8 @@ impl Views for Gauge {
                 let key = format!("spec:{}", gauge.absolute(file));
                 let name = paths::name(file);
                 let label = if spec.heading.is_empty() { name } else { spec.heading.as_str() };
-                let mut item = TreeItem::new(&key, label).icon(SPEC_ICON).detail(name).expandable(false);
+                let mut item =
+                    TreeItem::new(&key, &crate::shown::shown(label)).icon(SPEC_ICON).detail(name).expandable(false);
                 let dir = paths::parent(file);
                 let folder = if shown(dir) { Some(dir) } else { holder(dir) };
                 if let Some(up) = folder.map(dir_key).or_else(|| parent.clone()) {
@@ -1777,7 +1779,8 @@ impl Views for Gauge {
                     scenarios += 1;
                     let own = format!("scenario:{}:{}", gauge.absolute(file), scenario.line);
                     let tags = scenario.tags.join(", ");
-                    let mut item = TreeItem::new(&own, &scenario.heading).icon("run").parent(&key);
+                    let mut item =
+                        TreeItem::new(&own, &crate::shown::shown(&scenario.heading)).icon("run").parent(&key);
                     if !tags.is_empty() {
                         item = item.detail(&tags);
                     }

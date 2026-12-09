@@ -57,7 +57,7 @@ Mở bằng **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), hoặc 
 
 ### Mind map
 
-Toàn cảnh dự án: các specification và scenario của chúng, tìm theo tên và lọc theo tag. Chạy từ bất kỳ node nào, đổi theme, và xuất bản đồ thành PNG hoặc SVG.
+Toàn cảnh dự án: các specification và scenario của chúng, tìm theo tên và lọc theo tag. Chạy từ bất kỳ node nào, đổi theme, và xuất bản đồ thành PNG hoặc SVG. Dự án lớn (trên 150 specification) được hiển thị theo thư mục, và chỉ phần trong khung nhìn được vẽ.
 
 ![Mind map](docs/desktop-ide/26-mind-map.png)
 

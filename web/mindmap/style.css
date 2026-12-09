@@ -262,6 +262,15 @@ svg.map.dragging {
   fill: var(--fg-strong);
   font-weight: 600;
 }
+.node.folder rect.box {
+  fill: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  stroke: color-mix(in srgb, var(--accent) 55%, var(--border));
+  stroke-width: 1.5;
+}
+.node.folder text {
+  fill: var(--fg-strong);
+  font-weight: 600;
+}
 .node.scenario rect.box {
   fill: var(--bg);
 }
@@ -292,7 +301,7 @@ svg.map.dragging {
 .node .run path {
   fill: #fff;
 }
-.fold circle {
+.fold .knob {
   fill: var(--bg);
   stroke: color-mix(in srgb, var(--accent) 55%, var(--border));
   stroke-width: 1.5;
@@ -307,7 +316,7 @@ svg.map.dragging {
 .fold {
   cursor: pointer;
 }
-.fold:hover circle {
+.fold:hover .knob {
   fill: var(--bg-hover);
 }
 
@@ -481,7 +490,8 @@ svg.map.dragging {
 .stage[data-look="outline"] .link,
 .stage[data-look="outline"] .link.spec,
 .stage[data-look="outline"] .node.spec rect.box,
-.stage[data-look="outline"] .fold circle {
+.stage[data-look="outline"] .node.folder rect.box,
+.stage[data-look="outline"] .fold .knob {
   stroke: #111111;
 }
 .stage:not([data-look="ide"]) .clipnote {
@@ -505,10 +515,14 @@ svg.map.dragging {
   stroke: var(--branch);
   fill: color-mix(in srgb, var(--branch) 16%, var(--bg));
 }
+.stage[data-look="branches"] .node.folder rect.box {
+  stroke: var(--branch);
+  fill: color-mix(in srgb, var(--branch) 30%, var(--bg));
+}
 .stage[data-look="branches"] .node.scenario rect.box {
   stroke: color-mix(in srgb, var(--branch) 65%, var(--border));
 }
-.stage[data-look="branches"] .fold circle {
+.stage[data-look="branches"] .fold .knob {
   stroke: var(--branch);
 }
 .stage[data-look="branches"] .node.sel rect.box {

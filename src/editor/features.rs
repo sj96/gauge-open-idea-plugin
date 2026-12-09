@@ -329,8 +329,8 @@ pub fn links(ctx: &Ctx) -> Vec<DocumentLink> {
 pub fn symbols(ctx: &Ctx) -> Vec<DocumentSymbol> {
     let symbols = syntax::outline(&ctx.doc, ctx.text);
     let symbols = symbols.into_iter().map(|symbol| DocumentSymbol {
-        name: symbol.name,
-        detail: symbol.detail.unwrap_or_default(),
+        name: crate::shown::shown(&symbol.name).into_owned(),
+        detail: crate::shown::shown(&symbol.detail.unwrap_or_default()).into_owned(),
         kind: symbol.kind.name().to_owned(),
         range: ctx.range(symbol.range),
         selection_range: ctx.range(symbol.name_range),

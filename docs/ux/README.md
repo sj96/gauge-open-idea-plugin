@@ -261,3 +261,17 @@ Chưa đạt, và vì sao:
   file qua runner.
 - **Chạy từ IDE khi dự án Gauge nằm trong thư mục con**: IDE chỉ nạp run configuration khi
   `manifest.json` ở gốc dự án IDE (giới hạn của host, có từ trước).
+
+## 10. Dự án rất lớn và tên tiếng Việt gõ kiểu macOS (0.9.1)
+
+Người dùng báo với dự án 1284 spec / 7485 scenario: mind map là một dải xanh dày (1284 đường nối từ dự án), và chữ tiếng Việt bị rời dấu ở mind map, preview, breadcrumb.
+
+| Người dùng muốn | Thao tác thật | Giao diện |
+| --- | --- | --- |
+| Mở ra biết dự án gồm những mảng nào. | Nhìn, chưa bấm gì. | Trên 150 spec: dưới dự án là thư mục (bỏ thư mục chung như `specs/`, gộp chuỗi thư mục chỉ có một con), mỗi thư mục ghi số spec. Thư mục có hơn 150 spec nằm cạnh nhau được chia phần theo thứ tự. |
+| Đi tới một spec. | Bấm nút số của thư mục, hoặc gõ tìm rồi Enter. | Thư mục vừa bấm đứng yên tại chỗ; Enter mở thư mục chứa kết quả và đưa nó vào giữa. Ít kết quả (≤ 150 spec) thì bỏ tầng thư mục. |
+| Chạy cả một mảng. | Bấm thư mục → ▶ Run. | `gauge run <thư mục>`. |
+| Mở hết vẫn dùng được. | Expand all, cuộn, thu nhỏ. | Chỉ vẽ phần quanh khung nhìn; dưới 30% thì node là ô không chữ. |
+| Chữ đúng dấu. | Không làm gì. | Tên được hiển thị ở dạng dựng sẵn (NFC); file không bị sửa. |
+
+Đánh giá lại ở góc người dùng (ảnh `docs/evidence/M6-*.png`, `P9-*.png`): mở ra thấy 7 thư mục với số spec, hai cú bấm tới 24 spec đọc được tên. Còn hạn chế: mở hết 8 484 node rồi bấm **Fit** thì bản đồ cao hơn khung nhìn kể cả ở mức thu nhỏ nhất (5%), trang báo còn phần nằm ngoài; ở mức đó chỉ thấy hình dáng, không đọc được gì. Trong cửa sổ OpenIDEA thật chưa có dự án cỡ này để chụp: bằng chứng cho dự án lớn là trang thật chạy trong Chromium với mã plugin thật.

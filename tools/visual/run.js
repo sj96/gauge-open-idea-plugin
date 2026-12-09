@@ -560,13 +560,201 @@ async function mindmap(browser) {
   fs.rmSync(big, { recursive: true, force: true });
 }
 
+/**
+ * A project the size of a real regression suite: 1284 specifications in folders two deep,
+ * with their names typed as macOS types them (accents as separate marks, Unicode NFD).
+ */
+function hugeProject() {
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "gauge-huge-"));
+  fs.writeFileSync(path.join(dir, "manifest.json"), '{"Language": "java"}');
+  const areas = { "thanh-toan": "Thanh toán", "chuyen-tien": "Chuyển tiền", "nap-tien": "Nạp tiền", "vi-tra-sau": "Ví trả sau", "uu-dai": "Ưu đãi", "tai-khoan": "Tài khoản" };
+  const flows = ["pho-bien", "nguon-tien", "han-muc", "xac-thuc", "lich-su", "hoa-don", "loi-he-thong"];
+  const names = ["Kiểm tra danh sách Phổ biến", "Thanh toán bằng nguồn tiền", "Chọn điểm đến", "Xác thực giao dịch", "Lịch sử giao dịch", "Hoá đơn điện nước", "Thông báo lỗi hệ thống"];
+  let specs = 0;
+  let scenarios = 0;
+  const write = (folder, file, title, count) => {
+    let text = `# ${title}\ntags: ${["smoke", "regression", "api"][specs % 3]}\n\n`;
+    for (let j = 0; j < count; j++) text += `## ${title}: trường hợp ${j + 1}\ntags: ${["ui", "slow", "payment"][(specs + j) % 3]}\n* Bước ${j}\n\n`;
+    fs.mkdirSync(path.join(dir, "specs", folder), { recursive: true });
+    fs.writeFileSync(path.join(dir, "specs", folder, file), text.normalize("NFD"));
+    specs += 1;
+    scenarios += count;
+  };
+  for (const [area, areaName] of Object.entries(areas)) {
+    flows.forEach((flow, f) => {
+      for (let i = 0; i < 24; i++) write(`${area}/${flow}`, `s${String(i).padStart(2, "0")}.spec`, `${names[f]} ${areaName} ${i + 1}`, 4 + ((i + f) % 4));
+    });
+  }
+  // What nobody sorted into a flow yet: hundreds of files side by side in one folder.
+  for (let i = 0; specs < 1284; i++) write("chua-phan-loai", `s${String(i).padStart(3, "0")}.spec`, `Chưa phân loại ${i + 1}`, 5 + (i % 3));
+  return { dir, specs, scenarios };
+}
+
+async function large(browser) {
+  const huge = hugeProject();
+  const started = Date.now();
+  let v = await openPage(browser, { view: "mindmap", project: huge.dir, width: 1400, height: 800 });
+  const page = v.page;
+  await page.waitForSelector(".node.folder", { timeout: 120000 });
+  const took = Date.now() - started;
+  const count = (selector) => page.locator(selector).count();
+  const drawn = () => page.evaluate(() => document.querySelectorAll("svg.map *").length);
+  const scale = () => page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("svg.map > g").getAttribute("transform"))[1]));
+  // Whether every node drawn with a name is inside or near the view, and whether a name has a separate accent mark.
+  const marks = () => page.evaluate(() => [...document.querySelectorAll("svg.map text, .detail .name")].filter((el) => /[̀-ͯ]/.test(el.textContent)).length);
+  const inView = (selector) => page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const view = document.querySelector("svg.map").getBoundingClientRect();
+    return r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom;
+  }, selector);
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  scenario("M6", `Dự án rất lớn (${huge.specs} spec, ${huge.scenarios} scenario, tên gõ kiểu macOS)`, "Mở ra là thấy dự án gồm những mảng nào, không phải một dải đường nối; đi từ mảng xuống spec bằng vài cú bấm; chữ tiếng Việt đúng dấu.");
+  let counts = await text(v, ".counts");
+  await step(v, `Mở mindmap của dự án ${huge.specs} spec (cửa sổ 1400×800).`, [
+    [`Đếm đủ ${huge.specs} spec / ${huge.scenarios} scenario`, counts.includes(`${huge.specs} of ${huge.specs}`) && counts.includes(`${huge.scenarios} of ${huge.scenarios}`), counts],
+    ["Dưới dự án là 7 thư mục (thư mục `specs/` chung được bỏ qua), mỗi thư mục ghi số spec bên trong", (await count(".node.folder")) === 7 && (await page.locator(".fold text").allTextContents()).join(" ") === "276 168 168 168 168 168 168", (await page.locator(".fold text").allTextContents()).join(" ")],
+    ["Chỉ 7 đường nối từ dự án, không còn dải 1284 đường", (await count(".link")) === 7, String(await count(".link"))],
+    ["Cả bản đồ nằm trong khung nhìn, chữ đọc được (tỉ lệ ≥ 0.85)", (await scale()) >= 0.85 && !(await page.locator(".stage.clipped").count()), String(await scale())],
+    ["Tên thư mục và dự án không có dấu rời", (await marks()) === 0, String(await marks())],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "mo");
+  console.log(`  (first draw after ${took} ms, bridge included)`);
+
+  const foldOf = (name) => page.locator(".node.folder", { hasText: name }).locator("xpath=following-sibling::*[1]");
+  await foldOf("thanh-toan").click();
+  const flows = await count(".node.folder");
+  await foldOf("pho-bien").click();
+  const specNames = await page.locator(".node.spec text").allTextContents();
+  await step(v, "Bấm nút số của thư mục `thanh-toan`, rồi của `pho-bien`.", [
+    ["`thanh-toan` mở ra 7 thư mục con", flows === 14, String(flows)],
+    ["`pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)", specNames.length === 24 && (await count(".node.scenario")) === 0, String(specNames.length)],
+    ["Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời", specNames[0].startsWith("Kiểm tra danh sách Phổ biến") && (await marks()) === 0, specNames[0]],
+    ["Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn", await page.locator(".node.folder", { hasText: "pho-bien" }).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top > 100 && r.bottom < 800 && r.left > 0; }), ""],
+  ], "mo-thu-muc");
+
+  await page.locator(".node.folder", { hasText: "pho-bien" }).click();
+  const folderDetail = await text(v, ".detail");
+  await page.locator(".detail .btn.run").click();
+  const ran = await last(v);
+  await step(v, "Bấm vào thư mục `pho-bien`, rồi **▶ Run** ở thanh chi tiết.", [
+    ["Thanh chi tiết ghi đường dẫn thư mục và số spec", folderDetail.includes("specs/thanh-toan/pho-bien") && folderDetail.includes("24 specifications") && !folderDetail.includes("null"), folderDetail],
+    ["Plugin chạy đúng thư mục đó", ran.includes("gauge run") && ran.includes("specs/thanh-toan/pho-bien") && !ran.includes(".spec"), ran],
+  ], "chay-thu-muc");
+
+  // It is above what was opened: scrolled to, as a user would.
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 40 && !(await page.locator(".node.folder", { hasText: "chua-phan-loai" }).count()); i++) await page.mouse.wheel(0, -300);
+  await frame();
+  await foldOf("chua-phan-loai").click();
+  const parts = await page.locator(".node.folder", { hasText: "Specifications" }).allTextContents();
+  await step(v, "Mở thư mục `chua-phan-loai` (276 spec nằm cạnh nhau trong một thư mục).", [
+    ["Chia thành 3 phần theo thứ tự: 1–100, 101–200, 201–276", parts.length === 3 && parts[2].includes("201–276"), parts.join(" | ")],
+  ], "thu-muc-phang");
+
+  let t0 = Date.now();
+  await page.click("text=Expand all");
+  await frame();
+  const expandMs = Date.now() - t0;
+  const all = await page.evaluate(() => document.querySelectorAll("svg.map .node").length);
+  const allDrawn = await drawn();
+  await step(v, "Bấm **Expand all** (mở cả 1284 spec và mọi scenario).", [
+    [`Trang chỉ vẽ phần quanh khung nhìn: dưới 400 node trên tổng ${huge.specs + huge.scenarios}`, all > 10 && all < 400, `${all} nodes, ${allDrawn} SVG elements`],
+    ["Vẽ lại trong dưới 2 giây", expandMs < 2000, `${expandMs} ms`],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "mo-het");
+
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 2400);
+  await frame();
+  const after = await page.evaluate(() => {
+    const view = document.querySelector("svg.map").getBoundingClientRect();
+    return [...document.querySelectorAll("svg.map .node.scenario")].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > view.top && r.top < view.bottom && r.right > view.left && r.left < view.right;
+    }).length;
+  });
+  await step(v, "Cuộn xuống 28 800 px bằng bánh xe chuột.", [
+    ["Phần mới vào khung nhìn được vẽ ngay: có scenario trên màn hình", after > 5, String(after)],
+    ["Số node đang vẽ vẫn nhỏ", (await count("svg.map .node")) < 400, String(await count("svg.map .node"))],
+  ], "cuon");
+
+  t0 = Date.now();
+  await page.click("text=Fit");
+  await frame();
+  const fitMs = Date.now() - t0;
+  const plain = await page.evaluate(() => ({ nodes: document.querySelectorAll("svg.map .node").length, texts: document.querySelectorAll("svg.map text").length }));
+  await step(v, "Bấm **Fit** (cả bản đồ đã mở hết trong một khung nhìn).", [
+    ["Thu nhỏ hết mức (5%): hàng nghìn node là những ô nhỏ, không vẽ chữ (quá nhỏ để đọc)", plain.nodes > 500 && plain.texts === 0, JSON.stringify(plain)],
+    ["Bản đồ mở hết cao hơn khung nhìn kể cả ở 5%: trang nói rõ còn phần nằm ngoài", (await count(".stage.clipped")) === 1, ""],
+    ["Vẽ trong dưới 3 giây", fitMs < 3000, `${fitMs} ms`],
+  ], "fit-mo-het");
+
+  await page.click("text=Collapse all");
+  await page.fill(".search", "nguon tien vi tra sau 7");
+  counts = await text(v, ".counts");
+  const beforeEnter = await count(".node.spec");
+  await page.locator(".search").press("Enter");
+  await frame();
+  const picked = await text(v, ".detail .name");
+  await step(v, "Bấm **Collapse all**, gõ `nguon tien vi tra sau 7` (không dấu), Enter.", [
+    ["Tìm không dấu ra tên gõ kiểu macOS: còn 1 spec", counts.startsWith("1 of"), counts],
+    ["Ít kết quả: bỏ tầng thư mục, spec nối thẳng vào dự án", beforeEnter === 1 && (await count(".node.folder")) === 0, `${beforeEnter} spec`],
+    ["Enter chọn spec đó, đưa vào giữa khung nhìn", picked.includes("Thanh toán bằng nguồn tiền Ví trả sau 7") && (await inView(".node.sel")), picked],
+    ["Chữ đúng dấu ở node và thanh chi tiết", (await marks()) === 0, String(await marks())],
+  ], "tim");
+
+  await page.fill(".search", "thanh toan");
+  counts = await text(v, ".counts");
+  const closedFolders = await count(".node.folder");
+  await page.locator(".search").press("Enter");
+  await frame();
+  const first = await text(v, ".detail .name");
+  await page.locator(".search").press("Enter");
+  await frame();
+  const second = await text(v, ".detail .name");
+  await step(v, "Gõ `thanh toan` (288 spec khớp), Enter hai lần.", [
+    ["Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp", counts.startsWith("288 of") && closedFolders === 6, `${counts}; ${closedFolders} folders`],
+    ["Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế", first.includes("Thanh toán bằng nguồn tiền Chuyển tiền 1") && second !== first && (await inView(".node.sel")), `${first} → ${second}`],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "tim-nhieu");
+
+  await page.fill(".search", "");
+  await page.click('[data-act="export"]');
+  await page.click('[data-export="svg"]');
+  await page.waitForFunction(() => document.querySelector(".exportnote")?.textContent.includes(".svg"));
+  const svgText = Object.entries(v.files).find(([name]) => name.endsWith(".svg"))?.[1].toString("utf8") ?? "";
+  await step(v, "Xoá ô tìm, **Export ▾ → SVG**.", [
+    ["Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu", (svgText.match(/<text/g) ?? []).length >= 7 && !/[̀-ͯ]/.test(svgText), `${(svgText.match(/<text/g) ?? []).length} texts`],
+  ]);
+  await v.close();
+
+  const file = "specs/thanh-toan/pho-bien/s00.spec";
+  v = await openPage(browser, { view: "preview", project: huge.dir, editor: file, width: 640, height: 500 });
+  await v.page.waitForSelector(".scenario");
+  const shownText = await v.page.evaluate(() => document.getElementById("root").innerText);
+  const raw = fs.readFileSync(path.join(huge.dir, file), "utf8");
+  scenario("P9", "Preview của spec có tên gõ kiểu macOS (dấu rời)", "Tiêu đề và tên scenario hiện đúng dấu tiếng Việt như trong editor.");
+  await step(v, `Mở preview của \`${file}\`.`, [
+    ["File trên đĩa dùng dấu rời (NFD)", /[̀-ͯ]/.test(raw), ""],
+    ["Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời", shownText.includes("Kiểm tra danh sách Phổ biến Thanh toán 1") && !/[̀-ͯ]/.test(shownText), shownText.slice(0, 80)],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "dau-tieng-viet");
+  await v.close();
+  fs.rmSync(huge.dir, { recursive: true, force: true });
+}
+
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
-  await modes(browser);
-  await preview(browser);
-  await mindmap(browser);
+  const only = process.env.ONLY; // one part, while working on it: the report is then partial
+  if (!only) await modes(browser);
+  if (!only) await preview(browser);
+  if (!only) await mindmap(browser);
+  if (!only || only === "large") await large(browser);
   await browser.close();
 
   const total = report.reduce((n, s) => n + s.steps.reduce((m, st) => m + st.results.length, 0), 0);
