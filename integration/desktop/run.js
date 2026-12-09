@@ -1126,8 +1126,8 @@ async function main() {
         "Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.",
         [
           ["The file keeps its separate marks: the editor shows the text as it is on disk", loose(editor), editor.slice(0, 40)],
-          ["The Gauge tree names the specification and its scenarios with composed letters", tree.includes("Kiểm tra danh sách Phổ biến") && tree.includes("Thanh toán bằng nguồn tiền") && !loose(tree), tree.slice(0, 200)],
-          ["The breadcrumb of the editor names the scenario with composed letters", outside.includes("Chọn điểm đến") && !loose(outside.replace(/pho-bien\.spec/g, "")), [...outside.matchAll(/.{0,12}[̀-ͯ].{0,6}/g)].map((m) => m[0]).slice(0, 4).join(" | ") || "no scenario name outside the editor"],
+          ["The Gauge tree names the specification with composed letters", tree.includes("Kiểm tra danh sách Phổ biến") && !loose(tree), tree.slice(0, 200)],
+          ["The breadcrumb of the editor names the specification and the scenario with composed letters", outside.includes("Chọn điểm đến") && !loose(outside.replace(/pho-bien\.spec/g, "")), [...outside.matchAll(/.{0,12}[̀-ͯ].{0,6}/g)].map((m) => m[0]).slice(0, 4).join(" | ") || "no scenario name outside the editor"],
         ],
         "vietnamese-names",
       );

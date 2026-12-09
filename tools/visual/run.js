@@ -573,8 +573,9 @@ function hugeProject() {
   let specs = 0;
   let scenarios = 0;
   const write = (folder, file, title, count) => {
-    let text = `# ${title}\ntags: ${["smoke", "regression", "api"][specs % 3]}\n\n`;
-    for (let j = 0; j < count; j++) text += `## ${title}: trường hợp ${j + 1}\ntags: ${["ui", "slow", "payment"][(specs + j) % 3]}\n* Bước ${j}\n\n`;
+    // Tags as a real suite has them: a kind, a team, and the id of the test case on every scenario.
+    let text = `# ${title}\ntags: ${["smoke", "regression", "api"][specs % 3]}, team-${specs % 40}\n\n`;
+    for (let j = 0; j < count; j++) text += `## ${title}: trường hợp ${j + 1}\ntags: ${["ui", "slow", "payment"][(specs + j) % 3]}, TC-${scenarios + j + 1}\n* Bước ${j}\n\n`;
     fs.mkdirSync(path.join(dir, "specs", folder), { recursive: true });
     fs.writeFileSync(path.join(dir, "specs", folder, file), text.normalize("NFD"));
     specs += 1;
@@ -611,7 +612,7 @@ async function large(browser) {
   }, selector);
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-  scenario("M6", `Dự án rất lớn (${huge.specs} spec, ${huge.scenarios} scenario, tên gõ kiểu macOS)`, "Mở ra là thấy dự án gồm những mảng nào, không phải một dải đường nối; đi từ mảng xuống spec bằng vài cú bấm; chữ tiếng Việt đúng dấu.");
+  scenario("M8", `Dự án rất lớn (${huge.specs} spec, ${huge.scenarios} scenario, tên gõ kiểu macOS)`, "Mở ra là thấy dự án gồm những mảng nào, không phải một dải đường nối; đi từ mảng xuống spec bằng vài cú bấm; chữ tiếng Việt đúng dấu.");
   let counts = await text(v, ".counts");
   await step(v, `Mở mindmap của dự án ${huge.specs} spec (cửa sổ 1400×800).`, [
     [`Đếm đủ ${huge.specs} spec / ${huge.scenarios} scenario`, counts.includes(`${huge.specs} of ${huge.specs}`) && counts.includes(`${huge.scenarios} of ${huge.scenarios}`), counts],
@@ -722,6 +723,24 @@ async function large(browser) {
   ], "tim-nhieu");
 
   await page.fill(".search", "");
+  const chips = await count(".tagbar .tag");
+  const moreNote = await text(v, ".tagbar .more").catch(() => "");
+  await page.fill(".tagfind", "tc-4321");
+  const foundChips = await page.locator(".tagbar .tag").allTextContents();
+  t0 = Date.now();
+  await page.locator(".tagbar .tag", { hasText: "TC-4321" }).first().click();
+  await page.waitForFunction(() => document.querySelector(".counts").textContent.startsWith("1 of"));
+  const tagMs = Date.now() - t0;
+  counts = await text(v, ".counts");
+  const tagged = await page.locator(".node.scenario text").allTextContents();
+  await step(v, `Xoá ô tìm. Dự án có ${huge.scenarios + 46} tag (mỗi scenario một mã TC). Gõ \`tc-4321\` vào ô tìm tag, bấm tag đó.`, [
+    ["Thanh tag chỉ hiện 60 tag dùng nhiều nhất và ghi còn bao nhiêu tag nữa", chips === 60 && /\+7186 more/.test(moreNote), `${chips} chips; ${moreNote}`],
+    ["Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra", foundChips.some((c) => c.startsWith("TC-4321")) && foundChips.length <= 60, foundChips.slice(0, 3).join(" | ")],
+    ["Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn", counts.startsWith("1 of") && counts.includes("· 1 of") && tagged.length === 1, `${counts}; ${tagged.join(" | ")}`],
+    ["Lọc xong trong dưới 1 giây", tagMs < 1000, `${tagMs} ms`],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "nhieu-tag");
+  await page.click(".tagbar .btn.clear");
   await page.click('[data-act="export"]');
   await page.click('[data-export="svg"]');
   await page.waitForFunction(() => document.querySelector(".exportnote")?.textContent.includes(".svg"));

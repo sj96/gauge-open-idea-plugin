@@ -130,7 +130,8 @@
     // The theme chosen before, kept by the plugin: a page has no storage of its own.
     if (first && LOOKS.some(([id]) => id === message.look)) state.look = message.look;
     state.model = prepare(message);
-    if (message.reading && retries < 40) {
+    // A large project is read in slices: asked again until it is whole (for some ten minutes at most).
+    if (message.reading && retries < 500) {
       retries += 1;
       retryTimer = setTimeout(load, 1200);
     } else if (!message.reading) {
@@ -145,7 +146,9 @@
   const projects = () => state.model?.projects ?? [];
 
   /** Every tag with the number of scenarios it is on (a specification's tags are on all of its scenarios). */
+  let tagsOf = null; // the model the tags were counted for, and the tags
   const allTags = () => {
+    if (tagsOf?.model === state.model) return tagsOf.tags;
     const counts = new Map();
     for (const project of projects()) {
       for (const spec of project.specs) {
@@ -155,8 +158,13 @@
         }
       }
     }
-    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const tags = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    tagsOf = { model: state.model, tags };
+    return tags;
   };
+
+  /** A project can have thousands of tags: the bar shows this many, the rest is found by typing. */
+  const TAGS_SHOWN = 60;
 
   const tagsMatch = (tags) => {
     if (!state.tags.size) return true;
@@ -302,16 +310,16 @@
           const base = child.base.file.slice(0, child.base.file.length - child.base.path.length);
           return folderItem(`dir:${project.root}:${child.rel}`, name, child.rel, `${base}${child.rel}`, inside(child));
         });
-        const own = dir.specs.map(specItem);
-        if (own.length <= GROUP) return [...folders, ...own];
-        // Hundreds of specifications side by side in one folder: in parts, by their order.
+        const all = [...folders, ...dir.specs.map(specItem)];
+        if (all.length <= GROUP) return all;
+        // Hundreds of folders or specifications side by side: in parts, by their order.
         const parts = [];
-        for (let i = 0; i < own.length; i += PART) {
-          const slice = own.slice(i, i + PART);
-          const name = t("Specifications {0}–{1}", i + 1, i + slice.length);
+        for (let i = 0; i < all.length; i += PART) {
+          const slice = all.slice(i, i + PART);
+          const name = t(slice.every((item) => item.kind === "spec") ? "Specifications {0}–{1}" : "{0}–{1}", i + 1, i + slice.length);
           parts.push(folderItem(`part:${project.root}:${dir.rel}:${i}`, name, `${dir.rel || "."} · ${slice[0].name} … ${slice[slice.length - 1].name}`, null, slice));
         }
-        return [...folders, ...parts];
+        return parts;
       };
       // What every specification is under (specs/) says nothing: the map starts below it.
       let start = top;
@@ -751,7 +759,9 @@
     const roots = tree(found, filtering);
     current = { ...layout(roots), roots, needle: found.needle };
     const { totals } = found;
-    counts.textContent = t("{0} of {1} specifications · {2} of {3} scenarios", totals.shownSpecs, totals.specs, totals.shownScenarios, totals.scenarios);
+    counts.textContent =
+      t("{0} of {1} specifications · {2} of {3} scenarios", totals.shownSpecs, totals.specs, totals.shownScenarios, totals.scenarios) +
+      (state.model?.reading ? ` · ${t("still reading the project…")}` : "");
     const none = !totals.shownSpecs;
     stage.querySelector(".empty").textContent = none
       ? state.model?.reading
@@ -805,9 +815,13 @@
   const tagBar = () => {
     const tags = allTags();
     const needle = fold(state.tagQuery.trim());
-    const chips = tags
+    const matching = tags
       .filter(([tag]) => state.tags.has(tag) || !needle || fold(tag).includes(needle))
-      .sort((a, b) => Number(state.tags.has(b[0])) - Number(state.tags.has(a[0])))
+      .sort((a, b) => Number(state.tags.has(b[0])) - Number(state.tags.has(a[0])));
+    // The chosen tags first, then the most used ones.
+    const some = matching.slice(0, Math.max(TAGS_SHOWN, state.tags.size));
+    const more = matching.length - some.length;
+    const chips = some
       .map(([tag, count]) =>
         h(
           "button",
@@ -815,6 +829,7 @@
             class: `tag${state.tags.has(tag) ? " on" : ""}`,
             onclick: () => {
               state.tags.has(tag) ? state.tags.delete(tag) : state.tags.add(tag);
+              state.foldAll = null;
               state.moved = false;
               render();
             },
@@ -841,7 +856,12 @@
             },
           })
         : null,
-      h("div", { class: "tags" }, chips.length ? chips : h("span", { class: "label" }, tags.length ? "" : t("No tags in this project."))),
+      h(
+        "div",
+        { class: "tags" },
+        chips.length ? chips : h("span", { class: "label" }, tags.length ? t("No tag matches.") : t("No tags in this project.")),
+        more > 0 ? h("span", { class: "label more" }, t("+{0} more: type to find", more)) : null,
+      ),
       h(
         "span",
         { class: "seg" },
@@ -867,6 +887,7 @@
           onclick: () => {
             state.tags.clear();
             state.query = "";
+            state.foldAll = null;
             state.moved = false;
             render();
           },
@@ -900,6 +921,7 @@
       value: state.query,
       oninput: (e) => {
         state.query = e.target.value;
+        state.foldAll = null; // a new question: what it finds is shown as the map shows by itself
         state.moved = false;
         draw();
         root.querySelector(".tagbar .btn.clear").disabled = !state.tags.size && !state.query;

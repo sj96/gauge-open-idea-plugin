@@ -175,7 +175,7 @@ pub fn outline(doc: &Document, text: &str) -> Vec<Symbol> {
     let mut out = Vec::new();
     if let Some(heading) = &doc.spec.heading {
         out.push(Symbol {
-            name: heading.text.clone(),
+            name: crate::shown::shown(&heading.text).into_owned(),
             detail: Some(format!("{} scenarios", doc.spec.scenarios.len())),
             kind: SymbolKind::Class,
             range: index.line_span(heading.line).start..text.len(),
@@ -187,8 +187,8 @@ pub fn outline(doc: &Document, text: &str) -> Vec<Symbol> {
     for scenario in &doc.spec.scenarios {
         let tags: Vec<&str> = scenario.tags.iter().map(|t| t.name.as_str()).collect();
         out.push(Symbol {
-            name: scenario.heading.text.clone(),
-            detail: (!tags.is_empty()).then(|| tags.join(", ")),
+            name: crate::shown::shown(&scenario.heading.text).into_owned(),
+            detail: (!tags.is_empty()).then(|| crate::shown::shown(&tags.join(", ")).into_owned()),
             kind: SymbolKind::Method,
             range: lines(scenario.heading.line, last_content_line(doc, scenario.heading.line, scenario.end_line)),
             name_range: scenario.heading.span.clone(),
@@ -197,7 +197,7 @@ pub fn outline(doc: &Document, text: &str) -> Vec<Symbol> {
     }
     for concept in &doc.concepts {
         out.push(Symbol {
-            name: concept.heading.text.clone(),
+            name: crate::shown::shown(&concept.heading.text).into_owned(),
             detail: Some(format!("{} steps", concept.steps.len())),
             kind: SymbolKind::Function,
             range: lines(concept.heading.line, last_content_line(doc, concept.heading.line, concept.end_line)),
