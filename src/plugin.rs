@@ -382,6 +382,11 @@ impl Gauge {
     }
 
     fn ctx<'a>(&'a mut self, doc: &'a Document, budget: Duration) -> Option<Ctx<'a>> {
+        // A runner being asked is not waited for: every question of the editor takes what
+        // arrived of its answer.
+        if !self.asking.is_empty() {
+            self.ask_runners(0);
+        }
         let ctx = Ctx::open(&mut self.workspace, &mut self.cache, &doc.path, Some(doc.version), &doc.text, budget)?;
         if let Some(gauge) = ctx.gauge {
             self.multiline = gauge.config.multiline_steps;

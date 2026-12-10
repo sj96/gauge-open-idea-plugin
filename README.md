@@ -28,7 +28,7 @@ A Gauge project is any folder with a `manifest.json`. Open that folder in the ID
 
 ### Steps from libraries
 
-Shared steps are indexed when the IDE starts. They are not reported as missing, they show the parameter names their author chose, and Ctrl/Cmd+click opens their source.
+Shared steps are asked for when the IDE starts, and are there with the first files you open. They are not reported as missing, they show the parameter names their author chose, and Ctrl/Cmd+click opens their source.
 
 | Runner | Where shared steps are read from |
 | --- | --- |
@@ -97,13 +97,13 @@ openidea-plugin link .
 Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
 
 <!-- tests:start -->
-Last full run: plugin 0.9.1, 2026-12-09 — **482/482 checks passed**.
+Last full run: plugin 0.9.1, 2026-12-10 — **493/494 checks passed**.
 
 | Suite | Checks | Result |
 | --- | --- | --- |
-| Unit tests | 126 | ✅ passed |
-| Integration tests | 39 | ✅ passed |
-| Desktop: the plugin in OpenIDEA's window | 130 | ✅ passed |
+| Unit tests | 127 | ✅ passed |
+| Integration tests | 39 | ❌ 1 failed |
+| Desktop: the plugin in OpenIDEA's window | 141 | ✅ passed |
 | Pages: preview and mind map | 174 | ✅ passed |
 | Pages: run configuration form | 13 | ✅ passed |
 <!-- tests:end -->

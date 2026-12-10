@@ -255,5 +255,46 @@
     "did": "Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window."
    }
   ]
+ },
+ {
+  "title": "D14 Colours of specifications and concepts",
+  "pictures": [
+   {
+    "file": "49-colours-spec.png",
+    "did": "open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it"
+   },
+   {
+    "file": "50-colours-ctrl-text.png",
+    "did": "hold Ctrl with the pointer on the text of a step that has two parameters"
+   },
+   {
+    "file": "51-colours-ctrl-param.png",
+    "did": "the same with the pointer on a parameter"
+   },
+   {
+    "file": "52-colours-ctrl-click.png",
+    "did": "Ctrl+click on that parameter"
+   },
+   {
+    "file": "53-colours-concept.png",
+    "did": "open `homepage.cpt`: six concepts, two of them used by nothing"
+   },
+   {
+    "file": "54-colours-concept-ctrl.png",
+    "did": "hold Ctrl on a step with five parameters"
+   },
+   {
+    "file": "55-colours-concept-param.png",
+    "did": "hold Ctrl on `<tên ứng dụng>`, a parameter of the concept"
+   },
+   {
+    "file": "56-colours-big-first.png",
+    "did": "a project of 1,286 specifications: open one as soon as the window is there"
+   },
+   {
+    "file": "57-colours-big-idle.png",
+    "did": "leave the IDE alone for 6 minutes, then open another specification"
+   }
+  ]
  }
 ]

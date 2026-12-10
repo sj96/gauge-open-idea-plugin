@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**130/130 checks passed** — plugin 0.9.1, OpenIDEA 0.1.57 (debug build from source), 2026-12-09.
+**141/141 checks passed** — plugin 0.9.1, OpenIDEA 0.1.57 (debug build from source), 2026-12-10.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -431,3 +431,63 @@ Files written on macOS keep accents as separate marks (Unicode NFD: `ê` + `́` 
 - ✅ The breadcrumb of the editor names the specification and the scenario with composed letters
 
 ![Vietnamese names typed with separate accent marks](48-vietnamese-names.png)
+
+## D14 Colours of specifications and concepts
+
+From a project of a user: files with Vietnamese steps that take several parameters, a concept file, and more than a thousand specifications. Three things were wrong there. A file opened while the plugin read the project had no colours at all (the IDE waits 50 ms for them, then shows plain text until the file is edited). With Ctrl held, only the piece of text between two parameters became a link, or one word of a parameter. In a concept file a heading nothing uses was grey among blue ones, with the lenses `1 usage` and `No usages` side by side, and `=====` under a `# heading` was grey as a comment.
+
+**open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it**
+
+- ✅ the `=====` under the heading has the colour of the heading
+- ✅ every step bullet has one colour, every quoted parameter another
+
+![Colours of specifications and concepts](49-colours-spec.png)
+
+**hold Ctrl with the pointer on the text of a step that has two parameters**
+
+- ✅ the whole step is the link, its parameters included
+
+![Colours of specifications and concepts](50-colours-ctrl-text.png)
+
+**the same with the pointer on a parameter**
+
+- ✅ the whole step is the link, not a word of the parameter
+
+![Colours of specifications and concepts](51-colours-ctrl-param.png)
+
+**Ctrl+click on that parameter**
+
+- ✅ the implementation of the step opens, at its line
+
+![Colours of specifications and concepts](52-colours-ctrl-click.png)
+
+**open `homepage.cpt`: six concepts, two of them used by nothing**
+
+- ✅ every concept heading has the same colour, the unused ones too
+- ✅ one lens per concept: `Used in N files` or `No usages`, never a count beside it
+
+![Colours of specifications and concepts](53-colours-concept.png)
+
+**hold Ctrl on a step with five parameters**
+
+- ✅ the whole step is the link
+
+![Colours of specifications and concepts](54-colours-concept-ctrl.png)
+
+**hold Ctrl on `<tên ứng dụng>`, a parameter of the concept**
+
+- ✅ the parameter alone is the link: it leads to the heading that declares it
+
+![Colours of specifications and concepts](55-colours-concept-param.png)
+
+**a project of 1,286 specifications: open one as soon as the window is there**
+
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](56-colours-big-first.png)
+
+**leave the IDE alone for 6 minutes, then open another specification**
+
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](57-colours-big-idle.png)

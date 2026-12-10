@@ -128,7 +128,7 @@ async fn the_runner_is_asked_in_the_background_when_a_specification_is_opened() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_libraries_are_indexed_when_the_ide_starts_before_any_specification_is_opened() {
+async fn the_libraries_are_asked_for_when_the_ide_starts_and_there_with_the_first_questions_of_the_editor() {
     let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let ide = Ide::start_maven().await;
     // The project is open and the workbench is ready (the IDE has listed the run
@@ -141,8 +141,11 @@ async fn the_libraries_are_indexed_when_the_ide_starts_before_any_specification_
         let sources = folders.flatten().map(|f| f.path().join("com/acme/steps/SharedSteps.java")).find(|f| f.is_file());
         sources
     };
+    // The plugin does not wait for Maven and the runner (it would hold the colours of every
+    // file opened meanwhile): it takes their answers with the questions of the editor.
     while unpacked().is_none() && start.elapsed() < std::time::Duration::from_secs(120) {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let _ = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
     }
     let source = unpacked().expect("the plugin had Maven unpack the sources of the step library by itself");
     println!("sources of the library after {:?}: {}", start.elapsed(), source.display());

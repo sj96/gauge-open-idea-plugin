@@ -1,51 +1,47 @@
 # Test report
 
-**✅ All passed** — 482/482 checks in 5 suites.
+**❌ Not all passed** — 493/494 checks in 5 suites.
 
-Plugin 0.9.1 · commit `8a9e21a` + 15 uncommitted file(s) · 2026-12-09 17:00 UTC
+Plugin 0.9.1 · commit `8536924` + 25 uncommitted file(s) · 2026-12-10 14:48 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 126 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 39 | 0 | 392s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 130 | 0 | 312s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 127 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ❌ [Integration tests](#integration-tests) | 38 | 1 | 637s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 141 | 0 | 706s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `df1bdb5` (plugin 0.9.1). Source changed: 6 files changed, 297 insertions(+), 101 deletions(-).
+Compared with commit `8a9e21a` (plugin 0.9.1). Source changed: 14 files changed, 427 insertions(+), 33 deletions(-).
 
-**➕ New tests (16)**
+**❌ Passed before, fail now (1)**
 
-- Pages: preview and mind map — Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp
-- Pages: preview and mind map — Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế
-- Pages: preview and mind map — Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh
-- Pages: preview and mind map — Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)
-- Pages: preview and mind map — Gõ là danh sách thu lại: TC-4321 đứng đầu
-- Pages: preview and mind map — Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp
-- Pages: preview and mind map — Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất
-- Pages: preview and mind map — Chưa chọn tag nào thì không có công tắc Any/All
-- Pages: preview and mind map — Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau
-- Pages: preview and mind map — Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`
-- Pages: preview and mind map — ↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím
-- Pages: preview and mind map — Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện
-- Pages: preview and mind map — Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec
-- Pages: preview and mind map — All: chỉ còn scenario có cả hai tag (ít hơn Any)
-- Pages: preview and mind map — × bỏ tag đó khỏi bộ lọc, các tag khác đứng yên
-- Pages: preview and mind map — Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc
+- Integration tests — The libraries are indexed when the ide starts before any specification is opened
 
-**➖ Tests removed (9)**
+**➕ New tests (11)**
 
-- Pages: preview and mind map — Nhiều kết quả: vẫn theo thư mục, mỗi thư mục ghi số spec khớp
-- Pages: preview and mind map — Enter mở thư mục chứa kết quả đầu và chọn nó; Enter nữa sang kết quả kế
-- Pages: preview and mind map — Thanh tag hiện 60 tag dùng nhiều nhất và nút `+7186 more`
-- Pages: preview and mind map — Ô tìm tag lọc trong toàn bộ tag: TC-4321 hiện ra
-- Pages: preview and mind map — Thanh tag hiện 60 tag dùng nhiều nhất, có ô tìm tag và nút `+50 more`
-- Pages: preview and mind map — Thanh tag cao không quá 2 hàng, bản đồ còn phần lớn cửa sổ
-- Pages: preview and mind map — Hiện đủ 110 tag, có nút `Show fewer`
-- Pages: preview and mind map — Thanh tag cao tối đa khoảng 5 hàng rồi cuộn bên trong, bản đồ vẫn còn chỗ
-- Pages: preview and mind map — Bản đồ còn các spec có tag đó
+- Unit tests — A rule under a heading has the colour of the heading and a concept is named from its mark
+- Desktop: the plugin in OpenIDEA's window — the `=====` under the heading has the colour of the heading
+- Desktop: the plugin in OpenIDEA's window — every step bullet has one colour, every quoted parameter another
+- Desktop: the plugin in OpenIDEA's window — the whole step is the link, its parameters included
+- Desktop: the plugin in OpenIDEA's window — the whole step is the link, not a word of the parameter
+- Desktop: the plugin in OpenIDEA's window — the implementation of the step opens, at its line
+- Desktop: the plugin in OpenIDEA's window — every concept heading has the same colour, the unused ones too
+- Desktop: the plugin in OpenIDEA's window — one lens per concept: `Used in N files` or `No usages`, never a count beside it
+- Desktop: the plugin in OpenIDEA's window — the whole step is the link
+- Desktop: the plugin in OpenIDEA's window — the parameter alone is the link: it leads to the heading that declares it
+- Desktop: the plugin in OpenIDEA's window — the file has its colours
+
+## Failures
+
+### Integration tests › maven › The libraries are indexed when the ide starts before any specification is opened
+
+```
+thread 'the_libraries_are_indexed_when_the_ide_starts_before_any_specification_is_opened' (25187) panicked at tests/maven.rs:147:29:
+the plugin had Maven unpack the sources of the step library by itself
+```
 
 ## Unit tests
 
@@ -59,7 +55,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | editor › diagnostics | 3 | 0 |
 | editor › features | 3 | 0 |
 | editor › index | 3 | 0 |
-| editor › syntax | 3 | 0 |
+| editor › syntax | 4 | 0 |
 | gauge › format | 12 | 0 |
 | gauge › impls | 9 | 0 |
 | gauge › parse | 18 | 0 |
@@ -88,10 +84,10 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
+- ✅ Files open in the plugins languages
+- ✅ Format lays a specification out like gauge format
 - ✅ Completion offers steps concepts and columns
 - ✅ Code is coloured with kinds the default schemes colour
-- ✅ Format lays a specification out like gauge format
-- ✅ Files open in the plugins languages
 - ✅ Structure and folds
 - ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
@@ -100,26 +96,26 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **3 Tool windows and pages**
 
-- ✅ The gauge tree lists specifications and scenarios
 - ✅ The mind map page gets every specification
 - ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
 - ✅ Run anything suggests and runs gauge lines
 - ✅ A project that is not trusted runs nothing
-- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The gutter button runs the scenario under it
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
-- ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
+- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -138,10 +134,10 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **maven**
 
-- ✅ A gradle project gets the same from gradle
 - ✅ Steps of a maven dependency are known from gauges runner
+- ✅ A gradle project gets the same from gradle
+- ❌ The libraries are indexed when the ide starts before any specification is opened
 - ✅ The runner is asked in the background when a specification is opened
-- ✅ The libraries are indexed when the ide starts before any specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -507,6 +503,56 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.
 
 ![D13 Vietnamese names typed with separate accent marks](desktop-ide/48-vietnamese-names.png)
+
+**D14 Colours of specifications and concepts**
+
+- ✅ the `=====` under the heading has the colour of the heading
+- ✅ every step bullet has one colour, every quoted parameter another
+- ✅ the whole step is the link, its parameters included
+- ✅ the whole step is the link, not a word of the parameter
+- ✅ the implementation of the step opens, at its line
+- ✅ every concept heading has the same colour, the unused ones too
+- ✅ one lens per concept: `Used in N files` or `No usages`, never a count beside it
+- ✅ the whole step is the link
+- ✅ the parameter alone is the link: it leads to the heading that declares it
+- ✅ the file has its colours
+- ✅ the file has its colours
+
+open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it
+
+![D14 Colours of specifications and concepts](desktop-ide/49-colours-spec.png)
+
+hold Ctrl with the pointer on the text of a step that has two parameters
+
+![D14 Colours of specifications and concepts](desktop-ide/50-colours-ctrl-text.png)
+
+the same with the pointer on a parameter
+
+![D14 Colours of specifications and concepts](desktop-ide/51-colours-ctrl-param.png)
+
+Ctrl+click on that parameter
+
+![D14 Colours of specifications and concepts](desktop-ide/52-colours-ctrl-click.png)
+
+open `homepage.cpt`: six concepts, two of them used by nothing
+
+![D14 Colours of specifications and concepts](desktop-ide/53-colours-concept.png)
+
+hold Ctrl on a step with five parameters
+
+![D14 Colours of specifications and concepts](desktop-ide/54-colours-concept-ctrl.png)
+
+hold Ctrl on `<tên ứng dụng>`, a parameter of the concept
+
+![D14 Colours of specifications and concepts](desktop-ide/55-colours-concept-param.png)
+
+a project of 1,286 specifications: open one as soon as the window is there
+
+![D14 Colours of specifications and concepts](desktop-ide/56-colours-big-first.png)
+
+leave the IDE alone for 6 minutes, then open another specification
+
+![D14 Colours of specifications and concepts](desktop-ide/57-colours-big-idle.png)
 
 ## Pages: preview and mind map
 
