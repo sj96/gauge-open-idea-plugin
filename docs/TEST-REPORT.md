@@ -1,47 +1,28 @@
 # Test report
 
-**❌ Not all passed** — 493/494 checks in 5 suites.
+**✅ All passed** — 494/494 checks in 5 suites.
 
-Plugin 0.9.1 · commit `8536924` + 25 uncommitted file(s) · 2026-12-10 14:48 UTC
+Plugin 0.9.1 · commit `b10b2cd` + 12 uncommitted file(s) · 2026-12-10 15:16 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 127 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ❌ [Integration tests](#integration-tests) | 38 | 1 | 637s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 141 | 0 | 706s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Integration tests](#integration-tests) | 39 | 0 | 388s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 141 | 0 | 680s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `8a9e21a` (plugin 0.9.1). Source changed: 14 files changed, 427 insertions(+), 33 deletions(-).
+Compared with commit `8536924` (plugin 0.9.1). Source changed: 5 files changed, 19 insertions(+), 11 deletions(-).
 
-**❌ Passed before, fail now (1)**
+**➕ New tests (1)**
+
+- Integration tests — The libraries are asked for when the ide starts and there with the first questions of the editor
+
+**➖ Tests removed (1)**
 
 - Integration tests — The libraries are indexed when the ide starts before any specification is opened
-
-**➕ New tests (11)**
-
-- Unit tests — A rule under a heading has the colour of the heading and a concept is named from its mark
-- Desktop: the plugin in OpenIDEA's window — the `=====` under the heading has the colour of the heading
-- Desktop: the plugin in OpenIDEA's window — every step bullet has one colour, every quoted parameter another
-- Desktop: the plugin in OpenIDEA's window — the whole step is the link, its parameters included
-- Desktop: the plugin in OpenIDEA's window — the whole step is the link, not a word of the parameter
-- Desktop: the plugin in OpenIDEA's window — the implementation of the step opens, at its line
-- Desktop: the plugin in OpenIDEA's window — every concept heading has the same colour, the unused ones too
-- Desktop: the plugin in OpenIDEA's window — one lens per concept: `Used in N files` or `No usages`, never a count beside it
-- Desktop: the plugin in OpenIDEA's window — the whole step is the link
-- Desktop: the plugin in OpenIDEA's window — the parameter alone is the link: it leads to the heading that declares it
-- Desktop: the plugin in OpenIDEA's window — the file has its colours
-
-## Failures
-
-### Integration tests › maven › The libraries are indexed when the ide starts before any specification is opened
-
-```
-thread 'the_libraries_are_indexed_when_the_ide_starts_before_any_specification_is_opened' (25187) panicked at tests/maven.rs:147:29:
-the plugin had Maven unpack the sources of the step library by itself
-```
 
 ## Unit tests
 
@@ -78,8 +59,8 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The ide installs the package and lists it without warnings
 - ✅ The installed package holds every file the manifest points to
+- ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
 
 **2 Editor**
@@ -87,26 +68,26 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 - ✅ Files open in the plugins languages
 - ✅ Format lays a specification out like gauge format
 - ✅ Completion offers steps concepts and columns
+- ✅ Hover definition markers and links
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Structure and folds
-- ✅ Run buttons lenses and quick fixes
-- ✅ Hover definition markers and links
 - ✅ Problems are reported like gauge validate
+- ✅ Run buttons lenses and quick fixes
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
 - ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
+- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
 - ✅ Run anything suggests and runs gauge lines
-- ✅ A project that is not trusted runs nothing
 - ✅ The gutter button runs the scenario under it
+- ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
@@ -126,18 +107,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Go steps of a package of another module
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
 - ✅ Python steps of a shared folder
+- ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
 - ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
-- ❌ The libraries are indexed when the ide starts before any specification is opened
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
+- ✅ A gradle project gets the same from gradle
 
 ## Desktop: the plugin in OpenIDEA's window
 
