@@ -127,9 +127,9 @@ pub fn semantic(ctx: &Ctx) -> Vec<Diagnostic> {
                 out.push(Diagnostic::new(range, Severity::Error, message).code(CIRCULAR));
             } else if !gauge.is_used(value) {
                 let message = tr("Concept is never used", "Concept chưa được dùng ở đâu");
-                let mut diagnostic = Diagnostic::new(range, Severity::Hint, message).code(UNUSED_CONCEPT);
-                diagnostic.unnecessary = true;
-                out.push(diagnostic);
+                // Not faded as unused code is: a heading in another colour than the headings
+                // around it reads as a mistake of the colouring. The lens above it says it.
+                out.push(Diagnostic::new(range, Severity::Hint, message).code(UNUSED_CONCEPT));
             }
         }
     }

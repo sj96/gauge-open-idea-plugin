@@ -51,6 +51,8 @@ const OUTPUT: &str = "Gauge";
 
 /// Time an editor request gives to reading the project on.
 const SLICE: Duration = Duration::from_millis(12);
+/// What an event of the editor (a file opened, saved, focused, typed in) may read of a project.
+const EVENT_SLICE: Duration = Duration::from_millis(15);
 
 #[derive(Default)]
 pub struct Gauge {
@@ -61,6 +63,8 @@ pub struct Gauge {
     multiline: bool,
     /// Files whose problems were answered before the project was read completely.
     stale: BTreeSet<String>,
+    /// A file was answered for while its project was still being read.
+    reading: bool,
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
     /// Gauge's runner being asked for its steps, by root of the Gauge project.
@@ -81,9 +85,6 @@ pub struct Gauge {
 const ASK_GAP: Duration = Duration::from_secs(3);
 /// How long a daemon may take to stop after its answer.
 const LEAVE_LIMIT: Duration = Duration::from_secs(5);
-/// How long the start of the plugin waits for a project it sees for the first time; what
-/// takes longer (Maven downloading the dependencies) goes on in the background.
-const FIRST_INDEX_LIMIT: Duration = Duration::from_secs(40);
 
 /// A place in a file, as commands take it from lenses, gutter buttons and menus.
 struct Place {
@@ -120,7 +121,7 @@ impl Gauge {
 
     /// The plugin starts: the Gauge projects of the open projects are read, and their runners
     /// asked, before a specification is opened. What was known of the libraries from the
-    /// last session is there at once; a project seen for the first time is waited for.
+    /// last session is there at once; a project seen for the first time is read to the end.
     fn index_open_projects(&mut self) {
         if self.offline || cfg!(test) {
             return;
@@ -133,18 +134,19 @@ impl Gauge {
         }
         let roots: Vec<String> = self.workspace.known().map(|g| g.root()).collect();
         for root in &roots {
-            self.settle(&paths::join(root, "manifest.json"));
+            let manifest = paths::join(root, "manifest.json");
+            // A project known from an earlier session is looked at in pieces, as the editor
+            // asks: the plugin starts again whenever the IDE let go of it (five minutes without
+            // a call), often for a file being opened, and that file must get its colours.
+            let known = self.workspace.locate(&manifest).is_some_and(|l| l.gauge.file_count() > 0);
+            match known {
+                true => self.advance(&manifest, EVENT_SLICE),
+                false => self.settle(&manifest),
+            }
         }
-        let first_time = |gauge: &GaugeProject| !gauge.runner_asked && *gauge.runner() == RunnerFacts::default();
-        if self.asking.is_empty() || !self.workspace.known().any(first_time) {
-            return;
-        }
-        let task = host::begin_task(tr("Reading the steps of the libraries", "Đang đọc step của các thư viện"), true);
-        let end = Instant::now() + FIRST_INDEX_LIMIT;
-        while !self.asking.is_empty() && !task.is_cancelled() && Instant::now() < end {
-            self.ask_runners(300);
-            task.report(0, None, None);
-        }
+        // The runner is asked now and not waited for: its answer is taken with the next event
+        // or question of the editor. Waiting here (it was up to 40 s) held the plugin while the
+        // IDE asked for the colours of the files being opened, and got none.
     }
 
     /// Reads the step implementations of each project that are not in its own step files (the
@@ -413,6 +415,43 @@ impl Gauge {
         self.ask_runners(0);
         self.publish_stale();
         views_changed();
+    }
+
+    /// Reads a little more of the project of `path`, and no longer than `budget`: what an
+    /// event of the editor may take. The IDE asks for the colours of a file the moment it
+    /// opens it and waits 50 ms for them; a plugin busy reading a large project then leaves
+    /// the file without colours until it is edited. So the reading goes on in pieces, with
+    /// every event and every question of the editor, instead of in one go.
+    fn advance(&mut self, path: &str, budget: Duration) {
+        let finished = {
+            let Some(located) = self.workspace.locate(path) else { return };
+            let (project, gauge) = (located.host, located.gauge);
+            if gauge.is_settled() && gauge.is_complete() {
+                return;
+            }
+            gauge.pump(&project, Instant::now() + budget) && gauge.is_complete()
+        };
+        if finished {
+            self.cache = None;
+            self.ask_runners(0);
+            self.publish_stale();
+            views_changed();
+        }
+    }
+
+    /// The same for every Gauge project that is not read to the end.
+    fn advance_all(&mut self, budget: Duration) {
+        let unread = |g: &&GaugeProject| !(g.is_settled() && g.is_complete());
+        let roots: Vec<String> = self.workspace.known().filter(unread).map(|g| g.root()).collect();
+        // A question of the editor read the last file: what waited for the whole project is due.
+        if roots.is_empty() && std::mem::take(&mut self.reading) {
+            self.publish_stale();
+            views_changed();
+        }
+        let each = budget / roots.len().max(1) as u32;
+        for root in roots {
+            self.advance(&paths::join(&root, "manifest.json"), each);
+        }
     }
 
     fn place(ctx: &Invocation, arg: Option<&str>) -> Result<Place, Error> {
@@ -1291,7 +1330,7 @@ impl Plugin for Gauge {
                 Event::FileOpened(path) => {
                     let path = paths::normalize(path);
                     if self.workspace.knows(&path) != Some(false) {
-                        self.settle(&path);
+                        self.advance(&path, EVENT_SLICE);
                     }
                 }
                 // Saved in the IDE: what the plugin knows of the file is read again at
@@ -1299,7 +1338,7 @@ impl Plugin for Gauge {
                 Event::FileSaved(path) => {
                     let path = paths::normalize(path);
                     if self.workspace.knows(&path) != Some(false) {
-                        self.settle(&path);
+                        self.advance(&path, EVENT_SLICE);
                         self.runner_may_differ(&path);
                         let batch = openidea_plugin::FilesChanged { modified: vec![path], ..Default::default() };
                         self.workspace.files_changed(&batch);
@@ -1316,7 +1355,8 @@ impl Plugin for Gauge {
                 }
             }
         }
-        // Every event is a chance to see whether a runner answered.
+        // Every event is a chance to read on, and to see whether a runner answered.
+        self.advance_all(EVENT_SLICE);
         self.ask_runners(0);
         if refresh {
             views_changed();
@@ -1422,6 +1462,7 @@ impl DiagnosticsProvider for Gauge {
         }
         let complete = read && asked;
         drop(ctx);
+        self.reading |= !read;
         match complete {
             true => self.stale.remove(&path),
             false => self.stale.insert(path),

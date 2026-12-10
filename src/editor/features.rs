@@ -323,6 +323,33 @@ pub fn links(ctx: &Ctx) -> Vec<DocumentLink> {
             }
         }
     }
+    out.extend(step_links(ctx));
+    out
+}
+
+/// What Ctrl/Cmd shows as one link: the whole step, with its parameters, when the step has a
+/// concept or an implementation to open. Without it the IDE underlines the word under the
+/// pointer, or the piece of text between two parameters. A `<name>` parameter that takes its
+/// value from a table column or a concept parameter is a link of its own, as that is where
+/// it leads. The click itself is answered by `definition`, which knows the line.
+fn step_links(ctx: &Ctx) -> Vec<DocumentLink> {
+    let Some(gauge) = ctx.gauge else { return Vec::new() };
+    let mut out = Vec::new();
+    for step in ctx.doc.steps().into_iter().filter(|s| s.is_valid()) {
+        let dynamic = step.text.parts.iter().filter(|p| p.kind == PartKind::Dynamic);
+        for part in dynamic.filter(|p| source_of(ctx, step.line, &p.value).is_some()) {
+            out.push(DocumentLink { range: ctx.range(part.span.clone()), target: ctx.path.clone() });
+        }
+        let definitions = gauge.definitions(&step.value());
+        let Some(target) = definitions.iter().find_map(|d| location(ctx, d)) else { continue };
+        // A link is on one line: of a step with a table or a text block, its first.
+        let text = ctx.text.get(step.span.clone()).unwrap_or_default();
+        let first = text.lines().next().unwrap_or_default().trim_end();
+        if !first.is_empty() {
+            let range = ctx.range(step.span.start..step.span.start + first.len());
+            out.push(DocumentLink { range, target: target.path });
+        }
+    }
     out
 }
 
@@ -498,9 +525,18 @@ mod tests {
             let params = occurrences(ctx, Position::new(8, 10));
             assert_eq!(params.iter().map(|h| h.range.start.line).collect::<Vec<_>>(), [2, 8]);
             let links = links(ctx);
-            assert_eq!(links.len(), 1);
-            assert_eq!(links[0].target, "/project/data/a.txt");
-            assert_eq!(ctx.text[ctx.offset(links[0].range.start)..ctx.offset(links[0].range.end)], *"data/a.txt");
+            let text = |link: &DocumentLink| &ctx.text[ctx.offset(link.range.start)..ctx.offset(link.range.end)];
+            let got: Vec<(&str, &str)> = links.iter().map(|l| (text(l), l.target.as_str())).collect();
+            // The data file; then each step that leads somewhere, whole, with its parameters, and
+            // before it the parameter that leads to a column of the table.
+            let expected = [
+                ("data/a.txt", "/project/data/a.txt"),
+                ("Open \"home\" page", "/project/src/A.java"),
+                ("<name>", "/project/specs/a.spec"),
+                ("Greet <name>", "/project/specs/c.cpt"),
+                ("Open \"x\" page", "/project/src/A.java"),
+            ];
+            assert_eq!(got, expected);
             assert_eq!(gutter(ctx).iter().map(|g| g.line).collect::<Vec<_>>(), [0, 6]);
             assert_eq!(markers(ctx).iter().map(|m| m.line).collect::<Vec<_>>(), [7, 8, 10]);
             assert_eq!(symbols(ctx).len(), 2);

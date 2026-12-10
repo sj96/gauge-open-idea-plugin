@@ -1,0 +1,26 @@
+Created by dang.nguyen6 on 09/08/2022
+
+This is a concept file with following syntax for each concept.
+# tìm ứng dụng <tên ứng dụng>
+* bấm vào phần tử có "XPATH" bằng ":KW_home[HOME_SCREEN_SEARCH_ICON]"
+* chờ và nhập <tên ứng dụng> vào ô search textbox
+
+# tìm và mở ứng dụng <tên ứng dụng> trên Momo app
+* tìm ứng dụng <tên ứng dụng>
+* bấm vào <tên ứng dụng> ở màn hình tìm kiếm
+* hiển thị mini app version hiện tại
+
+# tìm và mở ứng dụng Vé máy bay
+* tìm và mở ứng dụng "Vé máy bay" trên Momo app
+
+# đăng xuất từ màn hình home
+* bấm vào văn bản "Tôi"
+* cuộn "lên trên" và kiểm tra phần tử có "CONTAINS" bằng "Đổi tài khoản" "được" hiển thị trong "20"
+* bấm vào văn bản "Đổi tài khoản"
+* bấm vào văn bản "ĐỒNG Ý"
+
+# đăng nhập lại
+* đăng xuất từ màn hình home
+
+# bấm icon noti ở màn hình Home
+* bấm vào phần tử có "XPATH" bằng ":KW_home[NOTIFICATION_ICON]"

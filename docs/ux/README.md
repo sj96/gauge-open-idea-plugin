@@ -276,3 +276,19 @@ Người dùng báo với dự án 1284 spec / 7485 scenario: mind map là một
 | Chữ đúng dấu. | Không làm gì. | Tên được hiển thị ở dạng dựng sẵn (NFC); file không bị sửa. |
 
 Đánh giá lại ở góc người dùng (ảnh `docs/evidence/M8-*.png`, `P13-*.png`): mở ra thấy các thư mục `cha/con` với số spec, một cú bấm tới 24 spec đọc được tên; với 43 thư mục bản đồ cao hơn khung nhìn nên phải cuộn hoặc gõ tìm (ảnh `M9-*.png` cho dự án 110 tag). Còn hạn chế: mở hết 8 484 node rồi bấm **Fit** thì bản đồ cao hơn khung nhìn kể cả ở mức thu nhỏ nhất (5%), trang báo còn phần nằm ngoài; ở mức đó chỉ thấy hình dáng, không đọc được gì. Trong cửa sổ OpenIDEA thật chưa có dự án cỡ này để chụp: bằng chứng cho dự án lớn là trang thật chạy trong Chromium với mã plugin thật.
+
+## 11. Màu của file spec và concept (0.9.1)
+
+Người dùng gửi bốn ảnh từ dự án thật (hơn một nghìn spec, step tiếng Việt có nhiều tham số) và nêu ba lỗi: màu không đồng đều, màu cú pháp sai, và màu khi giữ Ctrl để mở code cài đặt bị sai khi step có tham số. Cả ba được dựng lại trong cửa sổ OpenIDEA thật bằng dự án mẫu `integration/gauge/colours` (chép từ nội dung các ảnh) trước khi sửa; ảnh trước khi sửa nằm ở `docs/ux/colours-before/`.
+
+| Người dùng muốn | Thao tác thật | Trước | Sau |
+| --- | --- | --- | --- |
+| Mở file nào cũng có màu. | Để IDE đó làm việc khác vài phút, quay lại mở một spec. | File hiện chữ trơn, không màu, cho tới khi gõ vào nó (`opened-after-idle.png`). IDE chỉ chờ màu 50 ms; sau 5 phút không ai gọi, IDE tắt plugin, và lần mở file kế tiếp plugin khởi động lại, rà cả dự án rồi chờ runner tới 40 giây mới trả lời. | Dự án đã biết từ lần trước được rà theo từng lát 15 ms xen giữa các câu hỏi của editor; chỉ dự án thấy lần đầu mới được đọc một lèo (có thanh tiến độ). Runner chỉ được chờ ở lần đầu đó. |
+| Giữ Ctrl để biết bấm vào đâu thì mở được code. | Giữ Ctrl, rê chuột lên step. | Chỉ đoạn chữ giữa hai tham số thành link (`ctrl-on-text.png`); rê lên tham số thì chỉ một từ của tham số được gạch chân, kèm một ô chú thích hiện nguyên ký hiệu markdown (`ctrl-on-parameter.png`). | Cả step, kể cả tham số, là một link. Tham số `<tên>` lấy giá trị từ cột bảng hay tham số của concept là link riêng, vì bấm vào nó dẫn tới chỗ khai báo. Bấm vẫn mở đúng dòng cài đặt. |
+| Nhìn file concept biết ngay cái nào là heading. | Mở file `.cpt`. | Concept chưa ai dùng bị xám giữa các heading xanh, phía trên có hai lens trái ngược: `1 usage` (của IDE, đếm cả chính định nghĩa) và `No usages` (của plugin) (`concept-file.png`). `=====` dưới `# heading` màu xám như ghi chú. | Mọi heading concept cùng một màu; concept chưa dùng vẫn có gợi ý *Concept is never used* khi rê chuột và một lens `No usages`. Mỗi concept một lens. `=====` có màu của heading. |
+
+Đánh giá lại ở góc người dùng (ảnh và kết quả kiểm tra: cảnh D14 trong `docs/desktop-ide/README.md`):
+
+- Còn hạn chế, do IDE chứ không do plugin: lần **đầu tiên** plugin thấy một dự án, nó đọc cả dự án một lèo (và chờ runner); file mở đúng trong lúc đó vẫn có thể không có màu cho tới khi gõ một ký tự. Plugin không có cách nào bảo IDE hỏi lại màu.
+- Khi một dự án đã biết được rà theo từng lát, cảnh báo "step chưa cài đặt" và số lần dùng của concept hiện chậm hơn vài thao tác so với trước (chúng chờ rà xong); màu, đánh dấu ở lề và nhảy tới code thì có ngay từ dữ liệu của lần trước.
+- Link cả step che link đường dẫn mà IDE tự nhận ra trong tham số có dạng `"thư-mục/file.yml"`; bấm vào vẫn mở code cài đặt của step như trước.

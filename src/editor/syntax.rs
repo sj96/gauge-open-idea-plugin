@@ -79,7 +79,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
         let start = span.start + (raw.len() - raw.trim_start().len());
         start..start + raw.trim().len()
     };
-    for (token, role) in doc.tokens.iter().zip(&doc.roles) {
+    for (at, (token, role)) in doc.tokens.iter().zip(&doc.roles).enumerate() {
         match role {
             Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading => {
                 let name = if *role == Role::SpecHeading { Highlight::Keyword } else { Highlight::Function };
@@ -141,8 +141,18 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
             }
             Role::TearDown => painter.paint(trimmed_line(token.line), Highlight::Keyword),
             Role::Comment => {
+                // `====` under a `# heading` is a comment to Gauge, and part of the heading to
+                // who wrote it: it has the colour it has under a heading without `#`.
+                let ruled = at > 0
+                    && token.line == token.end_line
+                    && matches!(doc.roles[at - 1], Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading)
+                    && doc.tokens[at - 1].line + 1 == token.line
+                    && {
+                        let line = &text[trimmed_line(token.line)];
+                        line.len() >= 3 && (line.bytes().all(|b| b == b'=') || line.bytes().all(|b| b == b'-'))
+                    };
                 for line in token.line..=token.end_line {
-                    painter.paint(trimmed_line(line), Highlight::Comment);
+                    painter.paint(trimmed_line(line), if ruled { Highlight::Keyword } else { Highlight::Comment });
                 }
             }
             Role::Blank => {}
@@ -201,7 +211,10 @@ pub fn outline(doc: &Document, text: &str) -> Vec<Symbol> {
             detail: Some(format!("{} steps", concept.steps.len())),
             kind: SymbolKind::Function,
             range: lines(concept.heading.line, last_content_line(doc, concept.heading.line, concept.end_line)),
-            name_range: concept.heading.span.clone(),
+            // From the `#`, not from the name: the IDE counts "usages" where a symbol's name
+            // starts, and its count of an indexed name includes the definition ("1 usage"
+            // above a concept nothing uses, beside the plugin's own "No usages").
+            name_range: index.line_span(concept.heading.line).start..concept.heading.span.end,
             parent: None,
         });
     }
@@ -258,6 +271,18 @@ mod tests {
             end = token.range.end;
         }
         tokens.into_iter().map(|t| (text[t.range].to_owned(), t.kind)).collect()
+    }
+
+    #[test]
+    fn a_rule_under_a_heading_has_the_colour_of_the_heading_and_a_concept_is_named_from_its_mark() {
+        let text = "# Go home\n=======\n* Tap \"x\"\n\nprose\n-----\n";
+        let got = coloured("gauge-concept", text);
+        assert!(got.contains(&("=======".to_owned(), Highlight::Keyword)), "{got:?}");
+        // A rule elsewhere is a comment.
+        let lone = coloured("gauge", "# S\n## A\n* step\n=====\n");
+        assert!(lone.contains(&("=====".to_owned(), Highlight::Comment)), "{lone:?}");
+        let doc = parse("gauge-concept", text, Options::default());
+        assert_eq!(outline(&doc, text)[0].name_range, 0..9);
     }
 
     #[test]

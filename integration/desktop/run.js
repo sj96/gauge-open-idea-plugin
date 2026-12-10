@@ -24,7 +24,9 @@ const OPENIDEA = process.env.OPENIDEA_SRC ?? "/home/user/l0ng-ai/openidea-v0.1.5
 const APP = path.join(REPO, "integration", "target", "debug", "openidea");
 // Outside the repository: inside it the IDE would show this repository's git state on the project.
 const WORK = path.join(require("os").tmpdir(), "gauge-desktop");
-const OUT = path.join(REPO, "docs", "desktop-ide");
+// ONLY=colours: install the plugin, then only that scene, with its pictures outside the repository.
+const ONLY = process.env.ONLY ?? "";
+const OUT = ONLY ? path.join(require("os").tmpdir(), "gauge-desktop-only") : path.join(REPO, "docs", "desktop-ide");
 const PROJECT = path.join(WORK, "shop");
 const PACKAGE = path.join(WORK, "gauge-plugin");
 const DRIVER = "http://127.0.0.1:4455";
@@ -233,6 +235,153 @@ const launch = async () => {
 
 // ---------------------------------------------------------------- the scenes
 
+/** The colours of the editor on files like a team's own: Vietnamese steps with parameters, a concept file. */
+async function colours(s) {
+  heading(
+    "D14",
+    "Colours of specifications and concepts",
+    "From a project of a user: files with Vietnamese steps that take several parameters, a concept file, and more than a thousand specifications. Three things were wrong there. A file opened while the plugin read the project had no colours at all (the IDE waits 50 ms for them, then shows plain text until the file is edited). With Ctrl held, only the piece of text between two parameters became a link, or one word of a parameter. In a concept file a heading nothing uses was grey among blue ones, with the lenses `1 usage` and `No usages` side by side, and `=====` under a `# heading` was grey as a comment.",
+  );
+  const root = path.join(WORK, "colour-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "colours"), root, { recursive: true });
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "colour-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  // The lines of the editor, each as its pieces of text: [text, colour, in a link, has a token colour].
+  const lines = () =>
+    s.run(`return [...document.querySelectorAll('.cm-content .cm-line')].map((line) => {
+      const out = [];
+      const walk = (node) => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === 3) {
+            if (!child.textContent.trim()) continue;
+            const el = child.parentElement;
+            out.push([child.textContent, getComputedStyle(el).color, !!el.closest('.cm-lsp-link'), el !== line && !/cm-lsp/.test(el.className)]);
+          } else walk(child);
+        }
+      };
+      walk(line);
+      return out;
+    });`);
+  const bare = (text) => text.replace(/\s+/g, "");
+  const lineOf = async (start) => (await lines()).find((line) => bare(line.map((p) => p[0]).join("")).startsWith(bare(start))) ?? [];
+  const lineAt = (start, dx) => s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith(arguments[0])); const r = l.getBoundingClientRect(); return [Math.round(r.left + arguments[1]), Math.round(r.top + r.height / 2)];", start, dx);
+  // Ctrl held over a place: the pointer moves there with the key down.
+  const hold = async (x, y) => {
+    await s.cmd("POST", "/actions", {
+      actions: [
+        { type: "key", id: "keys", actions: [{ type: "keyDown", value: KEY.control }, { type: "pause", duration: 50 }] },
+        { type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 100, x: Math.round(x + s.offset[0]) - 3, y: Math.round(y + s.offset[1]) }, { type: "pointerMove", duration: 100, x: Math.round(x + s.offset[0]), y: Math.round(y + s.offset[1]) }] },
+      ],
+    });
+    await sleep(1800);
+  };
+  const release = () => s.cmd("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [{ type: "keyUp", value: KEY.control }] }] });
+  // What of a step is a link: everything after its bullet, or which pieces.
+  const linked = (line) => {
+    const rest = line.filter((p) => p[0].trim() !== "*").map((p) => (p[0].startsWith("* ") && !p[2] ? null : p)).filter(Boolean);
+    return [rest.length > 0 && rest.every((p) => p[2]), rest.filter((p) => p[2]).map((p) => p[0]).join("|") || "nothing"];
+  };
+  const tokens = (all) => all.flat().filter((p) => p[3]).length;
+
+  await openFile(s, ["specs"], "Error_Message.spec");
+  await until("the colours of the specification", async () => tokens(await lines()) > 20, 20000).catch(() => {});
+  // The lenses above the headings arrive after the text and move the lines down.
+  await sleep(3000);
+  let all = await lines();
+  const title = all.find((line) => line[0]?.[0].startsWith("#")) ?? [];
+  const rule = all.find((line) => /^=+$/.test(line[0]?.[0] ?? "")) ?? [];
+  const bullets = new Set(all.filter((line) => line[0]?.[0].trim() === "*").map((line) => line[0][1]));
+  const strings = new Set(all.flat().filter((p) => /^"[^"]*"$/.test(p[0])).map((p) => p[1]));
+  await step(
+    s,
+    "open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it",
+    [
+      ["the `=====` under the heading has the colour of the heading", rule.length && rule[0][1] === title[0]?.[1], JSON.stringify([title[0], rule[0]])],
+      ["every step bullet has one colour, every quoted parameter another", bullets.size === 1 && strings.size === 1, JSON.stringify([[...bullets], [...strings]])],
+    ],
+    "colours-spec",
+  );
+  const withParams = '* bấm vào văn bản "Tìm kiếm" và kiểm tra toast "Vui lòng chọn điểm đến"';
+  let at = await lineAt(withParams, 60);
+  await hold(at[0], at[1]);
+  let got = linked(await lineOf(withParams));
+  await step(s, "hold Ctrl with the pointer on the text of a step that has two parameters", [["the whole step is the link, its parameters included", got[0], got[1]]], "colours-ctrl-text");
+  await release();
+  at = await lineAt(withParams, 60);
+  await hold(at[0] + 150, at[1]);
+  got = linked(await lineOf(withParams));
+  await step(s, "the same with the pointer on a parameter", [["the whole step is the link, not a word of the parameter", got[0], got[1]]], "colours-ctrl-param");
+  await release();
+  await s.clickAt(at[0] + 150, at[1], { keys: [KEY.control] });
+  await until("the implementation", async () => (await body(s)).includes("tapAndToast"), 20000).catch(() => {});
+  const opened = await s.run("return [document.querySelector('[role=tab][aria-selected=true]')?.textContent ?? '', document.querySelector('.cm-activeLine')?.textContent ?? ''];");
+  await step(s, "Ctrl+click on that parameter", [["the implementation of the step opens, at its line", /Steps\.java/.test(opened[0]) && /bấm vào văn bản <text>/.test(opened[1]), JSON.stringify(opened)]], "colours-ctrl-click");
+
+  await openFile(s, ["specs", "concepts"], "homepage.cpt");
+  await until("the colours of the concept file", async () => tokens(await lines()) > 20, 20000).catch(() => {});
+  await sleep(3000);
+  all = await lines();
+  const names = all.filter((line) => line[0]?.[0].startsWith("#")).map((line) => [line.map((p) => p[0]).join(""), line.find((p) => p[0].trim().length > 2 && !p[0].startsWith("<"))?.[1]]);
+  const lenses = await s.run("return [...document.querySelectorAll('.cm-content')].map((e) => e.innerText).join('\\n').split('\\n').filter((l) => /usage|Used in/i.test(l) && !l.trim().startsWith('*') && !l.trim().startsWith('#'));");
+  await step(
+    s,
+    "open `homepage.cpt`: six concepts, two of them used by nothing",
+    [
+      ["every concept heading has the same colour, the unused ones too", names.length === 6 && new Set(names.map((n) => n[1])).size === 1, JSON.stringify(names)],
+      ["one lens per concept: `Used in N files` or `No usages`, never a count beside it", lenses.length === 6 && lenses.every((l) => /^(Used in \d+ files?|No usages)$/.test(l.trim())), JSON.stringify(lenses)],
+    ],
+    "colours-concept",
+  );
+  const five = '* cuộn "lên trên"';
+  at = await lineAt(five, 60);
+  await hold(at[0] + 420, at[1]);
+  got = linked(await lineOf(five));
+  await step(s, "hold Ctrl on a step with five parameters", [["the whole step is the link", got[0], got[1]]], "colours-concept-ctrl");
+  await release();
+  const inner = "* tìm ứng dụng <tên ứng dụng>";
+  at = await lineAt(inner, 150);
+  await hold(at[0], at[1]);
+  got = linked(await lineOf(inner));
+  await step(s, "hold Ctrl on `<tên ứng dụng>`, a parameter of the concept", [["the parameter alone is the link: it leads to the heading that declares it", got[1] === "<tên ứng dụng>", got[1]]], "colours-concept-param");
+  await release();
+
+  // A large project: a specification opened while the plugin has the project to read.
+  const big = path.join(WORK, "colour-big");
+  fs.rmSync(big, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "colours"), big, { recursive: true });
+  for (let i = 0; i < 1284; i++) {
+    let text = `# Thanh toán hoá đơn ${i + 1}\ntags: team-${i % 40}\n\n`;
+    for (let j = 0; j < 6; j++) text += `## Trường hợp ${j + 1} của ${i + 1}\ntags: TC-${i * 6 + j}\n* chờ "${j}" giây\n* bấm vào văn bản "Tìm kiếm" và kiểm tra toast "Lỗi ${j}" hiển thị\n\n`;
+    const dir = path.join(big, "specs", `nhom-${String(i % 40).padStart(2, "0")}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `s${String(i).padStart(4, "0")}.spec`), text);
+  }
+  fs.mkdirSync(path.join(big, "specs", "a-first"));
+  for (const name of ["Tim_Kiem_Ve_Thanh_Cong.spec", "Error_Message.spec"]) fs.renameSync(path.join(big, "specs", name), path.join(big, "specs", "a-first", name));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [big]);
+  await s.wait("body", "colour-big", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "a-first"], "Tim_Kiem_Ve_Thanh_Cong.spec");
+  await sleep(4000);
+  let n = tokens(await lines());
+  await step(s, "a project of 1,286 specifications: open one as soon as the window is there", [["the file has its colours", n > 30, `${n} coloured pieces`]], "colours-big-first");
+  // The IDE lets go of a plugin nobody called for five minutes: the next file starts it again,
+  // and it has the whole project to look at before it knows what changed.
+  const idle = Number(process.env.IDLE ?? 330);
+  await sleep(idle * 1000);
+  await openFile(s, ["specs", "a-first"], "Error_Message.spec");
+  await sleep(4000);
+  n = tokens(await lines());
+  await step(s, `leave the IDE alone for ${Math.round(idle / 60)} minutes, then open another specification`, [["the file has its colours", n > 30, `${n} coloured pieces`]], "colours-big-idle");
+  return s;
+}
+
 async function main() {
   if (!fs.existsSync(APP)) {
     console.log(`OpenIDEA is not built: ${APP} is missing. See the top of this file.`);
@@ -363,6 +512,8 @@ async function main() {
     await s.cmd("DELETE", "/window");
     await s.window(main);
 
+    rest: {
+    if (ONLY) break rest;
     // ------------------------------------------------------------ D2
     heading("D2", "Run right after installing", "The IDE reads a plugin's run configurations when it opens a project. Until then a run cannot start: the user must be told what to do, not shown an internal error.");
     await openPane(s, "specs");
@@ -1132,6 +1283,9 @@ async function main() {
         "vietnamese-names",
       );
     }
+    }
+    // ------------------------------------------------------------ D14
+    s = await colours(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
