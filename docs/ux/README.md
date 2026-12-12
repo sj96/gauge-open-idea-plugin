@@ -292,3 +292,16 @@ Người dùng gửi bốn ảnh từ dự án thật (hơn một nghìn spec, s
 - Còn hạn chế, do IDE chứ không do plugin: lần **đầu tiên** plugin thấy một dự án, nó đọc cả dự án một lèo (và chờ runner); file mở đúng trong lúc đó vẫn có thể không có màu cho tới khi gõ một ký tự. Plugin không có cách nào bảo IDE hỏi lại màu.
 - Khi một dự án đã biết được rà theo từng lát, cảnh báo "step chưa cài đặt" và số lần dùng của concept hiện chậm hơn vài thao tác so với trước (chúng chờ rà xong); màu, đánh dấu ở lề và nhảy tới code thì có ngay từ dữ liệu của lần trước.
 - Link cả step che link đường dẫn mà IDE tự nhận ra trong tham số có dạng `"thư-mục/file.yml"`; bấm vào vẫn mở code cài đặt của step như trước.
+
+## 12. Bảng dữ liệu của scenario (0.9.1)
+
+Gauge cho một scenario có bảng dữ liệu riêng ngay dưới tên của nó (tài liệu của Gauge gọi là thử nghiệm, thuộc tính `allow_scenario_datatable`): scenario đó chạy một lần cho mỗi dòng, các scenario khác của file chạy một lần. Kiểm với Gauge thật 1.6.44 — bản này chạy bảng đó dù có hay không có thuộc tính.
+
+| Người dùng muốn | Thao tác thật | Giao diện |
+| --- | --- | --- |
+| Viết bảng dưới tên scenario và dùng cột của nó trong step. | Gõ bảng, gõ `<name>` trong step. | Đầu bảng có màu riêng, `<name>` là tham số; không bị gạch chân lỗi; Ctrl+click `<name>` tới cột `name` của bảng. Có từ trước. |
+| Đọc scenario với từng dòng dữ liệu. | Mở preview, bấm **›**. | Scenario có thanh *Scenario data table* riêng (Row 1 / 3), step hiện giá trị của dòng đang chọn; scenario không có bảng thì không có thanh. Có từ trước. |
+| Chạy và biết dòng nào hỏng. | ▶ ở lề. | Mỗi dòng một test, tên kèm giá trị: `Greets by name [zed \| Good bye, zed]`. **Lỗi đã sửa:** sau một dòng hỏng, các dòng kế tiếp bị nuốt vào phần mô tả lỗi của dòng đó (cả với bảng của spec), nên cây thiếu test. |
+| Biết thuộc tính `allow_scenario_datatable` là gì. | Gõ trong `env/default/default.properties`. | Được gợi ý và có chú thích khi rê chuột, ghi rõ là thử nghiệm. Mới. |
+
+Đánh giá lại ở góc người dùng (cảnh D15 trong `docs/desktop-ide/README.md`, bài `a_scenario_with_its_own_data_table_is_one_test_for_each_row` chạy Gauge thật): cây kết quả khớp json-report của Gauge từng dòng. Chưa có: chạy **một** dòng của bảng scenario — `gauge run --table-rows` chỉ áp dụng cho bảng của spec, Gauge không có tham số tương ứng cho bảng scenario. Plugin không cảnh báo khi thuộc tính chưa bật, vì bản Gauge đã thử không cần nó; với bản Gauge cũ hơn thì chưa kiểm.

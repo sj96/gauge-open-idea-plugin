@@ -70,6 +70,8 @@ struct Stream {
     test: Option<Test>,
     /// The row of the data table printed before a scenario: `|An|gold|1200|`.
     row: Option<String>,
+    /// Whether the line before was empty: Gauge leaves one before the table of the next run.
+    after_blank: bool,
 }
 
 #[derive(Default)]
@@ -156,6 +158,7 @@ impl Console {
 
     fn read(&mut self, stream: &mut Stream, text: &str, events: &mut Vec<PluginTestEvent>) {
         let trimmed = text.trim();
+        let after_blank = std::mem::replace(&mut stream.after_blank, trimmed.is_empty());
         // The end of the run: what is still open is over.
         if trimmed.starts_with("Specifications:\t") || trimmed.starts_with("Successfully generated ") {
             self.finish(stream, events);
@@ -175,7 +178,9 @@ impl Console {
             return;
         }
         // The row of the data table the next scenario runs with: three spaces, then cells.
-        if stream.test.as_ref().is_none_or(|t| !t.in_failure)
+        // Inside the text of a failure only after an empty line, where that text is over: the
+        // rows after a row that failed are tests of their own.
+        if stream.test.as_ref().is_none_or(|t| !t.in_failure || after_blank)
             && text.starts_with("   |")
             && !text.starts_with("    ")
             && trimmed.ends_with('|')
@@ -442,6 +447,30 @@ mod tests {
                 "test Member discount [An | gold | 1200]",
                 "pass",
                 "test Member discount [Binh | silver | 480]",
+                "pass"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_rows_after_a_row_that_failed_are_tests_too() {
+        let mut console = Console::new(catalog());
+        let failure = "        \n        Failed Step: Sign in as <name>\n        Specification: specs/orders/checkout.spec:9\n        Error Message: no such user\n        Stacktrace: \n        at shop.Steps.signIn(Steps.java:14)\n        \n\n";
+        let row = |name: &str| {
+            format!("   |name|\n   |----|\n   |{name}|\n  ## Member discount\n      * Sign in as \"{name}\"\n")
+        };
+        let text =
+            format!("# Checkout\n{}{failure}{}\n{}Specifications:\t1 executed\n", row("An"), row("Binh"), row("Chi"));
+        let told = told(&console.parse(&text));
+        let tests: Vec<&String> = told.iter().filter(|t| !t.starts_with("suite")).collect();
+        assert_eq!(
+            tests,
+            [
+                "test Member discount [An]",
+                "fail",
+                "test Member discount [Binh]",
+                "pass",
+                "test Member discount [Chi]",
                 "pass"
             ]
         );

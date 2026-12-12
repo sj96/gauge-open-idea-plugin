@@ -24,7 +24,7 @@ const OPENIDEA = process.env.OPENIDEA_SRC ?? "/home/user/l0ng-ai/openidea-v0.1.5
 const APP = path.join(REPO, "integration", "target", "debug", "openidea");
 // Outside the repository: inside it the IDE would show this repository's git state on the project.
 const WORK = path.join(require("os").tmpdir(), "gauge-desktop");
-// ONLY=colours: install the plugin, then only that scene, with its pictures outside the repository.
+// ONLY=colours or ONLY=table: install the plugin, then only that scene (D14, D15), with its pictures outside the repository.
 const ONLY = process.env.ONLY ?? "";
 const OUT = ONLY ? path.join(require("os").tmpdir(), "gauge-desktop-only") : path.join(REPO, "docs", "desktop-ide");
 const PROJECT = path.join(WORK, "shop");
@@ -379,6 +379,137 @@ async function colours(s) {
   await sleep(4000);
   n = tokens(await lines());
   await step(s, `leave the IDE alone for ${Math.round(idle / 60)} minutes, then open another specification`, [["the file has its colours", n > 30, `${n} coloured pieces`]], "colours-big-idle");
+  return s;
+}
+
+async function scenarioTable(s) {
+  heading(
+    "D15",
+    "A data table of a scenario",
+    "Gauge lets a scenario have a data table of its own, right under its heading (its documentation calls this experimental and names the property `allow_scenario_datatable`): that scenario runs once for each row, the other scenarios of the file once. The editor, the preview and the test tree of a run have to treat it as they treat the table of a specification. Gauge is real here (1.6.44, which runs such a table with or without the property).",
+  );
+  const root = path.join(WORK, "table-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const spec = [
+    "# Greeting",
+    "",
+    "## Greets by name",
+    "",
+    "   |name|words          |",
+    "   |----|---------------|",
+    "   |amy |Hello, amy     |",
+    "   |zed |Good bye, zed  |",
+    "   |bob |Hello, bob     |",
+    "",
+    "* Sign in as <name>",
+    "* The greeting reads <words>",
+    "* Sign out",
+    "",
+    "## Greets one",
+    '* Sign in as "amy"',
+    "* Sign out",
+    "",
+  ].join("\n");
+  fs.writeFileSync(path.join(root, "specs", "account", "greeting.spec"), spec);
+  const report = path.join(root, "reports", "json-report", "result.json");
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "table-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "greeting.spec");
+  // The pieces of a line of the editor: [text, colour, in a link].
+  const pieces = (start) =>
+    s.run(`const line = [...document.querySelectorAll('.cm-content .cm-line')].find((l) => l.textContent.trim().startsWith(arguments[0]));
+      const out = [];
+      const walk = (node) => { for (const child of node?.childNodes ?? []) { if (child.nodeType === 3) { if (child.textContent.trim()) out.push([child.textContent, getComputedStyle(child.parentElement).color, !!child.parentElement.closest('.cm-lsp-link')]); } else walk(child); } };
+      walk(line);
+      return out;`, start);
+  const lineAt = (start, dx) => s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.trim().startsWith(arguments[0])); const r = l.getBoundingClientRect(); return [Math.round(r.left + arguments[1]), Math.round(r.top + r.height / 2)];", start, dx);
+  await s.wait("button.cm-plugin-gutter-action[aria-label^=\"Run scenario 'Greets by name\"]", null, 30000);
+  await sleep(3000);
+  const head = await pieces("|name|");
+  const row = await pieces("|amy");
+  const use = await pieces("* Sign in as <name>");
+  const param = use.find((p) => p[0] === "<name>");
+  const problems = await s.run("return document.querySelectorAll('.cm-content .cm-lintRange-error, .cm-content .cm-lintRange-warning').length;");
+  await step(
+    s,
+    "open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading",
+    [
+      ["the head of the table has a colour of its own, not that of its rows", head.length && row.length && head.find((p) => p[0].includes("name"))?.[1] !== row.find((p) => p[0].includes("amy"))?.[1], JSON.stringify([head, row])],
+      ["`<name>` in a step is a parameter, in another colour than the text of the step", !!param && param[1] !== use.find((p) => p[0].includes("Sign in"))?.[1], JSON.stringify(use)],
+      ["nothing is underlined as a problem: `<name>` and `<words>` are columns of the table", problems === 0, `${problems} underlined`],
+    ],
+    "scenario-table-editor",
+  );
+  let at = await lineAt("* Sign in as <name>", 130);
+  await s.clickAt(at[0], at[1], { keys: [KEY.control] });
+  await sleep(1500);
+  const landed = await s.run("return document.querySelector('.cm-activeLine')?.textContent ?? '';");
+  await step(s, "Ctrl+click on `<name>`", [["the caret goes to the column `name` of the scenario's table", landed.trim().startsWith("|name|"), landed]], "scenario-table-column");
+
+  await s.click('button[aria-label="Gauge: Preview Specification"]');
+  await s.wait(pane("preview-panel"));
+  const preview = await inPage(s, "preview", async () => {
+    await s.wait(".scenario", null, 20000);
+    await sleep(800);
+    const scenarios = () => s.run("return [...document.querySelectorAll('.scenario')].map((e) => e.textContent);");
+    const first = (await scenarios())[0] ?? "";
+    const bars = (await scenarios()).map((text) => (text.includes("Scenario data table") ? 1 : 0));
+    const before = await s.run("return document.querySelector('.scenario .nav input').value;");
+    await s.click(".scenario .nav .btn.step:last-of-type").catch(() => {});
+    await sleep(1200);
+    const after = await scenarios();
+    after.push(`row ${before} → ${await s.run("return document.querySelector('.scenario .nav input').value;")}`);
+    return { first, bars: bars.join(","), second: `${after[2]}: ${after[0] ?? ""}`, other: after[1] ?? "" };
+  }).catch((e) => ({ first: String(e), bars: "", second: "", other: "" }));
+  await step(
+    s,
+    "press **Gauge: Preview Specification**, then **›** on the row bar of the scenario",
+    [
+      ["the scenario has a row bar of its own and its steps read with row 1: amy", preview.bars === "1,0" && preview.first.includes("amy") && preview.first.includes("Hello, amy"), preview.first.slice(0, 300)],
+      ["› moves it to row 2: zed", preview.second.includes("zed") && preview.second.includes("Good bye, zed"), preview.second.slice(0, 300)],
+      ["the scenario without a table has no row bar and reads as written", preview.bars === "1,0" && preview.other.includes("amy") && !preview.other.includes("Scenario data table"), preview.other.slice(0, 200)],
+    ],
+    "scenario-table-preview",
+  );
+  await s.click('button[aria-label="Gauge: Preview Specification"]').catch(() => {});
+
+  const since = Date.now();
+  await s.click("button.cm-plugin-gutter-action[aria-label^=\"Run specification\"]");
+  await until("Gauge's json-report", () => fs.existsSync(report) && fs.statSync(report).mtimeMs > since, 120000).catch(() => {});
+  await sleep(2500);
+  await s.wait('[data-toolwindow="run"]', "failing", 30000).catch(() => {});
+  let ran = await runTree(s);
+  if (!ran.includes("[amy")) {
+    // Passed tests are hidden when one failed.
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+    await sleep(1200);
+    ran = await text(s, '[data-toolwindow="run"]');
+  }
+  ran = ran.replace(/\s*\n\s*/g, " · ");
+  if (!ran.includes("Greets")) console.log("  run pane:", JSON.stringify(await s.run("return [...document.querySelectorAll('[data-toolwindow]')].map((e) => [e.getAttribute('data-toolwindow'), (e.innerText || '').length]);")));
+  const told = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, "utf8")) : { specResults: [{ scenarios: [] }] };
+  const runs = told.specResults.flatMap((sp) => sp.scenarios.map((sc) => [sc.scenarioHeading, sc.scenarioTableRowIndex, sc.executionStatus]));
+  const inTree = ["Greets by name [amy | Hello, amy]", "Greets by name [zed | Good bye, zed]", "Greets by name [bob | Hello, bob]", "Greets one"];
+  await step(
+    s,
+    "▶ in the gutter of the specification: Gauge runs it",
+    [
+      ["Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once", JSON.stringify(runs.filter((r) => r[0] === "Greets by name").map((r) => [r[1], r[2]]).sort()) === JSON.stringify([[0, "passed"], [1, "failed"], [2, "passed"]]) && runs.length === 4, JSON.stringify(runs)],
+      ["the test tree has one test for each of those runs, named with its row", inTree.every((name) => ran.includes(name)), ran.slice(0, 500)],
+      ["its totals are Gauge's: 3 passed, 1 failed", /3 passed/.test(ran) && /1 fail/.test(ran), ran.slice(0, 300)],
+    ],
+    "scenario-table-run",
+  );
+  const item = await s.run("const e = [...document.querySelectorAll('[data-toolwindow=run] [role=treeitem]')].find((e) => (e.innerText || '').trim().startsWith('Greets by name [zed')); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];");
+  if (item) await s.clickAt(item[0], item[1]);
+  await sleep(1500);
+  const failing = (await text(s, '[data-toolwindow="run"]')).replace(/\s*\n\s*/g, " · ");
+  await step(s, "choose the failed test", [["it is the row of zed, with the message of the runner", failing.includes("expected Good bye, zed but was Hello, zed"), failing.slice(-300)]], "scenario-table-failed-row");
   return s;
 }
 
@@ -1285,7 +1416,9 @@ async function main() {
     }
     }
     // ------------------------------------------------------------ D14
-    s = await colours(s);
+    if (!ONLY || ONLY === "colours") s = await colours(s);
+    // ------------------------------------------------------------ D15
+    if (!ONLY || ONLY === "table") s = await scenarioTable(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

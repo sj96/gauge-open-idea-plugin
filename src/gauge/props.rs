@@ -198,6 +198,12 @@ pub const KNOWN: &[Known] = &[
         "Cho phép một step kéo dài sang các dòng tiếp theo.",
     ),
     experimental(
+        "allow_scenario_datatable",
+        "false",
+        "Let a scenario have a data table of its own, under its heading: the scenario runs once for each row. Gauge's documentation asks for it; Gauge 1.6.44 runs such tables without it.",
+        "Cho phép scenario có bảng dữ liệu riêng ngay dưới tên: scenario chạy một lần cho mỗi dòng. Tài liệu của Gauge yêu cầu bật; Gauge 1.6.44 chạy bảng này mà không cần.",
+    ),
+    experimental(
         "allow_filtered_parallel_execution",
         "false",
         "Let `--only` and `--tags` choose which scenarios run in parallel while the rest run in serial.",

@@ -42,6 +42,7 @@ Step dùng chung được hỏi runner ngay khi IDE khởi động, và có sẵ
 
 - Chạy hoặc debug một scenario, một specification, một thư mục hay một nhóm đang chọn từ lề, trình soạn thảo, Project view hoặc tool window **Gauge**.
 - Kết quả hiện trong cây test của IDE, kèm lỗi, vị trí và output. Chạy lại scenario lỗi hoặc lặp lại lần chạy trước.
+- Bảng dữ liệu của spec, hoặc của riêng một scenario (bảng nằm ngay dưới tên scenario), cho mỗi dòng một test, tên kèm giá trị của dòng.
 - Tuỳ chọn chạy (`--env`, `--tags`, `--parallel`, dòng dữ liệu, số lần thử lại…) được sửa bằng form trong **Run › Edit Configurations…** và lưu cùng dự án.
 - Các lệnh chạy theo tag hoặc môi trường, validate, mở báo cáo HTML và cài plugin còn thiếu.
 

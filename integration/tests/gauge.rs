@@ -210,3 +210,60 @@ async fn a_row_chosen_in_the_preview_is_the_only_row_gauge_runs() {
     let name = &tree.results.keys().next().unwrap().1;
     assert!(name.starts_with("Member discount [") && name.contains("Binh"), "{name}");
 }
+
+/// A data table under the heading of a scenario (not of the specification): Gauge runs that
+/// scenario once for each row, and the other scenarios of the file once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scenario_with_its_own_data_table_is_one_test_for_each_row() {
+    let ide = Ide::start_real().await;
+    let rel = "specs/account/greeting.spec";
+    let text = "# Greeting\n\n## Greets by name\n\n   |name|words          |\n   |----|---------------|\n   |amy |Hello, amy     |\n   |zed |Good bye, zed  |\n   |bob |Hello, bob     |\n\n* Sign in as <name>\n* The greeting reads <words>\n* Sign out\n\n## Greets one\n* Sign in as \"amy\"\n* Sign out\n";
+    std::fs::write(ide.path(rel), text).unwrap();
+    ide.open(rel).await;
+
+    // The editor: the parameters of the steps are the columns of the scenario's table.
+    let problems = ide.plugins.provide_diagnostics(&ide.doc(rel), &ide_core::CancellationToken::new());
+    let messages: Vec<String> = problems.iter().flat_map(|(_, list)| list.iter()).map(|d| d.message.clone()).collect();
+    assert!(messages.is_empty(), "{messages:?}");
+    let column = ide.plugins.provide_definition(&ide.doc(rel), ide_core::Pos::new(10, 15));
+    assert_eq!(column.len(), 1, "{column:?}");
+    assert_eq!((column[0].range.start.line, column[0].range.start.col), (4, 4), "<name> leads to the column of the table");
+
+    let request = ide.run_request("run-file", Some(&ide.place(rel, 0)), ide.invocation(None)).unwrap();
+    let (log, tree) = run(&ide, &request);
+    let text = std::fs::read_to_string(ide.path("reports/json-report/result.json")).unwrap();
+    let report: Value = serde_json::from_str(&text).unwrap();
+    // What Gauge says it ran: (scenario, row of its own table, status).
+    let mut ran: Vec<(String, i64, String)> = Vec::new();
+    for scenario in report["specResults"][0]["scenarios"].as_array().unwrap() {
+        ran.push((
+            scenario["scenarioHeading"].as_str().unwrap().to_owned(),
+            scenario["scenarioTableRowIndex"].as_i64().unwrap_or(-1),
+            scenario["executionStatus"].as_str().unwrap().to_owned(),
+        ));
+    }
+    ran.sort();
+    println!("Gauge: {ran:?}\nthe tree: {:?}", tree.results);
+    assert_eq!(ran.iter().filter(|r| r.0 == "Greets by name").map(|r| r.1).collect::<Vec<_>>(), [0, 1, 2], "{log}");
+    assert_eq!(tree.results.len(), ran.len(), "one test for every run of a scenario\n{tree:#?}\n{log}");
+    for (scenario, row, status) in &ran {
+        let found: Vec<_> = tree
+            .results
+            .iter()
+            .filter(|((_, test), _)| if *row >= 0 { test.starts_with(&format!("{scenario} [")) } else { test == scenario })
+            .collect();
+        assert!(!found.is_empty(), "{scenario} is not in the tree: {:#?}", tree.results);
+        if *row < 0 {
+            assert_eq!(found[0].1, status);
+        }
+    }
+    // Row by row: the second greeting is wrong; the tree says which row it is, and the row
+    // after it is a test of its own.
+    let rows: Vec<(&String, &String)> = tree.results.iter().filter(|((_, t), _)| t.starts_with("Greets by name [")).map(|((_, t), s)| (t, s)).collect();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let failed: Vec<&&String> = rows.iter().filter(|(_, s)| *s == "failed").map(|(t, _)| t).collect();
+    assert_eq!(failed.len(), ran.iter().filter(|r| r.2 == "failed").count(), "{rows:?}");
+    assert_eq!(failed.len(), 1, "{rows:?}");
+    assert!(failed[0].contains("zed"), "{rows:?}");
+    assert!(rows.iter().any(|(t, s)| t.contains("bob") && *s == "passed"), "{rows:?}");
+}

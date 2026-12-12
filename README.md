@@ -42,6 +42,7 @@ Shared steps are asked for when the IDE starts, and are there with the first fil
 
 - Run or debug a scenario, a specification, a folder or a selection from the gutter, the editor, the Project view or the **Gauge** tool window.
 - Results appear in the IDE's test tree, with failures, locations and output. Rerun failed scenarios or repeat the last run.
+- A data table of a specification, or of a single scenario (a table right under the scenario's heading), is one test for each row, named with the row.
 - Run options (`--env`, `--tags`, `--parallel`, table rows, retries and more) are edited in a form in **Run › Edit Configurations…** and saved with the project.
 - Commands for running by tag or environment, validating, opening the HTML report and installing missing plugins.
 
