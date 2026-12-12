@@ -1,28 +1,36 @@
 # Test report
 
-**✅ All passed** — 494/494 checks in 5 suites.
+**✅ All passed** — 507/507 checks in 5 suites.
 
-Plugin 0.9.1 · commit `b10b2cd` + 12 uncommitted file(s) · 2026-12-10 15:16 UTC
+Plugin 0.9.1 · commit `65c6f2a` + 20 uncommitted file(s) · 2026-12-12 13:04 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 127 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 39 | 0 | 388s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 141 | 0 | 680s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 128 | 0 | 0s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 450s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 152 | 0 | 706s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 174 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `8536924` (plugin 0.9.1). Source changed: 5 files changed, 19 insertions(+), 11 deletions(-).
+Compared with commit `b10b2cd` (plugin 0.9.1). Source changed: 8 files changed, 235 insertions(+), 8 deletions(-).
 
-**➕ New tests (1)**
+**➕ New tests (13)**
 
-- Integration tests — The libraries are asked for when the ide starts and there with the first questions of the editor
-
-**➖ Tests removed (1)**
-
-- Integration tests — The libraries are indexed when the ide starts before any specification is opened
+- Unit tests — The rows after a row that failed are tests too
+- Integration tests — A scenario with its own data table is one test for each row
+- Desktop: the plugin in OpenIDEA's window — the head of the table has a colour of its own, not that of its rows
+- Desktop: the plugin in OpenIDEA's window — `<name>` in a step is a parameter, in another colour than the text of the step
+- Desktop: the plugin in OpenIDEA's window — nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
+- Desktop: the plugin in OpenIDEA's window — the caret goes to the column `name` of the scenario's table
+- Desktop: the plugin in OpenIDEA's window — the scenario has a row bar of its own and its steps read with row 1: amy
+- Desktop: the plugin in OpenIDEA's window — › moves it to row 2: zed
+- Desktop: the plugin in OpenIDEA's window — the scenario without a table has no row bar and reads as written
+- Desktop: the plugin in OpenIDEA's window — Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
+- Desktop: the plugin in OpenIDEA's window — the test tree has one test for each of those runs, named with its row
+- Desktop: the plugin in OpenIDEA's window — its totals are Gauge's: 3 passed, 1 failed
+- Desktop: the plugin in OpenIDEA's window — it is the row of zed, with the message of the runner
 
 ## Unit tests
 
@@ -30,7 +38,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 
 | Module | Passed | Failed |
 |---|---|---|
-| console | 5 | 0 |
+| console | 6 | 0 |
 | editor › actions | 2 | 0 |
 | editor › completion | 4 | 0 |
 | editor › diagnostics | 3 | 0 |
@@ -59,36 +67,36 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
 - ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
-- ✅ Files open in the plugins languages
-- ✅ Format lays a specification out like gauge format
-- ✅ Completion offers steps concepts and columns
-- ✅ Hover definition markers and links
 - ✅ Code is coloured with kinds the default schemes colour
+- ✅ Completion offers steps concepts and columns
+- ✅ Format lays a specification out like gauge format
+- ✅ Files open in the plugins languages
 - ✅ Structure and folds
 - ✅ Problems are reported like gauge validate
+- ✅ Hover definition markers and links
 - ✅ Run buttons lenses and quick fixes
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
 - ✅ Commands reveal the tool windows
-- ✅ The preview page gets the specification with its data
-- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
 - ✅ Run anything suggests and runs gauge lines
-- ✅ The gutter button runs the scenario under it
 - ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
+- ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
@@ -101,24 +109,25 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **gauge**
 
+- ✅ A scenario with its own data table is one test for each row
 - ✅ A row chosen in the preview is the only row gauge runs
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **languages**
 
-- ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
 - ✅ Python steps of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
 - ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ Steps of a maven dependency are known from gauges runner
-- ✅ The runner is asked in the background when a specification is opened
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ A gradle project gets the same from gradle
+- ✅ The runner is asked in the background when a specification is opened
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -534,6 +543,40 @@ a project of 1,286 specifications: open one as soon as the window is there
 leave the IDE alone for 6 minutes, then open another specification
 
 ![D14 Colours of specifications and concepts](desktop-ide/57-colours-big-idle.png)
+
+**D15 A data table of a scenario**
+
+- ✅ the head of the table has a colour of its own, not that of its rows
+- ✅ `<name>` in a step is a parameter, in another colour than the text of the step
+- ✅ nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
+- ✅ the caret goes to the column `name` of the scenario's table
+- ✅ the scenario has a row bar of its own and its steps read with row 1: amy
+- ✅ › moves it to row 2: zed
+- ✅ the scenario without a table has no row bar and reads as written
+- ✅ Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
+- ✅ the test tree has one test for each of those runs, named with its row
+- ✅ its totals are Gauge's: 3 passed, 1 failed
+- ✅ it is the row of zed, with the message of the runner
+
+open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading
+
+![D15 A data table of a scenario](desktop-ide/58-scenario-table-editor.png)
+
+Ctrl+click on `<name>`
+
+![D15 A data table of a scenario](desktop-ide/59-scenario-table-column.png)
+
+press **Gauge: Preview Specification**, then **›** on the row bar of the scenario
+
+![D15 A data table of a scenario](desktop-ide/60-scenario-table-preview.png)
+
+▶ in the gutter of the specification: Gauge runs it
+
+![D15 A data table of a scenario](desktop-ide/61-scenario-table-run.png)
+
+choose the failed test
+
+![D15 A data table of a scenario](desktop-ide/62-scenario-table-failed-row.png)
 
 ## Pages: preview and mind map
 

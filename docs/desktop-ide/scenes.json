@@ -296,5 +296,30 @@
     "did": "leave the IDE alone for 6 minutes, then open another specification"
    }
   ]
+ },
+ {
+  "title": "D15 A data table of a scenario",
+  "pictures": [
+   {
+    "file": "58-scenario-table-editor.png",
+    "did": "open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading"
+   },
+   {
+    "file": "59-scenario-table-column.png",
+    "did": "Ctrl+click on `<name>`"
+   },
+   {
+    "file": "60-scenario-table-preview.png",
+    "did": "press **Gauge: Preview Specification**, then **›** on the row bar of the scenario"
+   },
+   {
+    "file": "61-scenario-table-run.png",
+    "did": "▶ in the gutter of the specification: Gauge runs it"
+   },
+   {
+    "file": "62-scenario-table-failed-row.png",
+    "did": "choose the failed test"
+   }
+  ]
  }
 ]

@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**141/141 checks passed** — plugin 0.9.1, OpenIDEA 0.1.57 (debug build from source), 2026-12-10.
+**152/152 checks passed** — plugin 0.9.1, OpenIDEA 0.1.57 (debug build from source), 2026-12-12.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -491,3 +491,43 @@ From a project of a user: files with Vietnamese steps that take several paramete
 - ✅ the file has its colours
 
 ![Colours of specifications and concepts](57-colours-big-idle.png)
+
+## D15 A data table of a scenario
+
+Gauge lets a scenario have a data table of its own, right under its heading (its documentation calls this experimental and names the property `allow_scenario_datatable`): that scenario runs once for each row, the other scenarios of the file once. The editor, the preview and the test tree of a run have to treat it as they treat the table of a specification. Gauge is real here (1.6.44, which runs such a table with or without the property).
+
+**open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading**
+
+- ✅ the head of the table has a colour of its own, not that of its rows
+- ✅ `<name>` in a step is a parameter, in another colour than the text of the step
+- ✅ nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
+
+![A data table of a scenario](58-scenario-table-editor.png)
+
+**Ctrl+click on `<name>`**
+
+- ✅ the caret goes to the column `name` of the scenario's table
+
+![A data table of a scenario](59-scenario-table-column.png)
+
+**press **Gauge: Preview Specification**, then **›** on the row bar of the scenario**
+
+- ✅ the scenario has a row bar of its own and its steps read with row 1: amy
+- ✅ › moves it to row 2: zed
+- ✅ the scenario without a table has no row bar and reads as written
+
+![A data table of a scenario](60-scenario-table-preview.png)
+
+**▶ in the gutter of the specification: Gauge runs it**
+
+- ✅ Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
+- ✅ the test tree has one test for each of those runs, named with its row
+- ✅ its totals are Gauge's: 3 passed, 1 failed
+
+![A data table of a scenario](61-scenario-table-run.png)
+
+**choose the failed test**
+
+- ✅ it is the row of zed, with the message of the runner
+
+![A data table of a scenario](62-scenario-table-failed-row.png)
