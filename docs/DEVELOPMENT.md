@@ -51,7 +51,7 @@ Pushing a tag `v<version>` runs `.github/workflows/release.yml`:
 
 1. Set the version in `plugin.toml` and `Cargo.toml`, and add a `<version> — …` entry to `change-notes`.
 2. Run `node tools/test-report.js`. The workflow runs unit tests only.
-3. Merge to the default branch, then `git tag v<version> && git push origin v<version>`.
+3. Merge to the default branch, wait for its Tests run, then on GitHub: **Actions › Tag a release › Run workflow**. It tags the default branch with `v` + the version of `plugin.toml` and starts the Release workflow. (By hand: `git tag v<version> && git push origin v<version>`.)
 
 The workflow checks that the tag matches both versions, builds and packs the plugin, and creates a GitHub release with the `.oiplugin` package and its SHA-256. A tag with a suffix (`v1.0.0-rc1`) becomes a pre-release.
 

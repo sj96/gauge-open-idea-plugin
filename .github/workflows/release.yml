@@ -1,4 +1,5 @@
-# A release of the plugin, made by pushing a tag:
+# A release of the plugin, made by a tag: Actions › Tag a release › Run workflow (tag.yml)
+# makes the tag of the version in plugin.toml and starts this workflow, or by hand:
 #
 #   git tag v0.6.0 && git push origin v0.6.0
 #
@@ -22,6 +23,9 @@ name: Release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  # Started on a tag by the workflow "Tag a release" (tag.yml), or by hand to make the release
+  # of a tag again. Started on a branch it stops at its first step: a branch is not a version.
+  workflow_dispatch:
 
 permissions:
   contents: write
