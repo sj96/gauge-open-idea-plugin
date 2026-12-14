@@ -215,7 +215,10 @@ jobs:
           # The publisher's fork (made once), level with the registry.
           fork="$(gh api -X POST "repos/$REGISTRY/forks" --jq .full_name)"
           for _ in 1 2 3 4 5 6; do gh api "repos/$fork/branches/$base" > /dev/null 2>&1 && break; sleep 10; done
-          gh api -X POST "repos/$fork/merge-upstream" -f branch="$base" > /dev/null
+          gh api -X POST "repos/$fork/merge-upstream" -f branch="$base" > /dev/null || {
+            echo "::error::$fork could not be brought level with $REGISTRY. When the message above speaks of the 'workflow' scope, the registry changed its own workflows and the registry token may not write workflows: press Sync fork on github.com/$fork, or give the token that permission, then run the failed job again."
+            exit 1
+          }
           git clone --quiet --depth 1 --branch "$base" "https://x-access-token:$GH_TOKEN@github.com/$fork.git" "$RUNNER_TEMP/registry"
           # The files, and the pull request named and worded as the registry does: "Add …" for
           # a new publisher or plugin, "Update … to …" for a new version, its template filled in.
