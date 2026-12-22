@@ -98,13 +98,13 @@ openidea-plugin link .
 Mỗi thay đổi được merge vào nhánh chính sẽ chạy unit test, build component, kiểm tra gói bằng công cụ của IDE và các bộ test trang web trên GitHub Actions. Bộ tích hợp và bộ desktop cần OpenIDEA build từ mã nguồn và Gauge thật cùng các runner, nên được chạy trước mỗi lần phát hành.
 
 <!-- tests:start -->
-Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-22 — **đạt 581/590 kiểm tra**.
+Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-22 — **đạt 598/598 kiểm tra**.
 
 | Bộ test | Số kiểm tra | Kết quả |
 | --- | --- | --- |
 | Unit tests | 159 | ✅ đạt |
 | Integration tests | 40 | ✅ đạt |
-| Desktop: the plugin in OpenIDEA's window | 195 | ❌ 9 không đạt |
+| Desktop: the plugin in OpenIDEA's window | 203 | ✅ đạt |
 | Pages: preview and mind map | 183 | ✅ đạt |
 | Pages: run configuration form | 13 | ✅ đạt |
 <!-- tests:end -->
@@ -113,6 +113,7 @@ Chi tiết từng kiểm tra, kèm ảnh chụp trong IDE: [báo cáo kiểm th�
 
 ## Giới hạn đã biết
 
+- Trong lúc plugin đọc một dự án rất lớn (hàng chục nghìn spec, vài giây sau khi mở), file được mở đúng lúc đó — kể cả ở cửa sổ khác — có thể không có màu: IDE chỉ chờ màu của plugin 50 ms, một lần. Gõ một ký tự hoặc mở lại tab là có màu.
 - Cây test được dựng từ log console của Gauge, vốn không có thời gian của từng scenario.
 - Chỉ các run configuration *Gauge: …* do plugin cung cấp mới đổ kết quả vào cây test; cấu hình tự thêm vẫn chạy nhưng chỉ có output ở console.
 - Run configuration chỉ được nạp khi `manifest.json` nằm ở gốc dự án IDE. Dự án Gauge trong thư mục con có đủ tính năng soạn thảo, nhưng muốn chạy từ IDE thì phải mở riêng thư mục đó.

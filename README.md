@@ -98,13 +98,13 @@ openidea-plugin link .
 Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
 
 <!-- tests:start -->
-Last full run: plugin 0.9.2, 2026-12-22 — **581/590 checks passed**.
+Last full run: plugin 0.9.2, 2026-12-22 — **598/598 checks passed**.
 
 | Suite | Checks | Result |
 | --- | --- | --- |
 | Unit tests | 159 | ✅ passed |
 | Integration tests | 40 | ✅ passed |
-| Desktop: the plugin in OpenIDEA's window | 195 | ❌ 9 failed |
+| Desktop: the plugin in OpenIDEA's window | 203 | ✅ passed |
 | Pages: preview and mind map | 183 | ✅ passed |
 | Pages: run configuration form | 13 | ✅ passed |
 <!-- tests:end -->
@@ -113,6 +113,7 @@ Details of every check, with screenshots from the IDE: [test report](docs/TEST-R
 
 ## Known limitations
 
+- While the plugin reads a very large project (tens of thousands of specifications, for some seconds after it is opened), a file opened at that moment — also in another window — can stay without colours: the IDE waits 50 ms for a plugin's colours, once. Typing a character or reopening the tab brings them.
 - The test tree is built from Gauge's console log, which carries no per-scenario durations.
 - Only the *Gauge: …* run configurations the plugin provides report to the test tree; configurations added by hand run but show console output only.
 - Run configurations are loaded only when `manifest.json` is at the root of the IDE project. A Gauge project in a subfolder gets every editor feature, but must be opened on its own to run from the IDE.

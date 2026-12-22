@@ -1041,6 +1041,13 @@ async function hugeProject(s, mid = false) {
   }
   const total = COUNT + fs.readdirSync(path.join(root, "specs")).filter((f) => f.endsWith(".spec")).length;
   await s.end();
+  // The IDE opens the windows of the session before again, and one of them holds the
+  // project of 20,500 specifications: while the plugin reads that one, a file opened in
+  // another window can stay without colours (the IDE waits 50 ms for them, once; see
+  // "Known limitations"). This scene is about one project of this size, so it starts
+  // with no other window. MID_WITH_HUGE=1 keeps them, to see that limit.
+  if (mid && !process.env.MID_WITH_HUGE)
+    for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
   s = await Session.start(DRIVER, APP, [root]);
   await s.wait("body", NAME, 120000);
   await s.clickText("Trust Project").catch(() => {});

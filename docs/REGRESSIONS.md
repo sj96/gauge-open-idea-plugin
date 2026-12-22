@@ -40,6 +40,7 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | File thư viện đang mở trong editor định nghĩa step hai lần | 0.9.0 | unit `a_library_file_opened_in_an_editor_does_not_define_its_steps_twice` | |
 | Step chưa có implementation không được gạch chân trong file mở lúc runner còn đang được hỏi, khi runner không thêm step nào | 0.9.2 (có từ 0.7.0) | unit `shows_the_problems_held_back_once_the_runner_answers_nothing_new`; desktop D24 (2.500 spec) và D22 "its step that nobody wrote is underlined without a key being pressed…" | có |
 | Câu trả lời của runner đến lúc người dùng không thao tác thì không được nhận (IDE không có timer cho plugin): gạch chân chỉ hiện ở phím bấm kế tiếp; ở lần mở sau runner không được hỏi | 0.9.2 (có từ 0.7.0) | desktop D24 "its step that nobody wrote is underlined without a key being pressed…" (2.500 spec, chờ không thao tác) | có (hỏng 2 lần liên tiếp, chờ 75 s) |
+| Lần gọi do plugin tự xin chờ runner 120 ms, rồi đọc dự án lớn của cửa sổ khác tới 1,5 s mỗi lần: mất mũi tên chạy, màu, cảnh báo | 0.9.2 (lỗi của chính bản sửa ở dòng trên, chưa phát hành) | cả bộ desktop (D3, D14, D17, D18 hỏng với bản lỗi: 186/195) | có (báo cáo 581/590) |
 | Runner của dự án nhỏ không còn được hỏi (điều kiện "danh sách đứng yên" áp cho mọi cỡ) | 0.9.2 | unit `lists_again_while_the_ide_fills_its_index`; integration `tests/maven.rs`, `tests/languages.rs` | |
 | Daemon của Gauge được khởi động cho dự án rất lớn và dùng hết bộ nhớ máy | 0.9.2 | unit `the_runner_of_a_very_large_project_is_not_asked`; desktop D22 "no daemon of Gauge runs for this project" | |
 | Runner có thể được hỏi khi danh sách file của dự án lớn chưa đứng yên (phần đầu đã đọc xong) | 0.9.2 | unit `lists_again_while_the_ide_fills_its_index` | có (test tìm ra lỗi) |
@@ -97,5 +98,6 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 
 ## Không phải lỗi của plugin, vẫn có kiểm tra giữ nguyên hiện trạng
 
+- **Còn mở, chưa sửa được:** file mở trong lúc plugin đọc một dự án rất lớn (cả ở cửa sổ khác) có thể không có màu. IDE chờ màu 50 ms, một lần, và plugin không có cách xin hỏi lại; đọc ngắn hơn 50 ms mỗi lần thì 100.000 spec mất nhiều phút. Có từ trước 0.9.2 (bản `6f2ef23` cũng hỏng). Tái hiện: `MID_WITH_HUGE=1 ONLY=sizes node integration/desktop/run.js` (hỏng khoảng một nửa số lần).
 - Backspace dưới bảng thụt lề nối dòng (giới hạn của IDE): desktop D16.
 - Preview phủ 91 % cửa sổ ở zoom 110 % (ảnh người dùng gửi): chưa tái hiện được trên Linux; desktop D23 chỉ giữ hành vi trên Linux. **Chưa có test nào tái hiện lỗi này.**
