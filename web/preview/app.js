@@ -333,7 +333,7 @@
   };
 
   /** The data of the specification: it stays in view while the steps scroll. */
-  const rowBar = (data, row, setRow, runRow, runAll) => {
+  const rowBar = (data, row, setRow, runRow) => {
     const id = "spec";
     const closed = !state.opened.has(id);
     const rows = rowsOf(data);
@@ -349,7 +349,6 @@
         h("span", { class: "spacer" }),
         rows.length > 8 && !closed ? filterEl(id) : null,
         h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
-        h("button", { class: "btn run all", title: t("Run the specification on every row"), onclick: runAll }, `▶ ${t("All")}`),
         toggleEl(id, closed),
       ),
       closed
@@ -614,10 +613,15 @@
         },
         `${state.concepts ? "▾" : "▸"} ${t("Concepts")}`,
       ),
-      // With a data table the run buttons are beside the row: this row, or all of them.
-      model.error || rowsOf(model.data).length
+      // One button runs the specification, on every row when it has a data table; the button
+      // beside the row runs that row alone.
+      model.error
         ? null
-        : h("button", { class: "btn run icon", title: t("Run the specification"), onclick: () => send({ op: "run" }) }, "▶"),
+        : h(
+            "button",
+            { class: "btn run icon", title: rowsOf(model.data).length ? t("Run the specification on every row") : t("Run the specification"), onclick: () => send({ op: "run" }) },
+            "▶",
+          ),
     );
 
   const render = () => {
@@ -726,7 +730,7 @@
     }
     const scroll = h("div", { class: `scroll show-${state.show}`, tabIndex: -1 }, content);
     const sticky = rowsOf(model.data).length
-      ? rowBar(model.data, state.row, setRow, () => send({ op: "run", rows: runRows() }), () => send({ op: "run" }))
+      ? rowBar(model.data, state.row, setRow, () => send({ op: "run", rows: runRows() }))
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;

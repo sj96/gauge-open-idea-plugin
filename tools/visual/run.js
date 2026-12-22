@@ -167,7 +167,12 @@ async function preview(browser) {
   const runRow = await last(v);
   await page.locator(".scenario").nth(1).locator(".schead .btn.run").click();
   const runScenario = await last(v);
-  await step(v, "Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.", [
+  const runButtons = await page.evaluate(() => [...document.querySelectorAll(".rowbar .btn.run")].map((b) => b.innerText.trim()));
+  await page.locator(".btn.run.icon").first().click();
+  const runSpec = await last(v);
+  await step(v, "Bấm **▶ Chạy dòng 5**, ▶ của scenario `Tính phí giao hàng`, rồi ▶ ở thanh trên cùng.", [
+    ["Cạnh dòng dữ liệu chỉ có một nút chạy: dòng đang chọn (không còn nút All)", runButtons.length === 1 && /5$/.test(runButtons[0]), JSON.stringify(runButtons)],
+    ["▶ ở thanh trên cùng chạy cả spec với mọi dòng (không có --table-rows)", runSpec.includes("specs/orders/checkout.spec") && !runSpec.includes("--table-rows"), runSpec],
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
     ["Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”", runRow.includes('"tab":"Gauge: checkout.spec"'), runRow],
     ["Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5", runScenario.includes("--table-rows 5 specs/orders/checkout.spec:24"), runScenario],

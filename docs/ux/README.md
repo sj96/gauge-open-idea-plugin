@@ -369,3 +369,11 @@ Trước: tên spec dùng màu *keyword*, tên scenario dùng màu *function*. �
 
 Sau: tên spec dùng màu *macro/annotation* của bảng màu (vàng ô-liu ở giao diện sáng, vàng nhạt ở giao diện tối), tên scenario và concept giữ màu function. Mỗi tiêu đề chỉ một màu: dấu `#`, `##` và dòng `====`/`----` bên dưới theo màu của tên (`heading-colours-after.png`, cảnh D15). Màu lấy từ bảng màu của IDE nên đổi theo theme người dùng chọn; plugin không tự đặt mã màu. Ở giao diện sáng mặc định, tên spec trùng màu với dòng đầu của bảng dữ liệu.
 
+## 18. Nút chạy ở preview có bảng dữ liệu
+
+Người dùng báo: thừa nút "All" ở preview có data table.
+
+Trước: spec có bảng dữ liệu thì nút ▶ ở thanh trên cùng bị ẩn, thay bằng hai nút cạnh dòng dữ liệu: **▶ Row N** và **▶ All**. Cạnh đó còn có **▸ All rows** (mở bảng), nên có hai chữ "All" với hai nghĩa khác nhau, và nút chạy cả spec đổi chỗ tuỳ spec có bảng hay không.
+
+Sau (`run-buttons-after.png`): nút ▶ ở thanh trên cùng luôn có và luôn nghĩa là chạy cả spec (mọi dòng nếu có bảng); cạnh dòng dữ liệu chỉ còn **▶ Row N** cho dòng đang xem. Kiểm ở P8.
+

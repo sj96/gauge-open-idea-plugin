@@ -745,9 +745,6 @@ td.hot {
   vertical-align: baseline;
   line-height: 1.35;
 }
-.rowbar .btn.run.all {
-  color: var(--fg);
-}
 
 /* A table wider than the pane: the first column stays, an edge says there is more. */
 .tablebox {
