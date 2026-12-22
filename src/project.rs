@@ -35,9 +35,8 @@ const SHARDS: u32 = 64;
 /// How long a project is read without being asked: after that, what is left is read when
 /// it is needed (a file or a folder is opened) or asked for (Refresh, Find Usages).
 pub const READ_LIMIT: Duration = Duration::from_secs(300);
-/// A project of more files than this is large: what goes through all of them is kept out
-/// of the calls that answer the editor.
-const LARGE: usize = 5000;
+/// A call with this much time may ask the IDE for the list of files again.
+const ROOMY: Duration = Duration::from_millis(280);
 /// A catalog of more files than this is not kept between sessions: see `save`.
 const STORED_FILES: usize = 1000;
 /// How many lists of files in a row must be the same before the list is taken for whole.
@@ -794,15 +793,18 @@ impl GaugeProject {
             self.dirty = 0;
             return;
         }
+        let begun = self.work;
         loop {
             let shard = self.dirty.trailing_zeros();
+            // Going through the catalog for the part is work as well.
+            self.work += self.files.len() as u64 * 16;
             let part: BTreeMap<&String, &Entry> = self.files.iter().filter(|(rel, _)| shard_of(rel) == shard).collect();
             if let (Some(file), Ok(json)) = (self.cache_file(&format!("{shard:02}")), serde_json::to_string(&part)) {
                 self.work += json.len() as u64;
                 let _ = host::fs::write_file(&file, &json);
             }
             self.dirty &= !(1 << shard);
-            if self.dirty == 0 || Instant::now() >= deadline {
+            if self.dirty == 0 || Instant::now() >= deadline || self.work - begun >= PUMP_WORK {
                 break;
             }
         }
@@ -875,11 +877,13 @@ impl GaugeProject {
         // at once (the IDE stops a plugin that takes half a second there): it waits for a
         // call with time, see [`Self::wants_time`].
         // What the last session knew is there first.
+        // (As much of it as one call may do: see below, where the files are read.)
+        let begun = self.work;
         while let Some(shard) = self.loading.pop() {
             self.load_shard(shard);
             if self.loading.is_empty() {
                 self.complete = true;
-            } else if Instant::now() >= deadline {
+            } else if Instant::now() >= deadline || self.work - begun >= PUMP_WORK {
                 return false;
             }
         }
@@ -892,14 +896,16 @@ impl GaugeProject {
         if self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT) {
             self.relist = None;
         }
-        let roomy = deadline.saturating_duration_since(Instant::now()) >= Duration::from_millis(100);
-        let large = self.files.len() > LARGE;
-        if self.relist_is_due() && (roomy || !large) {
+        // The same goes for a small one: while the IDE fills its index, its answer to "which
+        // files" can take seconds, and what the plugin has seen so far does not tell how
+        // large the project is.
+        let roomy = deadline.saturating_duration_since(Instant::now()) >= ROOMY;
+        if self.relist_is_due() && roomy {
             self.listed = false;
             self.growing = true;
         }
         if !self.listed {
-            if self.growing && large && !roomy {
+            if self.growing && !roomy {
                 return self.queue.is_empty();
             }
             if self.listing.is_none() {
@@ -935,7 +941,7 @@ impl GaugeProject {
 
     /// Whether a large project is to be listed again, which only a call with time does.
     pub fn wants_time(&self) -> bool {
-        self.files.len() > LARGE && (self.relist_is_due() || (!self.listed && self.growing))
+        self.relist_is_due() || (!self.listed && self.growing)
     }
 
     fn finish(&mut self, deadline: Instant) -> bool {
@@ -1047,6 +1053,16 @@ impl GaugeProject {
         // is read first).
         let config = &self.config;
         self.queue.sort_by_key(|rel| config.kind_of(rel) != Some(Kind::Spec));
+    }
+
+    /// Whether parts of the catalog of a large project wait to be written to the cache.
+    pub fn is_unsaved(&self) -> bool {
+        self.dirty != 0 && self.files.len() > STORED_FILES
+    }
+
+    /// Whether the files to look at are known.
+    pub fn is_listed(&self) -> bool {
+        self.listed
     }
 
     /// How many listed files are not looked at yet.
@@ -2002,7 +2018,10 @@ mod tests {
             }
             assert!(gauge.is_defined("Open {}") && gauge.specs().count() == 0, "the step files are read first");
             while !gauge.pump(&host, far()) {}
-            assert_eq!(gauge.dirty, 0, "all of it is written");
+            // Written piece by piece, with the calls that follow.
+            while gauge.dirty != 0 {
+                gauge.pump(&host, far());
+            }
             gauge.file_count()
         };
         // The next session: everything is known before a file of the project is read.

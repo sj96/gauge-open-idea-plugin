@@ -169,7 +169,17 @@ impl Gauge {
             match known {
                 true => self.advance(&manifest, EVENT_SLICE),
                 // Never to the end here: the start of the plugin does not wait for a project.
-                false => self.advance(&manifest, Duration::from_millis(400)),
+                false => {
+                    // The list of files of a large project takes the IDE longer than the five
+                    // seconds a start may take: asked for in a task, for a few seconds.
+                    let Some(located) = self.workspace.locate(&manifest) else { continue };
+                    let (project, gauge) = (located.host, located.gauge);
+                    let task = host::begin_task(tr("Reading the Gauge project", "Đang đọc dự án Gauge"), false);
+                    let end = Instant::now() + 2 * TASK_SLICE;
+                    while !gauge.pump(&project, Instant::now() + Duration::from_millis(300)) && Instant::now() < end {
+                        task.report(gauge.file_count() as u32, None, None);
+                    }
+                }
             }
         }
         // The runner is asked now and not waited for: its answer is taken with the next event
@@ -472,7 +482,7 @@ impl Gauge {
         let finished = {
             let Some(located) = self.workspace.locate(path) else { return };
             let (project, gauge) = (located.host, located.gauge);
-            if gauge.is_settled() && gauge.is_complete() {
+            if gauge.is_settled() && gauge.is_complete() && !gauge.is_unsaved() {
                 return;
             }
             gauge.pump(&project, Instant::now() + budget) && gauge.is_complete()
@@ -496,11 +506,15 @@ impl Gauge {
         }
         let waiting = |g: &&GaugeProject| !g.is_paused() && (g.pending() > BACKLOG || g.wants_time());
         let roots: Vec<String> = self.workspace.known().filter(waiting).map(|g| g.root()).collect();
-        for root in roots {
+        'roots: for root in roots {
             let manifest = paths::join(&root, "manifest.json");
-            let finished = {
-                let Some(located) = self.workspace.locate(&manifest) else { continue };
+            let finished = 'piece: {
+                let Some(located) = self.workspace.locate(&manifest) else { continue 'roots };
                 let (project, gauge) = (located.host, located.gauge);
+                // A look that is over at once needs no task in the status bar.
+                if gauge.pump(&project, Instant::now() + Duration::from_millis(300)) {
+                    break 'piece gauge.is_complete();
+                }
                 let task = host::begin_task(tr("Reading the Gauge project", "Đang đọc dự án Gauge"), false);
                 // In pieces of a second and a half: the editor's questions wait while a piece
                 // runs, and the next piece comes with the next event.
@@ -528,7 +542,7 @@ impl Gauge {
 
     /// The same for every Gauge project that is not read to the end.
     fn advance_all(&mut self, budget: Duration) {
-        let unread = |g: &&GaugeProject| !(g.is_settled() && g.is_complete());
+        let unread = |g: &&GaugeProject| !(g.is_settled() && g.is_complete()) || g.is_unsaved();
         let roots: Vec<String> = self.workspace.known().filter(unread).map(|g| g.root()).collect();
         // A question of the editor read the last file: what waited for the whole project is due.
         if roots.is_empty() && std::mem::take(&mut self.reading) {
@@ -1643,8 +1657,14 @@ impl DocumentIndexer for Gauge {
     fn index(&mut self, doc: &indexing::Document) -> Edges {
         // The IDE indexes a project file by file after it is opened, by itself: every one
         // of its calls reads a little more of the project, without holding anything back.
+        // Only reading: the list of files is asked for where there is time for the answer
+        // (a question of 20 ms that waits seconds for the IDE's list holds the tool window back).
         if !self.offline && !cfg!(test) {
-            self.advance_all(INDEX_SLICE);
+            let reading = |g: &&GaugeProject| g.is_listed() && g.pending() > 0 && !g.is_paused();
+            let roots: Vec<String> = self.workspace.known().filter(reading).map(|g| g.root()).collect();
+            for root in roots {
+                self.advance(&paths::join(&root, "manifest.json"), INDEX_SLICE);
+            }
         }
         editor::index::index(&mut self.workspace, &paths::normalize(&doc.path), &doc.text)
     }

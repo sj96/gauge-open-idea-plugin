@@ -16,10 +16,16 @@ const REPORT = path.join(ROOT, "docs", "TEST-REPORT.md");
 const DATA = path.join(ROOT, "docs", "test-report.json");
 const quick = process.argv.includes("--quick");
 
-const sh = (command, cwd = ROOT) => {
+// No suite runs without an end: one that is not done after its minutes is stopped (the
+// whole group of its processes) and reported as failed. `REPORT_LIMIT_MIN` changes the
+// minutes of every suite.
+const LIMIT_MIN = Number(process.env.REPORT_LIMIT_MIN ?? 0);
+const sh = (command, cwd = ROOT, minutes = 10) => {
   const started = Date.now();
-  const run = spawnSync("bash", ["-c", command], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
-  return { text: `${run.stdout ?? ""}\n${run.stderr ?? ""}`, code: run.status, seconds: Math.round((Date.now() - started) / 1000) };
+  const limit = LIMIT_MIN || minutes;
+  const run = spawnSync("timeout", ["--kill-after=20", `${limit}m`, "bash", "-c", command], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
+  const late = run.status === 124 || run.status === 137 ? `\nTIMED OUT: stopped after ${limit} minutes\n` : "";
+  return { text: `${run.stdout ?? ""}\n${run.stderr ?? ""}${late}`, code: run.status, seconds: Math.round((Date.now() - started) / 1000) };
 };
 const git = (args) => sh(`git ${args}`).text.trim();
 
@@ -89,7 +95,7 @@ if (!quick)
     "integration",
     "Integration tests",
     "The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script.",
-    () => sh("cargo test --no-fail-fast 2>&1", path.join(ROOT, "integration")),
+    () => sh("cargo test --no-fail-fast 2>&1", path.join(ROOT, "integration"), 20),
     (text) => cargoTests(text, (_, binary) => ({ package: "1 Package", editor: "2 Editor", editor_requests: "2 Editor", views: "3 Tool windows and pages", run: "4 Running", lifecycle: "5 Over time" })[binary] ?? binary).sort((a, b) => a.group.localeCompare(b.group)),
   );
 if (!quick)
@@ -97,7 +103,7 @@ if (!quick)
     "desktop",
     "Desktop: the plugin in OpenIDEA's window",
     "The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report.",
-    () => sh("node integration/desktop/run.js 2>&1"),
+    () => sh("node integration/desktop/run.js 2>&1", ROOT, 45),
     (text) => visualChecks(text, "desktop"),
   );
 add("pages", "Pages: preview and mind map", "The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`).", () => sh("node tools/visual/run.js 2>&1"), (text) => visualChecks(text, "pages"));

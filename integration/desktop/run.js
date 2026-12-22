@@ -39,6 +39,18 @@ const REPORT = path.join(PROJECT, "reports", "json-report", "result.json");
 const HTML = path.join(PROJECT, "reports", "html-report", "index.html");
 
 const children = [];
+// No run without an end. The whole run stops after LIMIT_MIN minutes (40; 12 for one scene
+// with ONLY), and one scene after SCENE_MIN minutes (8): what is not done by then failed.
+const LIMIT_MIN = Number(process.env.LIMIT_MIN ?? (process.env.ONLY ? 12 : 40));
+const SCENE_MIN = Number(process.env.SCENE_MIN ?? 8);
+let sceneNow = "start";
+let sceneTimer = null;
+const timedOut = (why) => {
+  console.log(`\n✗ TIMED OUT: ${why} (scene: ${sceneNow})`);
+  stopAll();
+  setTimeout(() => process.exit(3), 1500);
+};
+setTimeout(() => timedOut(`the run took more than ${LIMIT_MIN} minutes`), LIMIT_MIN * 60000).unref();
 const start = (command, args, options = {}) => {
   const child = spawn(command, args, { stdio: "ignore", detached: true, ...options });
   children.push(child);
@@ -77,6 +89,10 @@ let pictures = 0;
 const heading = (id, title, why) => {
   scene = { id, title, why, steps: [] };
   scenes.push(scene);
+  sceneNow = `${id} ${title}`;
+  clearTimeout(sceneTimer);
+  sceneTimer = setTimeout(() => timedOut(`the scene took more than ${SCENE_MIN} minutes`), SCENE_MIN * 60000);
+  sceneTimer.unref();
   console.log(`\n${id} ${title}`);
 };
 /** One step a user takes: what they did, what must be true after it, and its picture. */
@@ -1004,7 +1020,8 @@ async function hugeProject(s) {
   const counted = async () => ((await text(s, pane("specs")).catch(() => "")).match(/([\d,.]+) specifications, ([\d,.]+) scenarios[^\n]*/) ?? [""])[0];
   let status = "";
   let bad = "";
-  const limit = Number(process.env.HUGE_WAIT ?? 600) * 1000;
+  // The plugin reads by itself for five minutes at most: the test waits no longer.
+  const limit = Math.min(Number(process.env.HUGE_WAIT ?? 300), 300) * 1000;
   // As while a team works: a file of the project changes now and then, which the plugin is told of.
   await openPane(s, "specs").catch(() => {});
   let touched = 0;
@@ -1036,7 +1053,10 @@ async function hugeProject(s) {
     await sleep(2500);
   };
   const closed = await rows();
+  const opened = Date.now();
   await openRow("module-07");
+  await until("the specifications of the folder", async () => (await rows()).some((r) => /^Thanh toán hoá đơn/.test(r)), 20000).catch(() => {});
+  const openTook = Date.now() - opened;
   const folder = await rows();
   const inFolder = folder.filter((r) => /^Thanh toán hoá đơn/.test(r)).length;
   await step(
@@ -1044,11 +1064,12 @@ async function hugeProject(s) {
     "in the Gauge tool window, open the folder `module-07` (double click)",
     [
       ["before, the tree shows the folders and no specification: a project this large is sent folder by folder", closed.some((r) => r === "module-07") && !closed.some((r) => /^Trường hợp|^Thanh toán/.test(r)) && closed.length < 80, `${closed.length} rows: ${closed.slice(0, 6).join(", ")}`],
-      ["the folder then shows its specifications (the tree draws the rows in view)", inFolder >= 20, `${inFolder} specifications, ${folder.length} rows`],
+      ["the folder then shows its specifications (the tree draws the rows in view), within 5 s", inFolder >= 20 && openTook <= 5000, `${inFolder} specifications, ${folder.length} rows, ${openTook} ms`],
     ],
     "huge-project-folder",
   );
   await openRow("Thanh toán hoá đơn");
+  await until("the scenarios", async () => (await rows()).some((r) => /^Trường hợp \d/.test(r)), 15000).catch(() => {});
   const scenarios = (await rows()).filter((r) => /^Trường hợp \d/.test(r)).length;
   const still = await trouble();
   await step(s, "open the first specification of the folder (double click)", [[`its ${PER} scenarios are shown under it, and the plugin is still running`, scenarios === PER && still === "", `${scenarios} scenarios; ${still}`]], "huge-project-spec");
