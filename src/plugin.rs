@@ -270,6 +270,15 @@ impl Gauge {
                 self.asking.insert(root.clone(), job);
             }
             let Some(mut located) = self.workspace.locate(&manifest) else { continue };
+            // The project turned out to be large while its runner was being asked: the
+            // daemon is stopped before it has read much of it.
+            if located.gauge.file_count() > ASK_FILES
+                && let Some(job) = self.asking.remove(&root)
+            {
+                job.stop();
+                located.gauge.runner_asked = true;
+                continue;
+            }
             let Some(job) = self.asking.get_mut(&root) else { continue };
             let outcome = job.advance(&located.host, wait_ms);
             if outcome == Outcome::Pending {
@@ -744,8 +753,9 @@ impl Gauge {
         let under: &[String] = if whole { &[] } else { &targets };
         self.results.started(&id, run::catalog(gauge, under));
         let mut started = host::start_run(&id, &args, debug);
-        if single.is_some() && started.as_ref().is_err_and(|e| e.to_string().contains("run configuration")) {
-            // A file made since the IDE last read the configurations: the shared one runs it.
+        if single.is_some() && started.is_err() {
+            // A file made since the IDE last read the configurations, or a project that was
+            // not read to the end then (a large one is read in pieces): the shared one runs it.
             self.results.started(&shared, run::catalog(gauge, under));
             started = host::start_run(&shared, &general, debug);
         }
@@ -2401,14 +2411,68 @@ mod tests {
             language: "gauge".into(),
             version: 1,
         };
-        for (name, run) in [
-            ("diagnostics", &(|p: &mut Gauge, d: &Document| drop(p.diagnostics(d))) as &dyn Fn(&mut Gauge, &Document)),
-            ("code lenses", &|p, d| drop(p.code_lenses(d))),
-            ("completion", &|p, d| drop(p.completion_list(d, Position { line: 6, character: 3 }, None))),
-        ] {
+        {
             let clock = Instant::now();
-            run(&mut plugin, &doc);
-            println!("{name} in a specification: {:?}", clock.elapsed());
+            for _ in 0..100 {
+                plugin.workspace.locate(&doc.path).unwrap();
+            }
+            println!("locate: {:?}", clock.elapsed() / 100);
+            let located = plugin.workspace.locate(&doc.path).unwrap();
+            let clock = Instant::now();
+            for _ in 0..100 {
+                located.gauge.pump(&located.host, Instant::now() + Duration::from_millis(20));
+            }
+            println!("pump: {:?}", clock.elapsed() / 100);
+            let clock = Instant::now();
+            for _ in 0..100 {
+                located.gauge.note_text(&located.rel, &doc.text);
+            }
+            println!("note_text: {:?}", clock.elapsed() / 100);
+            let clock = Instant::now();
+            for _ in 0..100 {
+                drop(located.gauge.files(&located.host));
+            }
+            println!("files: {:?}", clock.elapsed() / 100);
+        }
+        // A long file: 400 scenarios of 8 steps, and a concept file of 300 concepts.
+        let mut long = "# Long\n\n".to_owned();
+        for s in 0..400 {
+            long.push_str(&format!("## Case {s}\ntags: TC-{s}\n"));
+            for step in 0..8 {
+                long.push_str(&format!("* Pay \"{step}\" with <card> and \"{s}\"\n"));
+            }
+            long.push('\n');
+        }
+        let long = Document { path: "/project/specs/long.spec".into(), text: long, ..doc.clone() };
+        let mut cpt = String::new();
+        for c in 0..300 {
+            cpt.push_str(&format!("# Concept {c} with <a>\n* Open the shop\n* Step {c} of the shop\n\n"));
+        }
+        let cpt = Document { path: "/project/specs/many.cpt".into(), text: cpt, ..doc.clone() };
+        for (which, doc) in [("a specification", &doc), ("3,600 steps", &long), ("300 concepts", &cpt)] {
+            for (name, run) in [
+                (
+                    "diagnostics",
+                    &(|p: &mut Gauge, d: &Document| drop(p.diagnostics(d))) as &dyn Fn(&mut Gauge, &Document),
+                ),
+                ("code lenses", &|p, d| drop(p.code_lenses(d))),
+                ("completion", &|p, d| drop(p.completion_list(d, Position { line: 6, character: 3 }, None))),
+                ("line markers", &|p, d| drop(p.line_markers(d))),
+                ("folding", &|p, d| drop(lf::LanguageFeatures::folding(p, d))),
+                ("symbols", &|p, d| drop(p.document_symbols(d))),
+                ("links", &|p, d| drop(p.document_links(d))),
+                ("gutter", &|p, d| drop(p.gutter_actions(d))),
+                ("highlights", &|p, d| drop(p.document_highlights(d, Position { line: 6, character: 3 }))),
+                ("hover", &|p, d| drop(p.hover(d, Position { line: 6, character: 3 }))),
+                ("definition", &|p, d| drop(p.definition(d, Position { line: 6, character: 3 }))),
+            ] {
+                let clock = Instant::now();
+                run(&mut plugin, doc);
+                let first = clock.elapsed();
+                let clock = Instant::now();
+                run(&mut plugin, doc);
+                println!("{which}: {name} {first:?}, again {:?}", clock.elapsed());
+            }
         }
     }
 

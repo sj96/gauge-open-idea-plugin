@@ -63,14 +63,27 @@ pub fn syntax(ctx: &Ctx) -> Vec<Diagnostic> {
     out
 }
 
-/// The concepts a concept leads back to itself through, if any.
-fn cycle(gauge: &GaugeProject, value: &str) -> Option<Vec<String>> {
-    let mut steps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut names: BTreeMap<&str, &str> = BTreeMap::new();
-    for (_, concept) in gauge.concepts() {
-        steps.entry(&concept.value).or_default().extend(concept.steps.iter().map(|s| s.value.as_str()));
-        names.insert(&concept.value, &concept.text);
+/// The concepts of a project: the steps of each, and its name. Made once for a file: a file
+/// of some hundred concepts asked for it once for each, in a project with thousands.
+struct Graph<'a> {
+    steps: BTreeMap<&'a str, Vec<&'a str>>,
+    names: BTreeMap<&'a str, &'a str>,
+}
+
+impl<'a> Graph<'a> {
+    fn of(gauge: &'a GaugeProject) -> Self {
+        let mut graph = Graph { steps: BTreeMap::new(), names: BTreeMap::new() };
+        for (_, concept) in gauge.concepts() {
+            graph.steps.entry(&concept.value).or_default().extend(concept.steps.iter().map(|s| s.value.as_str()));
+            graph.names.insert(&concept.value, &concept.text);
+        }
+        graph
     }
+}
+
+/// The concepts a concept leads back to itself through, if any.
+fn cycle(graph: &Graph, value: &str) -> Option<Vec<String>> {
+    let (steps, names) = (&graph.steps, &graph.names);
     let mut seen = BTreeSet::new();
     let mut stack: Vec<(&str, Vec<String>)> = vec![(value, Vec::new())];
     while let Some((at, path)) = stack.pop() {
@@ -125,6 +138,7 @@ pub fn semantic(ctx: &Ctx) -> Vec<Diagnostic> {
         }
     }
     if ctx.kind == FileKind::Concept {
+        let graph = Graph::of(gauge);
         for concept in ctx.doc.concepts.iter().filter(|c| c.is_valid()) {
             let value = &concept.text.value;
             let range = ctx.range(concept.heading.span.clone());
@@ -153,7 +167,7 @@ pub fn semantic(ctx: &Ctx) -> Vec<Diagnostic> {
                 }];
                 out.push(diagnostic);
             }
-            if let Some(path) = cycle(gauge, value) {
+            if let Some(path) = cycle(&graph, value) {
                 let message = format!(
                     "{}: {} → {}",
                     tr("Circular reference found in concept", "Concept tham chiếu vòng"),

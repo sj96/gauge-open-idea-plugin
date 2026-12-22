@@ -30,6 +30,10 @@ const FIND_LIMIT: u32 = 10_000;
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// The time a call must have left for a part of the cache to be written in it.
+const FLUSH_ROOM: Duration = Duration::from_millis(100);
+/// From this many files on, a first list of files may be a part of a much larger project.
+const UNSURE_FILES: usize = 1000;
 /// 200 MiB in pages of 64 KiB: see `memory_is_short`.
 #[cfg(target_arch = "wasm32")]
 const MEMORY_PAGES: usize = 200 * 16;
@@ -577,6 +581,8 @@ struct Index {
     defined: HashMap<String, Vec<Definition>>,
     /// Step value → how one of the files that use it writes it.
     used: BTreeMap<String, String>,
+    /// Step value → how many concept files use it.
+    files: HashMap<String, u32>,
 }
 
 /// One Gauge project: a directory with a `manifest.json`.
@@ -606,6 +612,8 @@ pub struct GaugeProject {
     since: Option<Instant>,
     /// The project is larger than the plugin's memory: see `memory_is_short`.
     full: bool,
+    /// The file and the text the editor last showed: see `note_text`.
+    noted: Option<(String, (u64, usize))>,
     relist: Option<(Instant, u32)>,
     /// The list of files being asked for, part by part.
     listing: Option<Listing>,
@@ -644,6 +652,7 @@ impl GaugeProject {
             loading: Vec::new(),
             since: None,
             full: false,
+            noted: None,
             relist: None,
             listing: None,
             growing: false,
@@ -826,6 +835,11 @@ impl GaugeProject {
         if self.dirty == 0 || self.files.len() <= STORED_FILES {
             return;
         }
+        // Not in a question of the editor: a part of a large catalog takes longer to write
+        // than the IDE waits for an answer, and every edit changes one.
+        if deadline.saturating_duration_since(Instant::now()) < FLUSH_ROOM {
+            return;
+        }
         let Some(meta) = self.cache_file("meta") else { return };
         if host::fs::write_file(&meta, &self.cache_meta()).is_err() {
             self.dirty = 0;
@@ -942,7 +956,7 @@ impl GaugeProject {
         // Read by itself for a limited time only: the rest waits until it is needed.
         if self.is_paused() {
             self.relist = None;
-            self.flush(Instant::now());
+            self.flush(deadline);
             return false;
         }
         if self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT) {
@@ -1125,7 +1139,7 @@ impl GaugeProject {
     /// Whether the list of files was the same twice: before that, the IDE may have shown a
     /// small part of a large project.
     pub fn is_stable(&self) -> bool {
-        self.relist.is_none_or(|(_, still)| still >= 1)
+        self.files.len() < UNSURE_FILES || self.relist.is_none_or(|(_, still)| still >= 1)
     }
 
     /// Whether the list of files may still grow: the IDE has not shown them all yet.
@@ -1171,6 +1185,16 @@ impl GaugeProject {
     /// Takes the facts of a file from the text an editor shows, which may not be saved yet.
     pub fn note_text(&mut self, rel: &str, text: &str) {
         let Some(kind) = self.config.kind_of(rel) else { return };
+        // Every question of the editor comes here, most of them with the same text.
+        let noted = (hash(text), text.len());
+        if self.noted.as_ref().is_some_and(|(file, of)| file == rel && *of == noted) {
+            return;
+        }
+        self.note(rel, kind, text);
+        self.noted = Some((rel.to_owned(), noted));
+    }
+
+    fn note(&mut self, rel: &str, kind: Kind, text: &str) {
         let facts = facts(kind, text, self.config.options());
         match self.files.get(rel) {
             Some(entry) if entry.facts == facts => {}
@@ -1184,6 +1208,7 @@ impl GaugeProject {
 
     /// Puts a file in the catalog, in place of what was known of it.
     fn put(&mut self, rel: &str, entry: Entry) {
+        self.noted = None;
         self.tally.count(&entry.facts, true);
         self.dirty |= 1 << shard_of(rel);
         // The index is of the concepts and the implementations: see `with_index`.
@@ -1199,6 +1224,7 @@ impl GaugeProject {
 
     /// Takes a file out of the catalog.
     fn take(&mut self, rel: &str) -> bool {
+        self.noted = None;
         let Some(old) = self.files.remove(rel) else { return false };
         self.dirty |= 1 << shard_of(rel);
         self.tally.count(&old.facts, false);
@@ -1231,6 +1257,12 @@ impl GaugeProject {
                     // What the specifications use is counted as they come and go: `Tally`.
                     Facts::Spec(_) => {}
                     Facts::Concepts(concepts) => {
+                        let mut here = BTreeSet::new();
+                        for step in concepts.iter().flat_map(|c| &c.steps) {
+                            if here.insert(step.value.as_str()) {
+                                *index.files.entry(step.value.clone()).or_default() += 1;
+                            }
+                        }
                         for concept in concepts {
                             for step in &concept.steps {
                                 index.used.entry(step.value.clone()).or_insert_with(|| step.text.clone());
@@ -1419,9 +1451,7 @@ impl GaugeProject {
     /// How many specification and concept files use the step with this value.
     pub fn usage_count(&self, value: &str) -> usize {
         let specs = self.tally.used.get(value).map_or(0, |(_, count)| *count as usize);
-        let uses = |concepts: &[ConceptFact]| concepts.iter().any(|c| c.steps.iter().any(|s| s.value == value));
-        let concepts = self.files.values().filter(|entry| matches!(&entry.facts, Facts::Concepts(c) if uses(c)));
-        specs + concepts.count()
+        specs + self.with_index(|index| index.files.get(value).map_or(0, |count| *count as usize))
     }
 
     /// The specifications, by path relative to the Gauge project.
@@ -2085,7 +2115,7 @@ mod tests {
         time("specs search", &|| drop(gauge.specs().filter(|(f, _)| f.to_lowercase().contains("tc_001")).count()));
         gauge.dirty = 1;
         let clock = Instant::now();
-        gauge.flush(Instant::now());
+        gauge.flush(far());
         println!("  flush of one part: {:?}", clock.elapsed());
         gauge.index.replace(None);
         time("index again", &|| drop(gauge.is_defined("x")));

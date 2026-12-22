@@ -561,6 +561,17 @@ fn locate_sources(project: &Project, root: &str, libraries: &str, jars: &mut [Ja
 }
 
 impl Job {
+    /// Ends the round where it is: what it started is stopped.
+    pub fn stop(mut self) {
+        match self.phase.take() {
+            Some(Phase::Build(child, _) | Phase::Sources(child, _) | Phase::Ask(child, _)) => drop(child.kill()),
+            None => {}
+        }
+        if let Some(child) = self.leaving.take() {
+            let _ = child.kill();
+        }
+    }
+
     /// Starts asking about the Gauge project at `root` (absolute, in `project`). `maven` is the
     /// folder for its dependencies when it is a Maven project of the Java runner.
     pub fn start(

@@ -2076,8 +2076,9 @@ async function main() {
     // ------------------------------------------------------------ D21
     if (!ONLY || ONLY === "format") s = await reformat(s);
     // ------------------------------------------------------------ D22
-    if (!ONLY || ONLY === "huge") s = await hugeProject(s);
+    // (The large project is the last scene: it leaves the IDE on a project of its own.)
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
+    if (!ONLY || ONLY === "huge") s = await hugeProject(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
