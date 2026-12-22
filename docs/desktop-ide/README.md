@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**139/140 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
+**190/191 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -335,7 +335,7 @@ A team keeps shared steps in a library (a jar the project depends on). The sourc
 
 **Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.**
 
-- ✅ The scenario passes: its steps from the library ran
+- ❌ The scenario passes: its steps from the library ran — got: `Run Gauge: shop.spec Shop Buying 1 passed /tmp/gauge-desktop/bin/gauge run --simple-console --verbose --hide-suggestion specs/shop.spec Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0`
 - ✅ The test tree shows the scenario “Buying” of “Shop”
 - ✅ Gauge wrote its report for this run
 
@@ -480,6 +480,245 @@ From a project of a user: files with Vietnamese steps that take several paramete
 
 ![Colours of specifications and concepts](55-colours-concept-param.png)
 
-**The scene stopped before its end.**
+**a project of 1,286 specifications: open one as soon as the window is there**
 
-- ❌ The scene runs to its end — got: `a-first in the Project tree: not after 20 s; rows: "colour-big\n/tmp/gauge-desktop/colour-big\n":true ".gauge/screenshots\n":true "gauge_bin\n":false "logs\n":false "specs\n":false "src\n":false "manifest.json\n":null "External Libraries\n":false "Scratches\n":false "Database Consoles\n":false`
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](56-colours-big-first.png)
+
+**leave the IDE alone for 6 minutes, then open another specification**
+
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](57-colours-big-idle.png)
+
+## D15 A data table of a scenario
+
+Gauge lets a scenario have a data table of its own, right under its heading (its documentation calls this experimental and names the property `allow_scenario_datatable`): that scenario runs once for each row, the other scenarios of the file once. The editor, the preview and the test tree of a run have to treat it as they treat the table of a specification. Gauge is real here (1.6.44, which runs such a table with or without the property).
+
+**open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading**
+
+- ✅ the name of the specification has another colour than the names of its scenarios, and each heading is one colour with its mark
+- ✅ the head of the table has a colour of its own, not that of its rows
+- ✅ `<name>` in a step is a parameter, in another colour than the text of the step
+- ✅ nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
+
+![A data table of a scenario](58-scenario-table-editor.png)
+
+**Ctrl+click on `<name>`**
+
+- ✅ the caret goes to the column `name` of the scenario's table
+
+![A data table of a scenario](59-scenario-table-column.png)
+
+**press **Gauge: Preview Specification**, then **›** on the row bar of the scenario**
+
+- ✅ the scenario has a row bar of its own and its steps read with row 1: amy
+- ✅ › moves it to row 2: zed
+- ✅ the scenario without a table has no row bar and reads as written
+
+![A data table of a scenario](60-scenario-table-preview.png)
+
+**▶ in the gutter of the specification: Gauge runs it**
+
+- ✅ Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
+- ✅ the test tree has one test for each of those runs, named with its row
+- ✅ its totals are Gauge's: 3 passed, 1 failed
+
+![A data table of a scenario](61-scenario-table-run.png)
+
+**choose the failed test**
+
+- ✅ it is the row of zed, with the message of the runner
+
+![A data table of a scenario](62-scenario-table-failed-row.png)
+
+## D16 A new line under an indented table
+
+A user adds a row to a data table: caret at the end of the last row, Enter. Gauge's formatter indents a table by three spaces, so the new line starts under the row, which suits one more row. When the user wants something else there (a step, an empty line) they have to get back to the start of the line. Backspace does not do that: the keys of the editor are the IDE's (a plugin is not asked about them), and for a language it has no mode of its own for the IDE takes the indent of the line above as the right one and makes Backspace at the right indent join the two lines. A plugin can only turn that rule off by giving up its colours, so this scene shows what works instead: Shift+Tab, or the IDE's setting **Editor › General › Smart Keys › Unindent on Backspace: To nearest indent position**.
+
+**open `typing.spec`, put the caret at the end of the last row of the table and press **Enter****
+
+- ✅ There is one more line, right under the row
+- ✅ It starts under the row (three spaces), ready for one more row
+
+![A new line under an indented table](63-typing-enter.png)
+
+**press **Shift+Tab**, type a step (`* Sign out`) and press **Enter****
+
+- ✅ Shift+Tab takes the indent back: the caret is at the start of the new, empty line
+- ✅ The row above is untouched
+- ✅ The step starts at the start of the line
+- ✅ The line after the step starts at column 0
+
+![A new line under an indented table](64-typing-shift-tab.png)
+
+**the same new line, and **Backspace** instead, with the IDE's settings as installed**
+
+- ✅ A limit of the IDE, kept here to be noticed when it changes: Backspace joins the new line with the row, the caret is at the end of the row
+
+![A new line under an indented table](65-typing-backspace-default.png)
+
+**set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace****
+
+- ✅ Backspace takes the indent back: the caret is at the start of the new, empty line
+- ✅ The row above is untouched
+
+![A new line under an indented table](66-typing-backspace-nearest.png)
+
+## D17 The preview follows the typing
+
+A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
+
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 290, 277, 282**
+
+- ✅ every word reaches the preview
+- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+
+![The preview follows the typing](67-preview-follows-typing.png)
+
+## D18 Dashes where a tear down was meant
+
+A tear down starts with a line of underscores (`___`). A user who writes Markdown every day types `---` instead. Gauge reads that line as a comment, says nothing, and runs the steps after it as steps of the last scenario, once, not after every scenario. The user has to be told on that line, and one action has to put it right.
+
+**open `dashes.spec`, whose last scenario ends with `---` and one more step**
+
+- ✅ the line of dashes is underlined as a warning
+- ✅ no other line is
+
+![Dashes where a tear down was meant](68-dashes-warning.png)
+
+**put the caret on the line and press **Alt+Enter****
+
+- ✅ the IDE offers *Make this line the tear down (___)*
+
+![Dashes where a tear down was meant](69-dashes-quick-fix.png)
+
+**choose it, then open the preview**
+
+- ✅ the line is `___`, as long as the dashes were
+- ✅ nothing is underlined any more
+- ✅ the preview shows *Sign out* in the tear down, not in the scenario
+
+![Dashes where a tear down was meant](70-dashes-fixed.png)
+
+## D19 The popup of a cell in the table of a step
+
+A user rests the pointer on `<col>` in the table of a step to read what is wrong with it, then moves into the popup to press *More actions…*. The popup has to be at that cell: when it is drawn at the text of the step, lines above, it goes away while the pointer travels to it.
+
+**open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named**
+
+- ✅ a popup says what is wrong with `<col>`
+- ✅ the popup is at the line of that cell (at most 12 px from it), not at the text of the step three lines above
+
+![The popup of a cell in the table of a step](71-table-hover-popup.png)
+
+**move the pointer from the cell into the popup and press **More actions…****
+
+- ✅ the popup is still there when the pointer is in it
+- ✅ *More actions…* opens the list of actions
+
+![The popup of a cell in the table of a step](72-table-hover-actions.png)
+
+## D20 A table of one to five rows from a few keys
+
+A user who needs a table of three rows types the first one, then copies a row twice and clears it. `table1` to `table5` give the table with that many rows at once, each cell a stop for Tab.
+
+**in an empty line of `rows.spec`, type `table`**
+
+- ✅ the list offers `table1` to `table5` beside `table`
+
+![A table of one to five rows from a few keys](73-table-snippets-list.png)
+
+**type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`**
+
+- ✅ a table of a heading, its rule and three rows is in the file
+- ✅ what was typed went into the two headings and the first cell
+
+![A table of one to five rows from a few keys](74-table-snippets-three-rows.png)
+
+## D21 Reformat Code
+
+A user types a table without lining it up and steps with uneven spaces, then presses the IDE's own Reformat Code (Ctrl+Alt+L), as in any other file. The file has to come out as `gauge format` writes it.
+
+**open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing**
+
+- ✅ A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language
+
+![Reformat Code](75-reformat-not-chosen.png)
+
+**press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification***
+
+- ✅ the file is what `gauge format` writes: the table lined up and indented, one space after each `*`
+
+![Reformat Code](76-format-own-shortcut.png)
+
+**choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L****
+
+- ✅ Reformat Code formats the file the same way
+
+![Reformat Code](77-reformat-chosen.png)
+
+## D23 The preview in a zoomed IDE
+
+A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and opens the preview. The page has to fill its tool window, as at 100 %.
+
+**open a specification and its preview at 100 %**
+
+- ✅ the page is as large as its frame
+
+![The preview in a zoomed IDE](78-zoom-100.png)
+
+**set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
+
+- ✅ the page still fills its frame
+
+![The preview in a zoomed IDE](79-zoom-110.png)
+
+**with the preview open, zoom the IDE out twice (Alt+Shift+-)**
+
+- ✅ the page fills the frame, which is larger now
+
+![The preview in a zoomed IDE](80-zoom-changed.png)
+
+## D22 A project of 20,000 specifications
+
+A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.
+
+**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)**
+
+- ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
+- ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
+
+![A project of 20,000 specifications](81-huge-project.png)
+
+**in the Gauge tool window, open the folder `module-07` (double click)**
+
+- ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
+- ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
+
+![A project of 20,000 specifications](82-huge-project-folder.png)
+
+**open the first specification of the folder (double click)**
+
+- ✅ its 4 scenarios are shown under it, and the plugin is still running
+
+![A project of 20,000 specifications](83-huge-project-spec.png)
+
+**open one of the specifications**
+
+- ✅ it has its colours, and the plugin is still running
+
+![A project of 20,000 specifications](84-huge-project-file.png)
+
+**open the **Gauge Mind Map** tool window**
+
+- ✅ the map is drawn within a minute, by folder, and the plugin is still running
+
+![A project of 20,000 specifications](85-huge-project-map.png)
+
+**close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
+
+- ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
+
+![A project of 20,000 specifications](86-huge-project-again.png)

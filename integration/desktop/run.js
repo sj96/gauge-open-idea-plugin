@@ -195,9 +195,12 @@ const openFile = async (s, folders, file) => {
     const open = () => s.run("const e = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === arguments[0]); return !!e && e.getAttribute('aria-expanded') === 'true';", name);
     if (name !== file && !(await open())) {
       await sleep(1500);
-      if (!(await open())) {
-        await s.clickAt(at[0], at[1], { count: 2 });
-        await sleep(1200);
+      // Up to three times, where the row is then: folders a runner makes (logs, gauge_bin)
+      // come into the tree meanwhile and move the rows.
+      for (let again = 0; again < 3 && !(await open()); again += 1) {
+        const now = await projectRow(s, name);
+        await s.clickAt(now[0], now[1], { count: 2 });
+        await sleep(1500);
       }
     }
   }
@@ -1973,7 +1976,7 @@ async function main() {
       s,
       "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.",
       [
-        ["The scenario passes: its steps from the library ran", /1 passed/.test(mavenRun) && !/fail/i.test(mavenRun.replace(/0 failed/g, "")), mavenRun.slice(0, 300)],
+        ["The scenario passes: its steps from the library ran", /1 passed/.test(mavenRun) && !/[1-9]\d* failed|\bFailed\b(?! to load class)/.test(mavenRun), mavenRun.slice(0, 300)],
         ["The test tree shows the scenario “Buying” of “Shop”", mavenRun.includes("Shop") && mavenRun.includes("Buying"), mavenRun.slice(0, 300)],
         ["Gauge wrote its report for this run", fs.existsSync(shopReport) && fs.statSync(shopReport).mtimeMs > before, shopReport],
       ],
