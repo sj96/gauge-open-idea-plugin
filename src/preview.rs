@@ -397,6 +397,7 @@ pub fn model(ctx: &Ctx) -> Value {
         "contexts": contexts,
         "scenarios": scenarios,
         "teardown": teardown,
+        "teardownLine": spec.teardown_line,
         "files": builder.files,
         "project": ctx.gauge.is_some(),
         "truncated": builder.steps >= MAX_STEPS,
@@ -463,6 +464,7 @@ mod tests {
         assert_eq!(step["parts"][3], json!({ "k": "d", "v": "name" }));
         assert_eq!(step["table"]["rows"], json!([["n", "<name>"]]));
         assert_eq!(text_of(&model["teardown"][0]), "Close");
+        assert_eq!(model["teardownLine"], 16);
     }
 
     #[test]

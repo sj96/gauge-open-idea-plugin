@@ -598,6 +598,26 @@ pre.block {
 .section {
   margin: 12px 0;
 }
+/* The steps before and after every scenario: a block of their own, framed like a scenario but dashed. */
+.frame {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.frame.teardown {
+  margin-top: 20px;
+}
+.frame > .fhead {
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border-bottom: 1px dashed var(--border);
+}
+.frame > .fhead h3 {
+  margin: 0;
+}
+.frame > .scbody {
+  padding: 4px 10px 8px;
+}
 .hint {
   color: var(--fg-muted);
   font-size: 0.92em;

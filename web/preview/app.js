@@ -637,6 +637,15 @@
       return;
     }
     state.row = clampRow(model.data, state.row);
+    // The steps around every scenario, in a block of their own: not a scenario (no run button, a
+    // dashed frame), and not a part of the scenario beside it.
+    const frame = (kind, title, line, steps) =>
+      h(
+        "div",
+        { class: `section frame ${kind}` },
+        h("div", { class: "fhead" }, h("h3", line == null ? null : { class: "goto", title: t("Go to line {0}", line + 1), onclick: () => open(line) }, title)),
+        h("div", { class: "scbody" }, steps),
+      );
     const specScope = model.data ? [{ data: model.data, row: state.row, id: "spec" }] : [];
     const content = [];
     if (model.reading) content.push(h("div", { class: "notice" }, t("Reading the Gauge project…")));
@@ -652,7 +661,7 @@
     // With rows the table lives in the bar above; without, it says here why nothing runs on it.
     if (model.data && !rowsOf(model.data).length) content.push(brokenData(model.data, t("Data table")));
     if (model.contexts.length) {
-      content.push(h("div", { class: "section" }, h("h3", null, t("Before every scenario")), stepsEl(model.contexts, specScope, "ctx")));
+      content.push(frame("setup", t("Before every scenario"), model.contexts[0].line, stepsEl(model.contexts, specScope, "ctx")));
     }
     if (!model.scenarios.length) content.push(h("div", { class: "hint" }, t("This specification has no scenarios yet.")));
     model.scenarios.forEach((scenario, index) => {
@@ -701,7 +710,7 @@
     });
     if (model.teardown.length) {
       content.push(
-        h("div", { class: "section" }, h("h3", null, t("Tear down — after every scenario")), stepsEl(model.teardown, specScope, "td")),
+        frame("teardown", t("Tear down — after every scenario"), model.teardownLine ?? model.teardown[0].line, stepsEl(model.teardown, specScope, "td")),
       );
     }
     const scroll = h("div", { class: `scroll show-${state.show}`, tabIndex: -1 }, content);

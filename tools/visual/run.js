@@ -197,6 +197,8 @@ async function preview(browser) {
     ["Preview hiện step mới, đã điền giá trị", all.includes("Tạm biệt Giang Võ ở Cần Thơ"), all.slice(-120)],
     ["Vẫn ở dòng 5", (await page.inputValue(".rowbar .nav input")) === "5", await page.inputValue(".rowbar .nav input")],
     ["Step mới chưa có implementation nên được đánh dấu", (await page.locator(".section").last().innerText()).includes("not implemented"), ""],
+    ["Tear down là một khối riêng có khung, nằm ngoài khối của scenario cuối", await page.evaluate(() => { const td = document.querySelector(".frame.teardown"); const last = [...document.querySelectorAll(".scenario")].at(-1); return !!td && !td.closest(".scenario") && getComputedStyle(td).borderTopStyle === "dashed" && td.getBoundingClientRect().top >= last.getBoundingClientRect().bottom + 8 && td.querySelector(".fhead").innerText.toLowerCase().startsWith("tear down"); }), ""],
+    ["Các step chạy trước mỗi scenario cũng là một khối riêng", await page.evaluate(() => { const b = document.querySelector(".frame.setup"); return !!b && !b.closest(".scenario") && b.querySelectorAll(".step").length > 0; }), ""],
   ], "dang-sua");
   await v.close();
 

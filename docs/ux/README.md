@@ -325,3 +325,13 @@ Cách dùng được ngay, đã kiểm trong cửa sổ OpenIDEA thật (cảnh 
 - **Settings › Editor › General › Smart Keys › Unindent on Backspace: To nearest indent position**: Backspace xoá phần thụt lề, không nối dòng.
 
 Sửa tận gốc phải ở OpenIDEA: cho định nghĩa ngôn ngữ của plugin tắt được `fallbackIndent`, hoặc để Backspace trên dòng chỉ có khoảng trắng xoá thụt lề trước khi nối dòng.
+
+## 14. Tear down trong preview là một khối riêng
+
+Người dùng báo: phần teardown ở preview bị gộp với khối của scenario.
+
+| Người dùng muốn | Thao tác thật | Trước | Sau |
+| --- | --- | --- | --- |
+| Đọc spec và biết ngay step nào thuộc scenario cuối, step nào là tear down chạy sau **mọi** scenario. | Mở preview, cuộn xuống cuối. | Tear down chỉ có một dòng tiêu đề nhỏ màu xám ngay dưới khung của scenario cuối, step của nó không có khung: đọc lướt thì như phần nối dài của scenario đó (`teardown/before.png`). | Tear down là một khối có khung và thanh tiêu đề riêng, cách scenario cuối một khoảng; khung nét đứt và không có nút ▶ để phân biệt với scenario. Bấm tiêu đề tới dòng `___` trong file. Phần *Before every scenario* được trình bày cùng kiểu (`teardown/after.png`). |
+
+Về dữ liệu, preview vẫn tách đúng tear down từ trước (đã thử chín cách viết dòng `___`: sát step cuối, có dòng trống, thụt lề, CRLF, có chú thích ở giữa…); thay đổi lần này là ở cách trình bày. Kiểm ở cảnh P9 của `tools/visual/run.js`.
