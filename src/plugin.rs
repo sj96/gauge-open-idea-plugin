@@ -53,6 +53,8 @@ const OUTPUT: &str = "Gauge";
 const SLICE: Duration = Duration::from_millis(12);
 /// What an event of the editor (a file opened, saved, focused, typed in) may read of a project.
 const EVENT_SLICE: Duration = Duration::from_millis(15);
+/// More files than this left to read are read in one go, as a task: see `read_backlog`.
+const BACKLOG: usize = 400;
 
 #[derive(Default)]
 pub struct Gauge {
@@ -130,12 +132,19 @@ impl Gauge {
         if self.offline || cfg!(test) {
             return;
         }
+        // The IDE gives the start of a plugin five seconds, and a call that opened a task a
+        // minute from each report. Finding the Gauge projects of a project of a hundred
+        // thousand files takes longer than five seconds while the IDE has no index of it yet
+        // (it then walks the disk for every question), so the task is opened first.
+        let task = host::begin_task(tr("Looking for Gauge projects", "Đang tìm dự án Gauge"), false);
         for project in host::projects().unwrap_or_default() {
             if let Ok(root) = project.root() {
                 // Looking for a file of the project finds the Gauge projects in it.
                 let _ = self.workspace.locate(&paths::join(&paths::normalize(&root), "manifest.json"));
+                task.report(0, None, None);
             }
         }
+        drop(task);
         let roots: Vec<String> = self.workspace.known().map(|g| g.root()).collect();
         for root in &roots {
             let manifest = paths::join(root, "manifest.json");
@@ -409,11 +418,15 @@ impl Gauge {
         let complete = {
             let Some(located) = self.workspace.locate(path) else { return };
             let (project, gauge) = (located.host, located.gauge);
-            if !gauge.is_settled() && !gauge.pump(&project, Instant::now() + Duration::from_millis(1500)) {
+            // A short look first: a project of ordinary size is read without a task flashing by.
+            if !gauge.is_settled() && !gauge.pump(&project, Instant::now() + Duration::from_millis(400)) {
                 let task = host::begin_task(tr("Reading the Gauge project", "Đang đọc dự án Gauge"), false);
-                let end = Instant::now() + Duration::from_secs(45);
+                // A project of a hundred thousand specifications takes minutes: the task shows
+                // how far it is, and each report gives the call its budgets again.
+                let end = Instant::now() + Duration::from_secs(1200);
                 while !gauge.pump(&project, Instant::now() + Duration::from_millis(300)) && Instant::now() < end {
-                    task.report(gauge.file_count() as u32, None, None);
+                    let done = gauge.file_count() as u32;
+                    task.report(done, Some(done + gauge.pending() as u32), None);
                 }
             }
             gauge.is_complete()
@@ -445,6 +458,39 @@ impl Gauge {
             self.ask_runners(0);
             self.publish_stale();
             views_changed();
+        }
+    }
+
+    /// Reads what short pieces would take too long to read: the thousands of files of a large
+    /// project that the IDE listed only after the plugin started (it lists a project from its
+    /// own index, which it fills for minutes). Nothing calls a plugin that has work left, so
+    /// the pieces only go on while the user does something; here the rest is read in one go,
+    /// as a task of the IDE that shows how far it is.
+    fn read_backlog(&mut self) {
+        if self.offline || cfg!(test) {
+            return;
+        }
+        let waiting = |g: &&GaugeProject| g.pending() > BACKLOG;
+        let roots: Vec<String> = self.workspace.known().filter(waiting).map(|g| g.root()).collect();
+        for root in roots {
+            let manifest = paths::join(&root, "manifest.json");
+            let finished = {
+                let Some(located) = self.workspace.locate(&manifest) else { continue };
+                let (project, gauge) = (located.host, located.gauge);
+                let task = host::begin_task(tr("Reading the Gauge project", "Đang đọc dự án Gauge"), false);
+                let end = Instant::now() + Duration::from_secs(1200);
+                while !gauge.pump(&project, Instant::now() + Duration::from_millis(300)) && Instant::now() < end {
+                    let done = gauge.file_count() as u32;
+                    task.report(done, Some(done + gauge.pending() as u32), None);
+                }
+                gauge.is_complete()
+            };
+            if finished {
+                self.cache = None;
+                self.ask_runners(0);
+                self.publish_stale();
+                views_changed();
+            }
         }
     }
 
@@ -1371,6 +1417,7 @@ impl Plugin for Gauge {
         }
         // Every event is a chance to read on, and to see whether a runner answered.
         self.advance_all(EVENT_SLICE);
+        self.read_backlog();
         self.ask_runners(0);
         if refresh {
             views_changed();

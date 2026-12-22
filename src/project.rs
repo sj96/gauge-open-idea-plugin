@@ -21,11 +21,17 @@ use std::time::{Duration, Instant};
 /// Files larger than this are not read for steps.
 const MAX_FILE_BYTES: u64 = 2 << 20;
 /// Most files of one kind a project is searched for.
-const MAX_FILES: u32 = 10_000;
+/// How many files of a project are looked at.
+const MAX_FILES: usize = 200_000;
+/// How many files the IDE gives for one pattern at most. A project with more specifications
+/// than this is listed in parts: see [`find_all`].
+const FIND_LIMIT: u32 = 10_000;
 /// How much one call of [`GaugeProject::pump`] reads at most: bytes of text, with each file
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// How many lists of files in a row must be the same before the list is taken for whole.
+const RELISTS: u32 = 6;
 /// `manifest.json` files looked at when searching an IDE project for Gauge projects.
 const MAX_MANIFESTS: u32 = 64;
 const STORAGE_VERSION: u32 = 1;
@@ -467,6 +473,12 @@ pub struct GaugeProject {
     modified: bool,
     /// Text read and files looked at so far, in bytes: see [`PUMP_WORK`].
     work: u64,
+    /// When the files are listed again, and how many lists in a row did not grow.
+    relist: Option<(Instant, u32)>,
+    /// The list of files being asked for, part by part.
+    listing: Option<Listing>,
+    growing: bool,
+    listed_count: usize,
     index: RefCell<Option<Index>>,
     /// Column names of CSV data files, with the size and time they were read at.
     csv: HashMap<String, (u64, Option<u64>, Vec<String>)>,
@@ -495,6 +507,10 @@ impl GaugeProject {
             complete: false,
             modified: false,
             work: 0,
+            relist: None,
+            listing: None,
+            growing: false,
+            listed_count: usize::MAX,
             index: RefCell::new(None),
             csv: HashMap::new(),
             generation: 0,
@@ -626,6 +642,7 @@ impl GaugeProject {
         self.queue.clear();
         self.csv.clear();
         self.listed = false;
+        self.listing = None;
         self.complete = false;
         self.modified = true;
         self.index.replace(None);
@@ -649,8 +666,22 @@ impl GaugeProject {
     /// Reads files until `deadline` (always at least one step, so the catalog fills even when
     /// every call is short of time). Returns whether nothing is left to read.
     pub fn pump(&mut self, project: &Project, deadline: Instant) -> bool {
+        // The IDE lists files from its own index, which it fills for a while after a project
+        // is opened (minutes for tens of thousands of files) and gives as far as it is: the
+        // files are listed again, at longer and longer gaps, until two lists are the same.
+        if self.listed && self.queue.is_empty() && self.relist.is_some_and(|(at, _)| Instant::now() >= at) {
+            self.listed = false;
+            self.growing = true;
+        }
         if !self.listed {
-            self.list(project);
+            if self.listing.is_none() {
+                self.begin_list(project);
+            }
+            while !self.list_step(project) {
+                if Instant::now() >= deadline {
+                    return false;
+                }
+            }
             if Instant::now() >= deadline {
                 return self.finish();
             }
@@ -681,46 +712,93 @@ impl GaugeProject {
         true
     }
 
-    /// Finds the files to look at; files that are gone leave the catalog.
-    fn list(&mut self, project: &Project) {
-        self.listed = true;
+    /// Starts finding the files to look at: where, and with which extension.
+    fn begin_list(&mut self, project: &Project) {
         self.generation = project.generation().unwrap_or(0);
         let base = if self.prefix.is_empty() { String::new() } else { format!("{}/", self.prefix) };
-        let mut globs = vec![format!("{base}**/*.spec"), format!("{base}**/*.cpt")];
+        let mut places = vec![(base.clone(), "spec".to_owned()), (base.clone(), "cpt".to_owned())];
         for extension in self.config.spec_extensions.iter().filter(|e| *e != "spec") {
             for dir in &self.config.specs_dirs {
                 let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
-                globs.push(format!("{base}{dir}**/*.{extension}"));
+                places.push((format!("{base}{dir}"), extension.clone()));
             }
         }
         for extension in Lang::extensions_of_runner(&self.config.runner) {
             if self.config.impl_dirs.is_empty() {
-                globs.push(format!("{base}**/*.{extension}"));
+                places.push((base.clone(), (*extension).to_owned()));
             }
             for dir in &self.config.impl_dirs {
                 let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
-                globs.push(format!("{base}{dir}**/*.{extension}"));
+                places.push((format!("{base}{dir}"), (*extension).to_owned()));
             }
         }
-        let mut listed = BTreeSet::new();
-        for glob in globs {
-            // Without access to the project nothing can be listed: the catalog stays empty.
-            for path in project.find_files(&glob, MAX_FILES).unwrap_or_default() {
-                let path = paths::normalize(&path);
-                if let Some(rel) = self.relative(&path)
-                    && self.config.kind_of(rel).is_some()
-                {
-                    listed.insert(rel.to_owned());
-                }
+        let work = places.into_iter().rev().map(|(dir, extension)| (dir, extension, String::new())).collect();
+        self.listing = Some(Listing { work, found: BTreeSet::new() });
+    }
+
+    /// Asks the IDE for one more part of the list. A project of a hundred thousand files is
+    /// listed with dozens of questions, each of which the IDE answers in its own time: one
+    /// call asks as many as its time allows. Returns whether the list is whole.
+    fn list_step(&mut self, project: &Project) -> bool {
+        let Some(mut listing) = self.listing.take() else { return true };
+        let Some((dir, extension, prefix)) = listing.work.pop() else {
+            self.end_list(listing.found);
+            return true;
+        };
+        // Without access to the project nothing can be listed: the catalog stays empty.
+        let find = |glob: &str| project.find_files(glob, FIND_LIMIT).unwrap_or_default();
+        let (found, more) = find_part(&find, (&dir, &extension, FIND_LIMIT as usize), &prefix);
+        for path in found {
+            let path = paths::normalize(&path);
+            if listing.found.len() < MAX_FILES
+                && let Some(rel) = self.relative(&path)
+                && self.config.kind_of(rel).is_some()
+            {
+                listing.found.insert(rel.to_owned());
             }
         }
+        listing.work.extend(more.into_iter().map(|prefix| (dir.clone(), extension.clone(), prefix)));
+        if listing.work.is_empty() {
+            self.end_list(listing.found);
+            return true;
+        }
+        self.listing = Some(listing);
+        false
+    }
+
+    /// Takes the list: files that are gone leave the catalog, the others are looked at.
+    fn end_list(&mut self, listed: BTreeSet<String>) {
+        self.listed = true;
         let before = self.files.len();
         self.files.retain(|rel, _| listed.contains(rel));
         if self.files.len() != before {
             self.modified = true;
             self.index.replace(None);
         }
-        self.queue = listed.into_iter().rev().collect();
+        // Listed again while the list grows: after 2 s, then 4, 8… up to a minute; a list that
+        // did not grow twice in a row is taken for whole (file events tell the rest).
+        let count = listed.len();
+        let (gap, still) = match self.relist {
+            _ if count != self.listed_count => (Duration::from_secs(2), 0),
+            Some((_, still)) => (Duration::from_secs((2u64 << (still + 1).min(5)).min(60)), still + 1),
+            None => (Duration::from_secs(2), 0),
+        };
+        self.listed_count = count;
+        self.relist = (still < RELISTS).then(|| (Instant::now() + gap, still));
+        // A list made again only to see whether it grew: the files already known were looked
+        // at a moment ago.
+        let growing = std::mem::take(&mut self.growing);
+        self.queue = listed.into_iter().rev().filter(|rel| !growing || !self.files.contains_key(rel)).collect();
+    }
+
+    /// How many listed files are not looked at yet.
+    pub fn pending(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Whether the list of files may still grow: the IDE has not shown them all yet.
+    pub fn is_listing(&self) -> bool {
+        self.relist.is_some()
     }
 
     /// Brings the facts of one file up to date. Unless `force`d, a file whose size and
@@ -1195,9 +1273,7 @@ impl Workspace {
         self.watch();
         let events = self.events == Some(true);
         let gauge = &mut self.projects[at].gauge[index];
-        if !events {
-            gauge.poll(&host);
-        }
+        gauge.poll(&host, events);
         let rel = gauge.relative(&path)?.to_owned();
         Some(Located { host, gauge, rel })
     }
@@ -1330,20 +1406,100 @@ impl Workspace {
 }
 
 impl GaugeProject {
-    /// Without file events: looks at the files again when the project changed, at most every
-    /// two seconds.
-    fn poll(&mut self, host: &Project) {
+    /// Looks at the files again when the project changed, at most every two seconds: all of
+    /// them without file events, the new ones with.
+    fn poll(&mut self, host: &Project, events: bool) {
         if !self.listed || self.checked.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
             return;
         }
         self.checked = Some(Instant::now());
         if host.generation().unwrap_or(0) != self.generation {
+            if events {
+                // What changed in a file is told by the file events; a project that changed
+                // without one has more files in the list of the IDE, which is still filling.
+                self.generation = host.generation().unwrap_or(0);
+                self.relist = Some((Instant::now(), 0));
+                return;
+            }
             if let Some(config) = Config::load(host, &self.prefix) {
                 self.configure(config);
             }
             self.recheck();
         }
     }
+}
+
+/// A list of files in the making: the patterns left to ask for (folder, extension, how the
+/// file names begin) and the files found so far, relative to the Gauge project.
+struct Listing {
+    work: Vec<(String, String, String)>,
+    found: BTreeSet<String>,
+}
+
+/// Every file `<dir>**/*.<extension>`, where `find` gives at most `limit` files for a pattern
+/// (the IDE: 10 000) and does not say that there are more. A full answer is taken for a cut
+/// one, and asked again in parts: by how the file names go on after what they are known to
+/// start with (`TC_0*`, `TC_1*`, …), and one more pattern for every other name.
+#[cfg(test)]
+fn find_all(find: &dyn Fn(&str) -> Vec<String>, dir: &str, extension: &str, limit: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut work = vec![String::new()];
+    while let Some(prefix) = work.pop() {
+        let (found, more) = find_part(find, (dir, extension, limit), &prefix);
+        out.extend(found);
+        work.extend(more);
+    }
+    out
+}
+
+/// One part of [`find_all`]: the files whose names start with `prefix`, or, when the answer
+/// was cut, the files it can give whole and the longer beginnings to ask for next.
+fn find_part(
+    find: &dyn Fn(&str) -> Vec<String>,
+    (dir, extension, limit): (&str, &str, usize),
+    prefix: &str,
+) -> (Vec<String>, Vec<String>) {
+    let found = find(&format!("{dir}**/{prefix}*.{extension}"));
+    if found.len() < limit || prefix.chars().count() >= 48 {
+        return (found, Vec::new());
+    }
+    // A character that stands for itself in a pattern, and in a class of characters.
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ');
+    let after = |found: &[String], next: &mut BTreeSet<char>| {
+        for path in found {
+            let name = paths::name(&path.replace('\\', "/")).to_owned();
+            let stem = name.strip_suffix(extension).and_then(|n| n.strip_suffix('.')).unwrap_or(&name);
+            if let Some(c) = stem.strip_prefix(prefix).and_then(|rest| rest.chars().next()).filter(|c| plain(*c)) {
+                next.insert(c);
+            }
+        }
+    };
+    let mut next = BTreeSet::new();
+    after(&found, &mut next);
+    if next.is_empty() {
+        return (found, Vec::new());
+    }
+    // The names that go on with anything else: asked for until the answer is whole, each
+    // time without the characters the cut answer showed.
+    let mut out = loop {
+        // `-` is last in the class: a range otherwise.
+        let mut class: String = next.iter().filter(|c| **c != '-').collect();
+        if next.contains(&'-') {
+            class.push('-');
+        }
+        let others = find(&format!("{dir}**/{prefix}[!{class}]*.{extension}"));
+        let known = next.len();
+        if others.len() >= limit {
+            after(&others, &mut next);
+        }
+        if next.len() == known {
+            break others;
+        }
+    };
+    if !prefix.is_empty() {
+        out.extend(find(&format!("{dir}**/{prefix}.{extension}")));
+    }
+    (out, next.iter().map(|c| format!("{prefix}{c}")).collect())
 }
 
 #[cfg(test)]
@@ -1441,6 +1597,58 @@ mod tests {
         assert!(gauge.is_complete());
         assert_eq!(gauge.file_count(), 63);
         assert!(calls >= 3, "{calls} calls");
+    }
+
+    /// Patterns as the IDE reads them, as far as [`find_all`] writes them: `**/`, `*`, a class
+    /// `[!…]` and plain text.
+    fn matches(glob: &str, path: &str) -> bool {
+        fn go(p: &[char], s: &[char]) -> bool {
+            match p {
+                [] => s.is_empty(),
+                ['*', '*', '/', rest @ ..] => {
+                    go(rest, s) || s.iter().position(|c| *c == '/').is_some_and(|i| go(p, &s[i + 1..]))
+                }
+                ['*', rest @ ..] => (0..=s.len()).take_while(|&i| i == 0 || s[i - 1] != '/').any(|i| go(rest, &s[i..])),
+                ['[', '!', rest @ ..] => {
+                    let end = rest.iter().position(|c| *c == ']').unwrap();
+                    !s.is_empty() && s[0] != '/' && !rest[..end].contains(&s[0]) && go(&rest[end + 1..], &s[1..])
+                }
+                [c, rest @ ..] => s.first() == Some(c) && go(rest, &s[1..]),
+            }
+        }
+        go(&glob.chars().collect::<Vec<_>>(), &path.chars().collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn lists_more_files_than_the_ide_gives_for_one_pattern() {
+        // 2 500 specifications where one pattern gives 100: names with a long common start, as
+        // teams number them, names in Vietnamese, names that start with a character of patterns.
+        let mut files: Vec<String> = (0..2300).map(|n| format!("specs/m{}/TC_{n:05}.spec", n % 7)).collect();
+        files.extend((0..150).map(|n| format!("specs/Đăng nhập {n}.spec")));
+        files.extend((0..40).map(|n| format!("specs/[x]{n}.spec")));
+        files.extend(["specs/TC_.spec", "specs/TC_0.spec", "specs/a-b.spec", "notes/TC_1.cpt"].map(str::to_owned));
+        files.extend((0..6).map(|n| format!("other/TC_{n}.spec")));
+        let asked = std::cell::Cell::new(0);
+        let find = |glob: &str| {
+            asked.set(asked.get() + 1);
+            // In no order of names, as the index of the IDE gives them.
+            let mut all: Vec<&String> = files.iter().filter(|f| matches(glob, f)).collect();
+            all.sort_by_key(|f| f.bytes().rev().map(u64::from).sum::<u64>());
+            all.into_iter().take(100).cloned().collect::<Vec<_>>()
+        };
+        let mut got = find_all(&find, "specs/", "spec", 100);
+        got.sort();
+        got.dedup();
+        let mut expected: Vec<String> =
+            files.iter().filter(|f| f.starts_with("specs/") && f.ends_with(".spec")).cloned().collect();
+        expected.sort();
+        assert_eq!(got.len(), expected.len());
+        assert_eq!(got, expected);
+        assert!(asked.get() < 400, "{} patterns", asked.get());
+        // A project below the limit is one question.
+        asked.set(0);
+        assert_eq!(find_all(&find, "other/", "spec", 100).len(), 6);
+        assert_eq!(asked.get(), 1);
     }
 
     #[test]

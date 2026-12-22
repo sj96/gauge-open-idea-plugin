@@ -428,3 +428,24 @@ Sửa: mỗi lượt đọc dừng sau một lượng chữ cố định (768 KB
 
 Chưa kiểm được: không có máy Windows ở đây và không tái hiện được lỗi trên Linux (máy thử chậm hơn), nên nguyên nhân là suy ra từ mã của IDE và của plugin, chưa phải đo trực tiếp trên dự án của người dùng.
 
+## 24. Dự án 20.000 đến 100.000 specification
+
+Người dùng cho biết dự án thật có thể có 20.000 spec, và giới hạn nên là 100.000.
+
+Dựng dự án 20.502 spec (50 thư mục, tên `TC_00000.spec`…, mỗi spec 4 scenario) và 100.002 spec, mở trong cửa sổ OpenIDEA thật (cảnh D22). Những gì tìm thấy, theo thứ tự gặp:
+
+| Hiện tượng | Nguyên nhân | Sửa |
+| --- | --- | --- |
+| Chỉ thấy tối đa 10.000 spec. | IDE trả tối đa 10.000 file cho một mẫu tìm, và không báo là còn nữa. | Kết quả đầy thì hỏi lại theo từng phần, chia theo phần đầu tên file (`TC_0*`, `TC_1*`…, và một mẫu cho mọi tên còn lại). |
+| Dừng ở ~2.047 spec trong nhiều phút. | IDE liệt kê file từ index của chính nó, mà index này còn đang được lấp đầy sau khi mở dự án; plugin liệt kê một lần lúc khởi động. | Liệt kê lại với khoảng cách tăng dần (2, 4, 8… 60 giây) cho tới khi sáu lần liền không đổi, và mỗi khi IDE báo dự án đổi. |
+| Sau khi có danh sách mới, số spec tăng rất chậm. | Không ai gọi plugin khi nó còn việc: phần còn lại chỉ được đọc từng mẩu 12–15 ms theo mỗi thao tác của người dùng. | Còn hơn 400 file chưa đọc thì đọc một mạch trong một task của IDE, có tiến độ. |
+| 100.000 spec: *activation timed out after 5s*, ba lần, plugin bị tắt. | Khi IDE chưa có index, mỗi câu hỏi tìm file là một lần duyệt đĩa; tìm dự án Gauge và liệt kê file vượt 5 giây IDE cho một lần khởi động. | Mở task trước khi tìm (IDE cho task một phút tính từ mỗi lần báo tiến độ); danh sách được hỏi từng phần, mỗi lần gọi hỏi được bao nhiêu thì hỏi. |
+| *exceeded its CPU budget* (mục 23). | Một lượt đọc chỉ dừng theo đồng hồ. | Dừng theo lượng chữ đã đọc. |
+
+Kết quả đo ở đây (máy thử Linux):
+
+- **20.502 spec**: đủ 20.502 spec, 82.004 scenario sau 28 giây kể từ lúc mở dự án; plugin không bị dừng; mở một spec có màu (`huge-project-20500.png`).
+- **100.002 spec**: plugin không còn bị tắt lúc khởi động. Sau 15 phút, index của chính IDE mới có 59.391 trong 100.002 file và cửa sổ Gauge còn hiện 2.048 spec; lần chạy đó không có thao tác nào để plugin đọc tiếp, nên **chưa xác nhận được là đọc xong 100.000 spec**.
+
+Giới hạn không thuộc plugin: IDE chỉ lập index điều hướng của plugin cho 20.000 file và báo *Plugin navigation indexing incomplete* với dự án lớn hơn. Plugin dùng danh mục của riêng nó cho việc tới định nghĩa, tìm nơi dùng và báo lỗi, nên các việc đó không dừng ở 20.000 file.
+

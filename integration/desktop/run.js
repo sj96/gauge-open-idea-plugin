@@ -967,6 +967,68 @@ async function reformat(s) {
   return s;
 }
 
+/** A project as large as a team's largest: 20,500 specifications. */
+async function hugeProject(s) {
+  heading(
+    "D22",
+    "A project of 20,000 specifications",
+    "A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.",
+  );
+  const root = path.join(WORK, "huge-shop");
+  const COUNT = Number(process.env.HUGE ?? 20500);
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "colours"), root, { recursive: true });
+  for (let i = 0; i < COUNT; i++) {
+    let text = `# Thanh toán hoá đơn ${i + 1}\ntags: team-${i % 50}\n\n`;
+    for (let j = 0; j < 4; j++) text += `## Trường hợp ${j + 1} của ${i + 1}\ntags: TC-${i * 4 + j}\n* chờ "${j}" giây\n* bấm vào văn bản "Tìm kiếm" và kiểm tra toast "Lỗi ${j}" hiển thị\n\n`;
+    const dir = path.join(root, "specs", `module-${String(i % 50).padStart(2, "0")}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `TC_${String(i).padStart(5, "0")}.spec`), text);
+  }
+  const total = COUNT + fs.readdirSync(path.join(root, "specs")).filter((f) => f.endsWith(".spec")).length;
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "huge-shop", 120000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 60000);
+  const started = Date.now();
+  // What went wrong, if anything: the IDE says it in a notification.
+  const trouble = async () => ((await body(s)).match(/[^\n]*(crashed|exceeded its|was disabled|timed out)[^\n]*/gi) ?? []).join(" | ");
+  const counted = async () => ((await text(s, pane("specs")).catch(() => "")).match(/([\d,.]+) specifications, ([\d,.]+) scenarios[^\n]*/) ?? [""])[0];
+  let status = "";
+  let bad = "";
+  const limit = Number(process.env.HUGE_WAIT ?? 600) * 1000;
+  // As while a team works: a file of the project changes now and then, which the plugin is told of.
+  await openPane(s, "specs").catch(() => {});
+  let touched = 0;
+  while (Date.now() - started < limit) {
+    await sleep(4000);
+    fs.writeFileSync(path.join(root, "specs", "module-00", "notes.csv"), `n\n${++touched}\n`);
+    await openPane(s, "specs").catch(() => {});
+    await sleep(600);
+    bad = await trouble();
+    status = await counted();
+    if (process.env.HUGE_LOG) console.log(`  ${Math.round((Date.now() - started) / 1000)} s: ${status || "no count yet"}${bad ? ` — ${bad}` : ""}`);
+    if (bad || (status.startsWith(`${total} `) && !/reading/i.test(status))) break;
+  }
+  const took = Math.round((Date.now() - started) / 1000);
+  await step(
+    s,
+    `open a project of ${total} specifications in 50 folders (names \`TC_00000.spec\` to \`TC_${String(COUNT - 1).padStart(5, "0")}.spec\`) and open the **Gauge** tool window; wait for the plugin to read the project (${took} s here)`,
+    [
+      ["the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled", bad === "", bad],
+      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * 4 + (total - COUNT) * 0}`.split(",")[0]) && !/reading/i.test(status), status || "no count"],
+    ],
+    "huge-project",
+  );
+  await openFile(s, ["specs", "module-07"], "TC_00007.spec").catch(() => {});
+  await until("the colours", async () => (await count(s, ".cm-content .cm-line span[class]")) > 8, 20000).catch(() => {});
+  const coloured = await count(s, ".cm-content .cm-line span[class]");
+  const after = await trouble();
+  await step(s, "open one of the specifications", [["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`]], "huge-project-file");
+  return s;
+}
+
 async function main() {
   if (!fs.existsSync(APP)) {
     console.log(`OpenIDEA is not built: ${APP} is missing. See the top of this file.`);
@@ -1885,6 +1947,8 @@ async function main() {
     if (!ONLY || ONLY === "snippets") s = await tableSnippets(s);
     // ------------------------------------------------------------ D21
     if (!ONLY || ONLY === "format") s = await reformat(s);
+    // ------------------------------------------------------------ D22
+    if (!ONLY || ONLY === "huge") s = await hugeProject(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
