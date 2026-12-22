@@ -1,92 +1,46 @@
 # Test report
 
-**✅ All passed** — 566/566 checks in 5 suites.
+**❌ Not all passed** — 568/570 checks in 5 suites.
 
-Plugin 0.9.2 · commit `b95f08d` + 76 uncommitted file(s) · 2026-12-22 15:02 UTC
+Plugin 0.9.2 · commit `74a6973` + 32 uncommitted file(s) · 2026-12-22 17:15 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 140 | 0 | 2s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 504s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 190 | 0 | 1134s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 143 | 0 | 4s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 540s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 189 | 2 | 1172s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `61e95bb` (plugin 0.9.2). Source changed: 7 files changed, 145 insertions(+), 25 deletions(-).
+Compared with commit `b95f08d` (plugin 0.9.2). Source changed: 13 files changed, 1105 insertions(+), 128 deletions(-).
 
-**✅ Failed before, pass now (20)**
+**❌ Passed before, fail now (2)**
 
-- Integration tests — Code is coloured with kinds the default schemes colour
-- Integration tests — Problems are reported like gauge validate
-- Integration tests — Go steps of a package of another module
-- Integration tests — Python steps of a shared folder
-- Integration tests — Javascript steps of a package and of a shared folder
-- Integration tests — Ruby steps of a file linked into the step folder
-- Integration tests — Typescript steps of a shared folder
-- Integration tests — Steps of a maven dependency are known from gauges runner
-- Integration tests — A gradle project gets the same from gradle
-- Integration tests — The libraries are asked for when the ide starts and there with the first questions of the editor
-- Integration tests — The runner is asked in the background when a specification is opened
-- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
-- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card`, which nobody implements, is underlined as a problem
-- Desktop: the plugin in OpenIDEA's window — The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
-- Desktop: the plugin in OpenIDEA's window — The step has the marker “Implemented in a library”, with where it comes from
-- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
-- Desktop: the plugin in OpenIDEA's window — The tooltip reads the step as its author wrote it (`<user>`) and names its source file
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `index.js`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step("Open the shop as <user>"`
-- Pages: preview and mind map — Plugin chạy đúng thư mục đó
-
-**➕ New tests (22)**
-
-- Unit tests — Time of the tree
-- Unit tests — A large project answers with a part of what it knows
-- Desktop: the plugin in OpenIDEA's window — It names the method and the jar: `SharedSteps.open`
-- Desktop: the plugin in OpenIDEA's window — It names the source file Maven unpacked
-- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
-- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet
-- Desktop: the plugin in OpenIDEA's window — The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — The scenario passes: its steps from the library ran
-- Desktop: the plugin in OpenIDEA's window — The test tree shows the scenario “Buying” of “Shop”
-- Desktop: the plugin in OpenIDEA's window — Gauge wrote its report for this run
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `ShopSteps.ts`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.py`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.rb`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step 'Open the shop as <user>'`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `steps.go`
 - Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
-- Desktop: the plugin in OpenIDEA's window — the page is as large as its frame
-- Desktop: the plugin in OpenIDEA's window — the page still fills its frame
-- Desktop: the plugin in OpenIDEA's window — the page fills the frame, which is larger now
+- Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-**➖ Tests removed (21)**
+**➕ New tests (4)**
 
-- Desktop: the plugin in OpenIDEA's window — It names the method and the jar: `SharedSteps.open`
-- Desktop: the plugin in OpenIDEA's window — It names the source file Maven unpacked
-- Desktop: the plugin in OpenIDEA's window — The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
-- Desktop: the plugin in OpenIDEA's window — Among them “Close the shop”, which no specification uses yet
-- Desktop: the plugin in OpenIDEA's window — The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — The scenario passes: its steps from the library ran
-- Desktop: the plugin in OpenIDEA's window — The test tree shows the scenario “Buying” of “Shop”
-- Desktop: the plugin in OpenIDEA's window — Gauge wrote its report for this run
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `ShopSteps.ts`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@Step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — The step has the marker “Implemented in a library”, with where it comes from
-- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
-- Desktop: the plugin in OpenIDEA's window — The tooltip reads the step as its author wrote it (`<user>`) and names its source file
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.py`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `@step("Open the shop as <user>")`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `shop_steps.rb`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step 'Open the shop as <user>'`
-- Desktop: the plugin in OpenIDEA's window — Its source opens: `steps.go`
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
-- Desktop: the plugin in OpenIDEA's window — D23: the scene stopped
+- Unit tests — Parses many
+- Unit tests — Reads a specification by the line as the parser does
+- Unit tests — Lists a hundred thousand files with few questions
+- Desktop: the plugin in OpenIDEA's window — the map is drawn within a minute, by folder, and the plugin is still running
+
+## Failures
+
+### Desktop: the plugin in OpenIDEA's window › D12 Steps from outside the step files, in every runner's language › The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+
+```
+got: no active line
+```
+
+### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+
+```
+got: ms after the last key, [not yet, shown]: [[497,576],[217,221],[129,137]]
+```
 
 ## Unit tests
 
@@ -112,7 +66,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | paths | 2 | 0 |
 | plugin | 18 | 0 |
 | preview | 5 | 0 |
-| project | 12 | 0 |
+| project | 14 | 0 |
 | run | 2 | 0 |
 | runner | 5 | 0 |
 | shown | 2 | 0 |
@@ -129,22 +83,22 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
+- ✅ Format lays a specification out like gauge format
+- ✅ Completion offers steps concepts and columns
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Files open in the plugins languages
-- ✅ Completion offers steps concepts and columns
-- ✅ Format lays a specification out like gauge format
 - ✅ Structure and folds
-- ✅ Hover definition markers and links
-- ✅ Run buttons lenses and quick fixes
 - ✅ Problems are reported like gauge validate
+- ✅ Run buttons lenses and quick fixes
+- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
-- ✅ Commands reveal the tool windows
+- ✅ The mind map page gets every specification
 - ✅ The preview page gets the specification with its data
+- ✅ Commands reveal the tool windows
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
@@ -158,9 +112,9 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
-- ✅ Ai agents read the project over mcp
-- ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
+- ✅ The preview tool window follows the focused editor
+- ✅ Ai agents read the project over mcp
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -172,18 +126,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Go steps of a package of another module
 - ✅ Python steps of a shared folder
-- ✅ Javascript steps of a package and of a shared folder
 - ✅ Ruby steps of a file linked into the step folder
+- ✅ Go steps of a package of another module
+- ✅ Javascript steps of a package and of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -498,7 +452,7 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `steps.go`
-- ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+- ❌ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
 
 **JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
@@ -666,9 +620,9 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 279, 224, 104
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 576, 221, 137
 
 ![D17 The preview follows the typing](desktop-ide/67-preview-follows-typing.png)
 
@@ -766,9 +720,10 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 - ✅ it has its colours, and the plugin is still running
+- ✅ the map is drawn within a minute, by folder, and the plugin is still running
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (9 s here)
+open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
 ![D22 A project of 20,000 specifications](desktop-ide/81-huge-project.png)
 
@@ -784,9 +739,13 @@ open one of the specifications
 
 ![D22 A project of 20,000 specifications](desktop-ide/84-huge-project-file.png)
 
-close the IDE, start it again on the same project and open the Gauge tool window (4 s here until the count is whole)
+open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/85-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/85-huge-project-map.png)
+
+close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
+
+![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-again.png)
 
 ## Pages: preview and mind map
 
