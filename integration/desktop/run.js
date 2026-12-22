@@ -837,6 +837,58 @@ async function tableHover(s) {
   return s;
 }
 
+/** `table3`: a table with three rows, from the completion list. */
+async function tableSnippets(s) {
+  heading(
+    "D20",
+    "A table of one to five rows from a few keys",
+    "A user who needs a table of three rows types the first one, then copies a row twice and clears it. `table1` to `table5` give the table with that many rows at once, each cell a stop for Tab.",
+  );
+  const root = path.join(WORK, "snippet-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, "specs", "account", "rows.spec"), "# Rows\n\n");
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "snippet-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "rows.spec");
+  await sleep(2500);
+  const lines = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => l.textContent);");
+  const box = await s.run("const r = document.querySelector('.cm-content').getBoundingClientRect(); return [Math.round(r.left + 200), Math.round(r.top + 200)];");
+  await s.clickAt(box[0], box[1]);
+  await s.chord(KEY.control, KEY.end);
+  await s.keys("table");
+  await s.wait(".cm-tooltip-autocomplete", "table5", 10000).catch(() => {});
+  const offered = await text(s, ".cm-tooltip-autocomplete");
+  await step(
+    s,
+    "in an empty line of `rows.spec`, type `table`",
+    [["the list offers `table1` to `table5` beside `table`", [1, 2, 3, 4, 5].every((n) => offered.includes(`table${n}`)), offered.slice(0, 400)]],
+    "table-snippets-list",
+  );
+  await s.keys("3");
+  await s.wait(".cm-tooltip-autocomplete", "table3", 10000).catch(() => {});
+  await sleep(500);
+  await s.keys(KEY.enter);
+  await sleep(800);
+  await s.keys(`name${KEY.tab}age${KEY.tab}amy`);
+  await sleep(800);
+  const got = (await lines()).filter((l) => l.includes("|"));
+  await step(
+    s,
+    "type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`",
+    [
+      ["a table of a heading, its rule and three rows is in the file", got.length === 5 && /^\s*\|-+\|-+\|$/.test(got[1]), JSON.stringify(got)],
+      ["what was typed went into the two headings and the first cell", /\|name\|age\|/.test(got[0] ?? "") && /\|amy\|value\|/.test(got[2] ?? ""), JSON.stringify(got)],
+    ],
+    "table-snippets-three-rows",
+  );
+  return s;
+}
+
 async function main() {
   if (!fs.existsSync(APP)) {
     console.log(`OpenIDEA is not built: ${APP} is missing. See the top of this file.`);
@@ -1751,6 +1803,8 @@ async function main() {
     if (!ONLY || ONLY === "dashes") s = await teardownDashes(s);
     // ------------------------------------------------------------ D19
     if (!ONLY || ONLY === "hover") s = await tableHover(s);
+    // ------------------------------------------------------------ D20
+    if (!ONLY || ONLY === "snippets") s = await tableSnippets(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

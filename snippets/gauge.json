@@ -1,52 +1,167 @@
 {
   "Specification": {
-    "prefix": ["spec", "#"],
-    "body": ["# ${1:Specification name}", "", "## ${2:Scenario name}", "", "* $0"],
+    "prefix": [
+      "spec",
+      "#"
+    ],
+    "body": [
+      "# ${1:Specification name}",
+      "",
+      "## ${2:Scenario name}",
+      "",
+      "* $0"
+    ],
     "description": "A specification with a first scenario"
   },
   "Scenario": {
-    "prefix": ["sce", "scenario", "##"],
-    "body": ["## ${1:Scenario name}", "", "* $0"],
+    "prefix": [
+      "sce",
+      "scenario",
+      "##"
+    ],
+    "body": [
+      "## ${1:Scenario name}",
+      "",
+      "* $0"
+    ],
     "description": "A scenario"
   },
   "Step": {
-    "prefix": ["step", "*"],
+    "prefix": [
+      "step",
+      "*"
+    ],
     "body": "* $0",
     "description": "A step"
   },
   "Tags": {
-    "prefix": ["tags"],
+    "prefix": [
+      "tags"
+    ],
     "body": "tags: ${1:tag1}, ${2:tag2}$0",
     "description": "Tags of the specification or scenario above"
   },
   "Data table": {
-    "prefix": ["table", "datatable"],
-    "body": ["   |${1:column1}|${2:column2}|", "   |---------|---------|", "   |${3:value}|${4:value}|$0"],
+    "prefix": [
+      "table",
+      "datatable"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|$0"
+    ],
     "description": "A data table: the scenarios run once per row"
   },
+  "Table with 1 row": {
+    "prefix": [
+      "table1"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|$0"
+    ],
+    "description": "A table of 2 columns × 1 row"
+  },
+  "Table with 2 rows": {
+    "prefix": [
+      "table2"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|$0"
+    ],
+    "description": "A table of 2 columns × 2 rows"
+  },
+  "Table with 3 rows": {
+    "prefix": [
+      "table3"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|$0"
+    ],
+    "description": "A table of 2 columns × 3 rows"
+  },
+  "Table with 4 rows": {
+    "prefix": [
+      "table4"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|",
+      "   |${9:value}|${10:value}|$0"
+    ],
+    "description": "A table of 2 columns × 4 rows"
+  },
+  "Table with 5 rows": {
+    "prefix": [
+      "table5"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|",
+      "   |${9:value}|${10:value}|",
+      "   |${11:value}|${12:value}|$0"
+    ],
+    "description": "A table of 2 columns × 5 rows"
+  },
   "External data table": {
-    "prefix": ["tablecsv", "table:"],
+    "prefix": [
+      "tablecsv",
+      "table:"
+    ],
     "body": "table: ${1:data/file.csv}$0",
     "description": "A data table read from a CSV file"
   },
   "Tear down": {
-    "prefix": ["teardown", "___"],
-    "body": ["___", "", "* $0"],
+    "prefix": [
+      "teardown",
+      "___"
+    ],
+    "body": [
+      "___",
+      "",
+      "* $0"
+    ],
     "description": "Tear down steps, run after every scenario"
   },
   "File parameter": {
-    "prefix": ["file:"],
+    "prefix": [
+      "file:"
+    ],
     "body": "<file:${1:path/to/file.txt}>$0",
     "description": "The text of a file as a step argument"
   },
   "Table parameter": {
-    "prefix": ["table:csv"],
+    "prefix": [
+      "table:csv"
+    ],
     "body": "<table:${1:path/to/file.csv}>$0",
     "description": "A CSV file as a table argument of a step"
   },
   "Multiline string": {
-    "prefix": ["multiline", "\"\"\""],
-    "body": ["\"\"\"", "$0", "\"\"\""],
+    "prefix": [
+      "multiline",
+      "\"\"\""
+    ],
+    "body": [
+      "\"\"\"",
+      "$0",
+      "\"\"\""
+    ],
     "description": "A multiline string argument for the step above"
   }
 }

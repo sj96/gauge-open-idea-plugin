@@ -1,12 +1,88 @@
 {
   "Concept": {
-    "prefix": ["concept", "cpt", "#"],
-    "body": ["# ${1:Concept name} <${2:parameter}>", "", "* $0"],
+    "prefix": [
+      "concept",
+      "cpt",
+      "#"
+    ],
+    "body": [
+      "# ${1:Concept name} <${2:parameter}>",
+      "",
+      "* $0"
+    ],
     "description": "A concept: a named group of steps"
   },
   "Step": {
-    "prefix": ["step", "*"],
+    "prefix": [
+      "step",
+      "*"
+    ],
     "body": "* $0",
     "description": "A step"
+  },
+  "Table with 1 row": {
+    "prefix": [
+      "table1"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|$0"
+    ],
+    "description": "A table of 2 columns × 1 row"
+  },
+  "Table with 2 rows": {
+    "prefix": [
+      "table2"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|$0"
+    ],
+    "description": "A table of 2 columns × 2 rows"
+  },
+  "Table with 3 rows": {
+    "prefix": [
+      "table3"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|$0"
+    ],
+    "description": "A table of 2 columns × 3 rows"
+  },
+  "Table with 4 rows": {
+    "prefix": [
+      "table4"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|",
+      "   |${9:value}|${10:value}|$0"
+    ],
+    "description": "A table of 2 columns × 4 rows"
+  },
+  "Table with 5 rows": {
+    "prefix": [
+      "table5"
+    ],
+    "body": [
+      "   |${1:column1}|${2:column2}|",
+      "   |---------|---------|",
+      "   |${3:value}|${4:value}|",
+      "   |${5:value}|${6:value}|",
+      "   |${7:value}|${8:value}|",
+      "   |${9:value}|${10:value}|",
+      "   |${11:value}|${12:value}|$0"
+    ],
+    "description": "A table of 2 columns × 5 rows"
   }
 }

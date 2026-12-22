@@ -24,7 +24,7 @@ Dự án Gauge là thư mục có `manifest.json`. Mở thư mục đó trong ID
 - **Tái cấu trúc**: đổi tên step ở mọi nơi dùng và nơi định nghĩa, tách concept từ các step đang chọn.
 - **Sửa nhanh**: tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) hoặc concept; đổi dòng gạch ngang (`---`) viết nhầm ở chỗ tear down (`___`) thành tear down. Gauge coi dòng đó là chú thích mà không báo gì, nên trình soạn thảo cảnh báo ngay trên dòng.
 - **Định dạng** như `gauge format`.
-- Structure view, gập mã và snippet.
+- Structure view, gập mã và snippet; `table1` đến `table5` tạo bảng có sẵn 1 đến 5 dòng.
 
 ### Step trong thư viện
 

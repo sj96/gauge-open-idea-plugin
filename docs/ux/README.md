@@ -397,3 +397,9 @@ Nguyên nhân: rê chuột vào bất kỳ dòng nào của bảng thuộc một
 
 Sau: trong bảng của step, plugin chỉ nói về ô dưới con trỏ và đặt vùng đúng tại ô đó — ô `<tên>` thì cho biết là cột của bảng dữ liệu hay tham số động; ô thường và dòng tiêu đề thì không có popup của plugin. Popup (cả phần lỗi của IDE) nằm sát dòng của ô, đưa chuột vào được, bấm *More actions…* mở danh sách thao tác (`table-hover/after.png`, cảnh D19: 3 kiểm tra trượt trước khi sửa, đạt sau khi sửa).
 
+## 21. Tạo nhanh bảng 1–5 dòng
+
+Người dùng báo: gõ `table` chưa có cú pháp tạo nhanh bảng với số dòng phổ biến từ 1 đến 5.
+
+Cách làm thật trước đó: gõ `table` được bảng 1 dòng, rồi chép dòng và xoá giá trị cho đủ số dòng cần. Sau: gõ `table` thấy thêm `table1` … `table5` (`table-snippets.png`); chọn `table3` là có bảng 2 cột, 3 dòng; Tab đi lần lượt qua hai tiêu đề rồi từng ô. Có ở cả file spec và concept. Số cột giữ là 2 như `table` cũ để danh sách không dài thêm; thêm cột bằng cách gõ `|`. Kiểm ở cảnh D20 trong cửa sổ thật.
+

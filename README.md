@@ -24,7 +24,7 @@ A Gauge project is any folder with a `manifest.json`. Open that folder in the ID
 - **Refactoring**: rename a step everywhere it is used and defined, extract a concept from selected steps.
 - **Quick fixes**: create a step implementation (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) or a concept; turn a line of dashes (`---`) written where a tear down (`___`) was meant into the tear down. Gauge reads such a line as a comment without a word, so the editor warns on it.
 - **Formatting** as `gauge format`.
-- Structure view, folding and snippets.
+- Structure view, folding and snippets; `table1` to `table5` write a table with one to five rows.
 
 ### Steps from libraries
 
