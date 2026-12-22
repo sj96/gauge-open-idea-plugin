@@ -277,7 +277,7 @@ impl Gauge {
                 let job = Job::start(&located.host, &root, &specs_dir, build, known, tells_files);
                 self.asking.insert(root.clone(), job);
             }
-            let Some(mut located) = self.workspace.locate(&manifest) else { continue };
+            let Some(located) = self.workspace.locate(&manifest) else { continue };
             // The project turned out to be large while its runner was being asked: the
             // daemon is stopped before it has read much of it.
             if located.gauge.size() > ASK_FILES
