@@ -435,10 +435,13 @@ async function scenarioTable(s) {
   const use = await pieces("* Sign in as <name>");
   const param = use.find((p) => p[0] === "<name>");
   const problems = await s.run("return document.querySelectorAll('.cm-content .cm-lintRange-error, .cm-content .cm-lintRange-warning').length;");
+  const specName = await pieces("# Greeting");
+  const scenarioName = await pieces("## Greets by name");
   await step(
     s,
     "open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading",
     [
+      ["the name of the specification has another colour than the names of its scenarios, and each heading is one colour with its mark", new Set(specName.map((p) => p[1])).size === 1 && new Set(scenarioName.map((p) => p[1])).size === 1 && specName[0]?.[1] !== scenarioName[0]?.[1], JSON.stringify([specName, scenarioName])],
       ["the head of the table has a colour of its own, not that of its rows", head.length && row.length && head.find((p) => p[0].includes("name"))?.[1] !== row.find((p) => p[0].includes("amy"))?.[1], JSON.stringify([head, row])],
       ["`<name>` in a step is a parameter, in another colour than the text of the step", !!param && param[1] !== use.find((p) => p[0].includes("Sign in"))?.[1], JSON.stringify(use)],
       ["nothing is underlined as a problem: `<name>` and `<words>` are columns of the table", problems === 0, `${problems} underlined`],

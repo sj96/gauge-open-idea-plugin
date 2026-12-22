@@ -70,6 +70,11 @@ impl Painter<'_> {
 /// `operator` and `punctuation` have the colour of plain text, so nothing that has to stand
 /// out is given one of them: headings and bullets are `keyword` and `function`, dynamic
 /// parameters `property`, the head of a table `attribute`.
+/// The colour of a heading: of a specification, or of a scenario or a concept.
+fn heading_colour(role: Role) -> Highlight {
+    if role == Role::SpecHeading { Highlight::Macro } else { Highlight::Function }
+}
+
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     let index = LineIndex::new(text);
     let mut painter = Painter { text, out: Vec::new() };
@@ -82,10 +87,13 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     for (at, (token, role)) in doc.tokens.iter().zip(&doc.roles).enumerate() {
         match role {
             Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading => {
-                let name = if *role == Role::SpecHeading { Highlight::Keyword } else { Highlight::Function };
+                // A heading is one colour, its mark or its rule included, and the name of the
+                // specification is another colour than the names of its scenarios: in the light
+                // scheme of the IDE a keyword and a function are two dark blues.
+                let name = heading_colour(*role);
                 match token.underline {
-                    Some(line) => painter.paint(trimmed_line(line), Highlight::Keyword),
-                    None => painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword),
+                    Some(line) => painter.paint(trimmed_line(line), name),
+                    None => painter.paint(token.start..token.text.start.max(token.start), name),
                 }
                 let concept = doc.concepts.iter().find(|c| c.heading.line == token.line);
                 match concept.filter(|c| *role == Role::ConceptHeading && c.text.error.is_none()) {
@@ -143,16 +151,17 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
             Role::Comment => {
                 // `====` under a `# heading` is a comment to Gauge, and part of the heading to
                 // who wrote it: it has the colour it has under a heading without `#`.
+                let above = if at > 0 { doc.roles[at - 1] } else { Role::Blank };
                 let ruled = at > 0
                     && token.line == token.end_line
-                    && matches!(doc.roles[at - 1], Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading)
+                    && matches!(above, Role::SpecHeading | Role::ScenarioHeading | Role::ConceptHeading)
                     && doc.tokens[at - 1].line + 1 == token.line
                     && {
                         let line = &text[trimmed_line(token.line)];
                         line.len() >= 3 && (line.bytes().all(|b| b == b'=') || line.bytes().all(|b| b == b'-'))
                     };
                 for line in token.line..=token.end_line {
-                    painter.paint(trimmed_line(line), if ruled { Highlight::Keyword } else { Highlight::Comment });
+                    painter.paint(trimmed_line(line), if ruled { heading_colour(above) } else { Highlight::Comment });
                 }
             }
             Role::Blank => {}
@@ -277,7 +286,14 @@ mod tests {
     fn a_rule_under_a_heading_has_the_colour_of_the_heading_and_a_concept_is_named_from_its_mark() {
         let text = "# Go home\n=======\n* Tap \"x\"\n\nprose\n-----\n";
         let got = coloured("gauge-concept", text);
-        assert!(got.contains(&("=======".to_owned(), Highlight::Keyword)), "{got:?}");
+        assert!(got.contains(&("=======".to_owned(), Highlight::Function)), "{got:?}");
+        // Under the name of a specification, the colour of that name.
+        let spec = coloured("gauge", "Login\n=====\n\nSigns in\n--------\n* step\n");
+        assert!(
+            spec.contains(&("=====".to_owned(), Highlight::Macro))
+                && spec.contains(&("--------".to_owned(), Highlight::Function)),
+            "{spec:?}"
+        );
         // A rule elsewhere is a comment.
         let lone = coloured("gauge", "# S\n## A\n* step\n=====\n");
         assert!(lone.contains(&("=====".to_owned(), Highlight::Comment)), "{lone:?}");
@@ -289,8 +305,10 @@ mod tests {
     fn colours_a_specification() {
         let got = coloured("gauge", SPEC);
         let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
-        assert!(has("# ", Highlight::Keyword) || has("#", Highlight::Keyword), "{got:?}");
-        assert!(has("Login", Highlight::Keyword));
+        // The name of the specification and its mark are one colour, those of a scenario another.
+        assert!(has("# ", Highlight::Macro) || has("#", Highlight::Macro), "{got:?}");
+        assert!(has("Login", Highlight::Macro));
+        assert!(has("## ", Highlight::Function) || has("##", Highlight::Function), "{got:?}");
         assert!(has("Signs in", Highlight::Function));
         assert!(has("smoke", Highlight::Tag) && has("auth", Highlight::Tag));
         assert!(has("user", Highlight::Attribute));

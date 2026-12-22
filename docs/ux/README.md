@@ -361,3 +361,11 @@ Người dùng yêu cầu: hỗ trợ xử lý khi tạo tear down mà viết `_
 
 Chỉ coi là nhầm khi: file là spec, chưa có tear down thật, sau dòng gạch ngang tới cuối file có step và không có scenario nào nữa. Dòng `---` giữa hai scenario, dưới tên scenario (kiểu gạch chân tiêu đề), trong bảng, hoặc không có step phía sau thì không cảnh báo. Kiểm ở cảnh D18 và các bài `takes_dashes_before_the_last_steps_for_a_tear_down`, `turns_dashes_into_a_tear_down`, `says_where_dashes_stand_for_a_tear_down`.
 
+## 17. Màu của tên spec và tên scenario
+
+Người dùng báo: highlight của tên spec và tên scenario khó phân biệt.
+
+Trước: tên spec dùng màu *keyword*, tên scenario dùng màu *function*. Ở giao diện tối của IDE hai màu này là cam và xanh, nhưng ở giao diện sáng là hai màu xanh đậm gần nhau (`#0033b3` và `#00627a`). Dấu `#`/`##` lại luôn mang màu keyword, nên dòng scenario có hai màu xanh cạnh nhau.
+
+Sau: tên spec dùng màu *macro/annotation* của bảng màu (vàng ô-liu ở giao diện sáng, vàng nhạt ở giao diện tối), tên scenario và concept giữ màu function. Mỗi tiêu đề chỉ một màu: dấu `#`, `##` và dòng `====`/`----` bên dưới theo màu của tên (`heading-colours-after.png`, cảnh D15). Màu lấy từ bảng màu của IDE nên đổi theo theme người dùng chọn; plugin không tự đặt mã màu. Ở giao diện sáng mặc định, tên spec trùng màu với dòng đầu của bảng dữ liệu.
+
