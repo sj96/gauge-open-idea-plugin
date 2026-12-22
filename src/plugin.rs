@@ -452,7 +452,10 @@ impl Gauge {
     /// Whether something waits for a call that nothing the user does may bring: the answer
     /// of a runner, or the second list of files without which a runner is not asked.
     fn waits(&self) -> bool {
-        let unsure = |g: &GaugeProject| !g.is_paused() && g.is_listing() && !g.is_stable();
+        // (Not for a project too large for its runner to be asked: its list is looked at
+        // again for a minute and more, and no call has to be asked for that.)
+        let unsure =
+            |g: &GaugeProject| !g.is_paused() && g.file_count() <= ASK_FILES && g.is_listing() && !g.is_stable();
         !self.asking.is_empty() || self.workspace.known().any(unsure)
     }
 
@@ -630,6 +633,23 @@ impl Gauge {
             if finished {
                 self.cache = None;
                 self.ask_runners(0);
+                self.publish_stale();
+                views_changed();
+            }
+        }
+    }
+
+    /// In a call the plugin asked for: the list of files of a project that is read to the
+    /// end is looked at again when that is due (the runner is asked only after it), in a
+    /// short piece. Not of a project too large for its runner: see `waits`.
+    fn look_again(&mut self) {
+        let due = |g: &&GaugeProject| !g.is_paused() && g.file_count() <= ASK_FILES && g.wants_time();
+        let roots: Vec<String> = self.workspace.known().filter(due).map(|g| g.root()).collect();
+        for root in roots {
+            let Some(located) = self.workspace.locate(&paths::join(&root, "manifest.json")) else { continue };
+            let (project, gauge) = (located.host, located.gauge);
+            if gauge.pump(&project, Instant::now() + Duration::from_millis(300)) && gauge.is_complete() {
+                self.cache = None;
                 self.publish_stale();
                 views_changed();
             }
@@ -1553,6 +1573,8 @@ impl Plugin for Gauge {
     fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
         let mut refresh = false;
         let mut follow = false;
+        // How many of the events are calls the plugin asked for itself.
+        let mut own = 0;
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
@@ -1588,7 +1610,10 @@ impl Plugin for Gauge {
                     self.again = Again::default();
                 }
                 // The call the plugin asked for.
-                Event::WatchedFilesChanged(_) => self.again.asked = None,
+                Event::WatchedFilesChanged(_) => {
+                    self.again.asked = None;
+                    own += 1;
+                }
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
                 other => {
                     if other.run_exited().is_some() {
@@ -1599,9 +1624,14 @@ impl Plugin for Gauge {
         }
         // Every event is a chance to read on, and to see whether a runner answered.
         self.advance_all(EVENT_SLICE);
-        // Not while the user types: a piece of reading would hold the completion back.
-        if !follow {
+        // Not while the user types: a piece of reading would hold the completion back. And
+        // not in a call the plugin asked for: these come three to four times a second, and
+        // a piece of a second and a half in each (a large project in another window) left
+        // the editor no time for its questions — a file opened then had no colours.
+        if !follow && own < events.len() {
             self.read_backlog();
+        } else if !follow {
+            self.look_again();
         }
         // (Never waiting for a runner here: a question of the editor that comes meanwhile
         // has 50 ms for its answer, and what misses them is not asked again — the run

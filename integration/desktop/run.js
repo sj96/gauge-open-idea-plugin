@@ -2152,8 +2152,8 @@ async function main() {
     // ------------------------------------------------------------ D22
     // (The large project is the last scene: it leaves the IDE on a project of its own.)
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
-    if (!ONLY || ONLY === "huge") s = await hugeProject(s);
-    if (!ONLY || ONLY === "mid") s = await hugeProject(s, true);
+    if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
+    if (!ONLY || ONLY === "mid" || ONLY === "sizes") s = await hugeProject(s, true);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
