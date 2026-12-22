@@ -480,3 +480,26 @@ Yêu cầu: các lệnh test phải có timeout, không chạy quá lâu.
 - `integration/desktop/run.js`: một cảnh dừng sau 8 phút (`SCENE_MIN`), cả lần chạy sau 40 phút, 12 phút khi chạy một cảnh với `ONLY` (`LIMIT_MIN`); hết giờ thì in `TIMED OUT` kèm tên cảnh, dừng mọi tiến trình con và thoát với mã 3.
 - Cảnh D22 chờ tối đa 300 giây, bằng giới hạn 5 phút của chính plugin.
 - `tools/test-report.js`: mỗi bộ test có số phút riêng (10; integration 20; desktop 45), hết giờ thì bị dừng và ghi là hỏng (`REPORT_LIMIT_MIN` đổi cho mọi bộ).
+
+## 27. Rà soát hiệu năng
+
+Yêu cầu: rà soát các lỗi hiệu năng. Cách làm: đo từng câu hỏi IDE gửi cho plugin (IDE chờ một câu hỏi của trình soạn thảo 50 ms và dừng plugin ở 500 ms) trong ba hoàn cảnh: một spec thường trong dự án 20.000 spec × 10 scenario, một file 3.600 step, một file 300 concept. Số đo là trên máy thử, bản chạy thẳng (không phải wasm; trong IDE plugin chạy chậm hơn khoảng 2–3 lần), lấy từ hai test đo `time_of_the_tree` và `memory_of_a_large_project` (chạy với `--ignored --nocapture`).
+
+| Chỗ chậm | Nguyên nhân | Trước | Sau |
+| --- | --- | --- | --- |
+| Mọi câu hỏi của trình soạn thảo trong dự án lớn | Câu hỏi nào cũng ghi một phần cache ra đĩa nếu có phần chưa ghi, và mỗi lần gõ làm một phần "chưa ghi". | 3–4 ms mỗi câu hỏi (phần cache 20.000 spec; lớn hơn theo dự án) | 0,03–0,06 ms; cache chỉ được ghi trong những lần gọi có từ 100 ms trở lên, khi không gõ |
+| Mọi câu hỏi trong file dài | Văn bản được phân tích lại cho danh mục ở mỗi câu hỏi dù không đổi. | 13–23 ms mỗi câu hỏi (file 3.600 step) | dưới 2 ms; chỉ phân tích khi văn bản đổi (lần đầu 29 ms) |
+| Diagnostics của file nhiều concept | Kiểm tra tham chiếu vòng dựng lại đồ thị mọi concept cho từng concept. | 107–124 ms (300 concept) | 6 ms, lần sau 0,9 ms |
+| Lens "Used in N files" của concept | Mỗi concept duyệt cả danh mục để đếm. | 70 ms (300 concept); 7 ms mỗi concept ở 20.000 spec | dưới 1 ms: đếm sẵn |
+| Gợi ý tag | Gửi mọi tag cho IDE: dự án gắn tag cho từng scenario có cả triệu tag. | 28 ms cho 200.000 tag, cộng cả danh sách gửi đi | 0,02 ms: trên 500 tag thì chỉ gửi các tag bắt đầu bằng chữ đang gõ |
+| Hộp nhập "Run with tags" | Ghép mọi tag vào dòng nhắc. | cả trăm nghìn tag trong một dòng | 30 tag đầu |
+| Chạy một file hay thư mục | Chép tiêu đề của mọi spec và scenario để đọc log. | 41 ms ở 20.000 spec, và bộ nhớ theo cả dự án | chỉ chép các spec trong phần được chạy |
+| Danh sách cấu hình chạy | Giữ đường dẫn mọi spec dù chỉ 400 cái đầu có cấu hình. | 16 ms | 8 ms |
+
+Tìm thấy thêm khi chạy lại cả bộ kiểm thử sau các thay đổi cho dự án lớn (báo cáo 530/562, tức 32 kiểm tra hỏng):
+
+- Runner của dự án nhỏ không còn được hỏi về step của thư viện: điều kiện "danh sách file đã đứng yên" (để không khởi động daemon của Gauge cho dự án lớn) áp cho cả dự án nhỏ. Giờ chỉ áp từ 1.000 file trở lên, và daemon bị dừng nếu trong lúc hỏi dự án hoá ra lớn hơn 10.000 file. Đây là nguyên nhân của 29 trong 32 kiểm tra hỏng.
+- Chạy một thư mục từ mind map báo lỗi khi IDE đọc danh sách cấu hình trước lúc dự án được đọc xong: giờ chuyển sang cấu hình chung.
+- Hai lỗi của chính bộ test: test màu còn chờ màu cũ của tên spec; cảnh D23 chạy sau cảnh dự án lớn nên không thấy dự án mẫu.
+
+Chưa làm: văn bản vẫn được phân tích hai lần mỗi khi đổi (một lần cho trình soạn thảo, một lần cho danh mục); số đo trong wasm chưa có, chỉ suy từ bản chạy thẳng.
