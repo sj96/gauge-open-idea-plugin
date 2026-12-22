@@ -389,3 +389,11 @@ Người dùng báo (kèm ảnh bảng 25 dòng): giao diện chỗ này tệ; k
 
 Ảnh: `table-five-rows-resized.png` (cột đầu đã kéo hẹp). Kiểm ở P2: đúng 5 dòng trong khung, kéo rộng 90px, kéo hẹp còn 50px, giữ độ rộng sau khi vẽ lại, bấm đúp trả về.
 
+## 20. Popup khi rê chuột vào ô trong bảng của step
+
+Người dùng báo (kèm ảnh): popup thông tin lỗi của `<col>` nằm sai chỗ, không đưa chuột vào được để bấm *More actions…*.
+
+Nguyên nhân: rê chuột vào bất kỳ dòng nào của bảng thuộc một step, plugin trả về mô tả của **step** kèm vùng là chữ của step ở mấy dòng phía trên. IDE vẽ popup tại vùng đó, nên popup cách con trỏ vài dòng; đưa chuột lên thì popup tắt (`table-hover/before.png`: khoảng cách 64px).
+
+Sau: trong bảng của step, plugin chỉ nói về ô dưới con trỏ và đặt vùng đúng tại ô đó — ô `<tên>` thì cho biết là cột của bảng dữ liệu hay tham số động; ô thường và dòng tiêu đề thì không có popup của plugin. Popup (cả phần lỗi của IDE) nằm sát dòng của ô, đưa chuột vào được, bấm *More actions…* mở danh sách thao tác (`table-hover/after.png`, cảnh D19: 3 kiểm tra trượt trước khi sửa, đạt sau khi sửa).
+

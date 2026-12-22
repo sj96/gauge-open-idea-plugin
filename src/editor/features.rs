@@ -253,6 +253,22 @@ pub fn hover(ctx: &Ctx, at: Position) -> Option<Hover> {
             text.push_str(&data_preview(ctx, prefix == "table", &path));
             Some(Hover::new(text).range(ctx.range(part.span.clone())))
         }
+        // Under the text of a step, in its table or its block: what is said is about the cell
+        // under the pointer and is shown at that cell. The description of the step, shown at
+        // the text of the step lines above, would be out of reach of the pointer.
+        Target::Step(step) if at.line as usize != step.line => {
+            let offset = ctx.offset(at);
+            let table = step.table.as_ref()?;
+            let cell =
+                table.rows.iter().flat_map(|r| &r.cells).find(|c| c.span.start <= offset && offset <= c.span.end)?;
+            let name = cell.value.strip_prefix('<')?.strip_suffix('>')?;
+            let text = match (source_of(ctx, step.line, name), ctx.kind) {
+                (Some(_), FileKind::Concept) => tr("Parameter of the concept", "Tham số của concept"),
+                (Some(_), FileKind::Spec) => tr("Column of the data table", "Cột của bảng dữ liệu"),
+                (None, _) => tr("Dynamic parameter", "Tham số động"),
+            };
+            Some(Hover::new(format!("**<{name}>** — {text}")).range(ctx.range(cell.span.clone())))
+        }
         Target::Step(step) if step.is_valid() => {
             Some(Hover::new(describe(ctx, step)).range(ctx.range(step.span.clone())))
         }
@@ -492,6 +508,31 @@ mod tests {
             let column = at(8, 10);
             assert_eq!((column[0].path.as_str(), column[0].range.start.line), ("/project/specs/a.spec", 2));
             assert_eq!(at(9, 12)[0].path, "/project/data/a.txt");
+        });
+    }
+
+    #[test]
+    fn a_hover_in_the_table_of_a_step_is_at_the_cell() {
+        let spec = "# S\n\n   |name|\n   |----|\n   |amy |\n\n## A\n* Open \"home\" page\n   |who   |what |\n   |------|-----|\n   |<name>|<col>|\n   |plain |x    |\n";
+        with("specs/a.spec", spec, |ctx| {
+            // On the text of the step: the step, at its text.
+            assert_eq!(hover(ctx, Position::new(7, 4)).unwrap().range.unwrap().start.line, 7);
+            // In a cell that names a column: that cell, on its own line.
+            let known = hover(ctx, Position::new(10, 6)).unwrap();
+            let range = known.range.unwrap();
+            assert_eq!((range.start, range.end), (Position::new(10, 4), Position::new(10, 10)));
+            assert!(
+                known.markdown.contains("<name>") && known.markdown.contains("Column of the data table"),
+                "{}",
+                known.markdown
+            );
+            let unknown = hover(ctx, Position::new(10, 13)).unwrap();
+            assert_eq!(unknown.range.unwrap().start, Position::new(10, 11));
+            assert!(unknown.markdown.contains("Dynamic parameter"));
+            // Elsewhere in the table there is nothing to say: no popup lines above the pointer.
+            assert!(hover(ctx, Position::new(11, 6)).is_none());
+            assert!(hover(ctx, Position::new(8, 6)).is_none());
+            assert!(hover(ctx, Position::new(9, 6)).is_none());
         });
     }
 

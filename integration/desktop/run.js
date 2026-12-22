@@ -764,6 +764,79 @@ async function teardownDashes(s) {
   return s;
 }
 
+/** The popup of a parameter in the table of a step is at that cell, within reach of the pointer. */
+async function tableHover(s) {
+  heading(
+    "D19",
+    "The popup of a cell in the table of a step",
+    "A user rests the pointer on `<col>` in the table of a step to read what is wrong with it, then moves into the popup to press *More actions…*. The popup has to be at that cell: when it is drawn at the text of the step, lines above, it goes away while the pointer travels to it.",
+  );
+  const root = path.join(WORK, "hover-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const spec = ["# Demo", "", "   |column1|column2|", "   |-------|-------|", "   |value  |value  |", "", "## A scenario", "", '* Sign in as "Binh"', "* Sign out", "   |column1  |column2|", "   |---------|-------|", "   |<column1>|<col>  |", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "demo.spec"), spec.join("\n"));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "hover-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "demo.spec");
+  await until("the warning on <col>", async () => (await count(s, ".cm-content .cm-lintRange-warning")) > 0, 30000).catch(() => {});
+  await sleep(3000);
+  // The middle of `<col>`, and the box of its line.
+  const place = () =>
+    s.run(
+      "const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes('<col>')); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode())) { const at = node.textContent.indexOf('col>'); if (at >= 0) { const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + 3); const r = range.getBoundingClientRect(); const l = line.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), Math.round(l.top), Math.round(l.bottom)]; } } return null;",
+    );
+  const tipBox = () => s.run("const t = [...document.querySelectorAll('.cm-tooltip')].find((t) => t.innerText.includes('col')); if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), t.innerText];");
+  const at = await place();
+  await s.hover(at[0] - 60, at[1] + 90);
+  await s.hover(at[0], at[1]);
+  await until("the popup", async () => (await tipBox()) != null, 8000).catch(() => {});
+  await sleep(600);
+  const tip = await tipBox();
+  // How far the popup is from the line of the cell: 0 when it touches it.
+  const gap = tip ? Math.max(0, at[2] - tip[3], tip[1] - at[3]) : -1;
+  await step(
+    s,
+    "open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named",
+    [
+      ["a popup says what is wrong with `<col>`", !!tip && tip[4].includes("<col>") && /could not be resolved/.test(tip[4]), tip ? tip[4].slice(0, 200) : "no popup"],
+      ["the popup is at the line of that cell (at most 12 px from it), not at the text of the step three lines above", gap >= 0 && gap <= 12, tip ? `gap ${gap}px; line ${at[2]}–${at[3]}, popup ${tip[1]}–${tip[3]}` : "no popup"],
+    ],
+    "table-hover-popup",
+  );
+  // Into the popup, a few pixels at a time, as a hand does.
+  let stayed = false;
+  let menu = false;
+  if (tip) {
+    const target = [Math.min(tip[2] - 20, Math.max(tip[0] + 20, at[0])), tip[1] < at[2] ? tip[3] - 14 : tip[1] + 14];
+    for (let i = 1; i <= 8; i++) {
+      await s.hover(Math.round(at[0] + ((target[0] - at[0]) * i) / 8), Math.round(at[1] + ((target[1] - at[1]) * i) / 8));
+      await sleep(60);
+    }
+    await sleep(700);
+    stayed = (await tipBox()) != null;
+    await s.clickText("More actions…", ".cm-tooltip *").catch(() => {});
+    await sleep(1200);
+    // The list of actions is the IDE's own, outside the popup: it names the actions of this line.
+    menu = await s.run("return [...document.querySelectorAll('[role=menu], [role=listbox], [role=menuitem], [role=option]')].some((e) => !e.closest('.cm-tooltip-hover') && /Create step implementation|Gauge/.test(e.innerText || ''));");
+  }
+  await step(
+    s,
+    "move the pointer from the cell into the popup and press **More actions…**",
+    [
+      ["the popup is still there when the pointer is in it", stayed, String(stayed)],
+      ["*More actions…* opens the list of actions", menu, (await body(s)).slice(-200)],
+    ],
+    "table-hover-actions",
+  );
+  await s.keys(KEY.escape).catch(() => {});
+  return s;
+}
+
 async function main() {
   if (!fs.existsSync(APP)) {
     console.log(`OpenIDEA is not built: ${APP} is missing. See the top of this file.`);
@@ -1676,6 +1749,8 @@ async function main() {
     if (!ONLY || ONLY === "latency") s = await previewLatency(s);
     // ------------------------------------------------------------ D18
     if (!ONLY || ONLY === "dashes") s = await teardownDashes(s);
+    // ------------------------------------------------------------ D19
+    if (!ONLY || ONLY === "hover") s = await tableHover(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
