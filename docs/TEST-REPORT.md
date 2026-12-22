@@ -1,46 +1,25 @@
 # Test report
 
-**❌ Not all passed** — 568/570 checks in 5 suites.
+**✅ All passed** — 570/570 checks in 5 suites.
 
-Plugin 0.9.2 · commit `74a6973` + 32 uncommitted file(s) · 2026-12-22 17:15 UTC
+Plugin 0.9.2 · commit `8cab950` + 24 uncommitted file(s) · 2026-12-22 18:16 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 143 | 0 | 4s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 540s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 189 | 2 | 1172s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 530s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 191 | 0 | 1115s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `b95f08d` (plugin 0.9.2). Source changed: 13 files changed, 1105 insertions(+), 128 deletions(-).
+Compared with commit `74a6973` (plugin 0.9.2). Source changed: 3 files changed, 13 insertions(+), 10 deletions(-).
 
-**❌ Passed before, fail now (2)**
+**✅ Failed before, pass now (2)**
 
 - Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
 - Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
-
-**➕ New tests (4)**
-
-- Unit tests — Parses many
-- Unit tests — Reads a specification by the line as the parser does
-- Unit tests — Lists a hundred thousand files with few questions
-- Desktop: the plugin in OpenIDEA's window — the map is drawn within a minute, by folder, and the plugin is still running
-
-## Failures
-
-### Desktop: the plugin in OpenIDEA's window › D12 Steps from outside the step files, in every runner's language › The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
-
-```
-got: no active line
-```
-
-### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
-
-```
-got: ms after the last key, [not yet, shown]: [[497,576],[217,221],[129,137]]
-```
 
 ## Unit tests
 
@@ -78,27 +57,27 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **1 Package**
 
 - ✅ The ide installs the package and lists it without warnings
-- ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
+- ✅ Every contribution of the manifest is registered
 
 **2 Editor**
 
-- ✅ Format lays a specification out like gauge format
-- ✅ Completion offers steps concepts and columns
 - ✅ Code is coloured with kinds the default schemes colour
+- ✅ Completion offers steps concepts and columns
 - ✅ Files open in the plugins languages
-- ✅ Structure and folds
-- ✅ Problems are reported like gauge validate
+- ✅ Format lays a specification out like gauge format
 - ✅ Run buttons lenses and quick fixes
+- ✅ Structure and folds
 - ✅ Hover definition markers and links
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
+- ✅ Commands reveal the tool windows
+- ✅ The preview page gets the specification with its data
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ The mind map page gets every specification
-- ✅ The preview page gets the specification with its data
-- ✅ Commands reveal the tool windows
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
@@ -112,9 +91,9 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
+- ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
-- ✅ Ai agents read the project over mcp
 - ✅ The plugin stays within the ides limits
 
 **gauge**
@@ -126,18 +105,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Python steps of a shared folder
-- ✅ Ruby steps of a file linked into the step folder
 - ✅ Go steps of a package of another module
+- ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
+- ✅ Python steps of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ The runner is asked in the background when a specification is opened
 - ✅ A gradle project gets the same from gradle
 - ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The runner is asked in the background when a specification is opened
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -452,7 +431,7 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `steps.go`
-- ❌ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+- ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
 
 **JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
@@ -620,9 +599,9 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 576, 221, 137
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 247, 359, 279
 
 ![D17 The preview follows the typing](desktop-ide/67-preview-follows-typing.png)
 
@@ -723,7 +702,7 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
+open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)
 
 ![D22 A project of 20,000 specifications](desktop-ide/81-huge-project.png)
 

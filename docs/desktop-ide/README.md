@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**190/191 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
+**191/191 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -335,7 +335,7 @@ A team keeps shared steps in a library (a jar the project depends on). The sourc
 
 **Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.**
 
-- ❌ The scenario passes: its steps from the library ran — got: `Run Gauge: shop.spec Shop Buying 1 passed /tmp/gauge-desktop/bin/gauge run --simple-console --verbose --hide-suggestion specs/shop.spec Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0`
+- ✅ The scenario passes: its steps from the library ran
 - ✅ The test tree shows the scenario “Buying” of “Shop”
 - ✅ Gauge wrote its report for this run
 
@@ -570,7 +570,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 290, 277, 282**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 247, 359, 279**
 
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
