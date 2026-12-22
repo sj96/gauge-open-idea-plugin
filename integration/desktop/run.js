@@ -889,6 +889,84 @@ async function tableSnippets(s) {
   return s;
 }
 
+/** Reformat Code (Ctrl+Alt+L) on a specification. */
+async function reformat(s) {
+  heading(
+    "D21",
+    "Reformat Code",
+    "A user types a table without lining it up and steps with uneven spaces, then presses the IDE's own Reformat Code (Ctrl+Alt+L), as in any other file. The file has to come out as `gauge format` writes it.",
+  );
+  const root = path.join(WORK, "format-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const messy = ["# Format", "", "|name|words|", "|-|-|", "|amy|Hello, amy|", "|bo|Hi|", "", "## Greets", "*   Sign in as <name>", "*The greeting reads <words>", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "format.spec"), messy.join("\n"));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "format-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "format.spec");
+  await sleep(3000);
+  const lines = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => l.textContent);");
+  const tidy = ["# Format", "", "   |name|words     |", "   |----|----------|", "   |amy |Hello, amy|", "   |bo  |Hi        |", "", "## Greets", "* Sign in as <name>", "* The greeting reads <words>"];
+  const same = (got) => JSON.stringify(got.slice(0, tidy.length)) === JSON.stringify(tidy);
+  const focus = async () => {
+    const box = await s.run("const r = document.querySelector('.cm-content').getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + 300)];");
+    await s.clickAt(box[0], box[1]);
+  };
+  const before = await lines();
+  await focus();
+  await s.chord(KEY.control, KEY.alt, "l");
+  await sleep(2000);
+  const untouched = await lines();
+  const said = (await body(s)).includes("No language server available");
+  await step(
+    s,
+    "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing",
+    [["A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language", JSON.stringify(before) === JSON.stringify(untouched) && said, JSON.stringify(untouched)]],
+    "reformat-not-chosen",
+  );
+  await focus();
+  await s.chord(KEY.control, KEY.alt, KEY.shift, "f");
+  await until("the formatted text", async () => same(await lines()), 8000).catch(() => {});
+  const own = await lines();
+  await step(
+    s,
+    "press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*",
+    [["the file is what `gauge format` writes: the table lined up and indented, one space after each `*`", same(own), JSON.stringify(own)]],
+    "format-own-shortcut",
+  );
+  // The choice, as Settings › Editor › Code Style › Formatter › Plugin Formatters writes it.
+  const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
+  await s.end();
+  const kept = fs.readFileSync(settings, "utf8");
+  fs.writeFileSync(path.join(root, "specs", "account", "format.spec"), messy.join("\n"));
+  fs.writeFileSync(settings, `${kept.trimEnd()}\n\n[languages.pluginFormatters]\ngauge = "sj96.gauge"\ngauge-concept = "sj96.gauge"\n`);
+  try {
+    s = await Session.start(DRIVER, APP, [root]);
+    await s.wait("body", "format-shop", 60000);
+    await s.wait(".cm-content", "Sign in", 30000).catch(() => openFile(s, ["specs", "account"], "format.spec"));
+    await sleep(3000);
+    await focus();
+    await s.chord(KEY.control, KEY.alt, "l");
+    await until("the formatted text", async () => same(await lines()), 8000).catch(() => {});
+    const chosen = await lines();
+    await step(
+      s,
+      "choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**",
+      [["Reformat Code formats the file the same way", same(chosen), JSON.stringify(chosen)]],
+      "reformat-chosen",
+    );
+  } finally {
+    await s.end().catch(() => {});
+    fs.writeFileSync(settings, kept);
+    s = await launch();
+  }
+  return s;
+}
+
 async function main() {
   if (!fs.existsSync(APP)) {
     console.log(`OpenIDEA is not built: ${APP} is missing. See the top of this file.`);
@@ -1805,6 +1883,8 @@ async function main() {
     if (!ONLY || ONLY === "hover") s = await tableHover(s);
     // ------------------------------------------------------------ D20
     if (!ONLY || ONLY === "snippets") s = await tableSnippets(s);
+    // ------------------------------------------------------------ D21
+    if (!ONLY || ONLY === "format") s = await reformat(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

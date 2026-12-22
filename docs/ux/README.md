@@ -403,3 +403,18 @@ Người dùng báo: gõ `table` chưa có cú pháp tạo nhanh bảng với s�
 
 Cách làm thật trước đó: gõ `table` được bảng 1 dòng, rồi chép dòng và xoá giá trị cho đủ số dòng cần. Sau: gõ `table` thấy thêm `table1` … `table5` (`table-snippets.png`); chọn `table3` là có bảng 2 cột, 3 dòng; Tab đi lần lượt qua hai tiêu đề rồi từng ô. Có ở cả file spec và concept. Số cột giữ là 2 như `table` cũ để danh sách không dài thêm; thêm cột bằng cách gõ `|`. Kiểm ở cảnh D20 trong cửa sổ thật.
 
+## 22. Reformat Code
+
+Người dùng báo: chức năng reformat code không hoạt động.
+
+Tái hiện trong cửa sổ thật (cảnh D21): mở spec có bảng lệch cột, bấm Ctrl+Alt+L → không đổi gì, IDE báo *No language server available*.
+
+Nguyên nhân nằm ở IDE: *Reformat Code* chỉ gọi formatter của plugin khi người dùng đã chọn plugin đó cho ngôn ngữ ở *Settings › Editor › Code Style › Formatter › Plugin Formatters* (mặc định là "Automatic (language server first)", mà Gauge không có language server). Plugin không tự đặt được lựa chọn này và cũng không gán được phím Ctrl+Alt+L vì phím đã thuộc về IDE.
+
+| Người dùng muốn | Thao tác thật | Kết quả |
+| --- | --- | --- |
+| Format ngay, không cấu hình gì. | **Ctrl+Alt+Shift+F** (mới), hoặc chuột phải › Gauge › Format Specification. | File ra đúng như `gauge format`. |
+| Dùng đúng phím quen Ctrl+Alt+L. | Một lần: chọn **Gauge** cho `gauge` và `gauge-concept` ở Plugin Formatters. | Ctrl+Alt+L format như trên. |
+
+Cả ba bước (chưa chọn → IDE từ chối; phím riêng → format; đã chọn → Ctrl+Alt+L format) đều kiểm ở D21. Bước "đã chọn" ghi thẳng vào file settings như cửa sổ Settings sẽ ghi, không bấm qua giao diện Settings.
+
