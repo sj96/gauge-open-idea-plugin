@@ -24,7 +24,7 @@ const OPENIDEA = process.env.OPENIDEA_SRC ?? "/home/user/l0ng-ai/openidea-v0.1.5
 const APP = path.join(REPO, "integration", "target", "debug", "openidea");
 // Outside the repository: inside it the IDE would show this repository's git state on the project.
 const WORK = path.join(require("os").tmpdir(), "gauge-desktop");
-// ONLY=colours or ONLY=table: install the plugin, then only that scene (D14, D15), with its pictures outside the repository.
+// ONLY=colours, ONLY=table or ONLY=typing: install the plugin, then only that scene (D14, D15, D16), with its pictures outside the repository.
 const ONLY = process.env.ONLY ?? "";
 const OUT = ONLY ? path.join(require("os").tmpdir(), "gauge-desktop-only") : path.join(REPO, "docs", "desktop-ide");
 const PROJECT = path.join(WORK, "shop");
@@ -510,6 +510,123 @@ async function scenarioTable(s) {
   await sleep(1500);
   const failing = (await text(s, '[data-toolwindow="run"]')).replace(/\s*\n\s*/g, " · ");
   await step(s, "choose the failed test", [["it is the row of zed, with the message of the runner", failing.includes("expected Good bye, zed but was Hello, zed"), failing.slice(-300)]], "scenario-table-failed-row");
+  return s;
+}
+
+/** Enter and Backspace under an indented table: what the IDE does there, and the two ways back to the start of the line. */
+async function typing(s) {
+  heading(
+    "D16",
+    "A new line under an indented table",
+    "A user adds a row to a data table: caret at the end of the last row, Enter. Gauge's formatter indents a table by three spaces, so the new line starts under the row, which suits one more row. When the user wants something else there (a step, an empty line) they have to get back to the start of the line. Backspace does not do that: the keys of the editor are the IDE's (a plugin is not asked about them), and for a language it has no mode of its own for the IDE takes the indent of the line above as the right one and makes Backspace at the right indent join the two lines. A plugin can only turn that rule off by giving up its colours, so this scene shows what works instead: Shift+Tab, or the IDE's setting **Editor › General › Smart Keys › Unindent on Backspace: To nearest indent position**.",
+  );
+  const root = path.join(WORK, "typing-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const file = path.join(root, "specs", "account", "typing.spec");
+  const text = ["# Typing", "", "   |name|words     |", "   |----|----------|", "   |amy |Hello, amy|", "   |bob |Hello, bob|", "", "## Greets by name", "", "* Sign in as <name>", "* Sign out", ""].join("\n");
+  const ROW = "   |bob |Hello, bob|";
+  // The lines of the editor as text, and where the caret is: [line (from 0), column].
+  const lines = (s) => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => l.textContent);");
+  const caret = (s) =>
+    s.run(`const sel = getSelection(); if (!sel.rangeCount) return null;
+      const all = [...document.querySelectorAll('.cm-content > .cm-line')];
+      const at = sel.focusNode.nodeType === 1 ? sel.focusNode : sel.focusNode.parentElement;
+      const line = at.closest('.cm-line'); if (!line) return null;
+      const r = document.createRange(); r.setStart(line, 0); r.setEnd(sel.focusNode, sel.focusOffset);
+      return [all.indexOf(line), r.toString().length];`);
+  const now = async (s) => [await lines(s), await caret(s)];
+  const show = (all, at) => `${all.length} lines, caret ${JSON.stringify(at)}, its line ${JSON.stringify(all[at?.[0]] ?? null)}, the line above ${JSON.stringify(all[(at?.[0] ?? 0) - 1] ?? null)}`;
+  // A window on the project with the file as written above, the caret on a new line under the last row.
+  const open = async (s) => {
+    await s.end();
+    fs.writeFileSync(file, text);
+    s = await Session.start(DRIVER, APP, [root]);
+    await s.wait("body", "typing-shop", 60000);
+    await s.clickText("Trust Project").catch(() => {});
+    await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+    await openFile(s, ["specs", "account"], "typing.spec");
+    await sleep(3000);
+    const row = await s.run("const l = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.trim().startsWith('|bob')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];");
+    await s.clickAt(row[0], row[1]);
+    await s.keys(`${KEY.end}${KEY.enter}`);
+    await sleep(500);
+    return s;
+  };
+  const before = text.split("\n").length;
+
+  s = await open(s);
+  const entered = await now(s);
+  const rowAt = entered[0].indexOf(ROW);
+  await step(
+    s,
+    "open `typing.spec`, put the caret at the end of the last row of the table and press **Enter**",
+    [
+      ["There is one more line, right under the row", entered[0].length === before + 1 && entered[1]?.[0] === rowAt + 1, show(...entered)],
+      ["It starts under the row (three spaces), ready for one more row", entered[0][rowAt + 1] === "   " && entered[1]?.[1] === 3, show(...entered)],
+    ],
+    "typing-enter",
+  );
+  await s.chord(KEY.shift, KEY.tab);
+  await sleep(400);
+  const back = await now(s);
+  await s.keys("* Sign out");
+  await sleep(400);
+  // The list of steps the editor offers is closed first: Enter would choose from it.
+  await s.keys(KEY.escape);
+  await sleep(300);
+  const typed = await now(s);
+  await s.keys(KEY.enter);
+  await sleep(400);
+  const next = await now(s);
+  await step(
+    s,
+    "press **Shift+Tab**, type a step (`* Sign out`) and press **Enter**",
+    [
+      ["Shift+Tab takes the indent back: the caret is at the start of the new, empty line", back[0].length === entered[0].length && back[1]?.[0] === rowAt + 1 && back[1]?.[1] === 0 && back[0][rowAt + 1] === "", show(...back)],
+      ["The row above is untouched", back[0][rowAt] === ROW, JSON.stringify(back[0][rowAt])],
+      ["The step starts at the start of the line", typed[0][rowAt + 1] === "* Sign out", show(...typed)],
+      ["The line after the step starts at column 0", next[1]?.[0] === rowAt + 2 && next[1]?.[1] === 0 && next[0][rowAt + 2] === "", show(...next)],
+    ],
+    "typing-shift-tab",
+  );
+
+  s = await open(s);
+  await s.keys(KEY.backspace);
+  await sleep(400);
+  const joined = await now(s);
+  await step(
+    s,
+    "the same new line, and **Backspace** instead, with the IDE's settings as installed",
+    [["A limit of the IDE, kept here to be noticed when it changes: Backspace joins the new line with the row, the caret is at the end of the row", joined[0].length === before && joined[1]?.[0] === rowAt && joined[0][rowAt] === ROW, show(...joined)]],
+    "typing-backspace-default",
+  );
+
+  // The setting, as the Settings window writes it.
+  const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
+  await s.end();
+  const kept = fs.readFileSync(settings, "utf8");
+  fs.writeFileSync(settings, `${kept.trimEnd()}\n\n[editor.smartKeys]\nbackspaceUnindent = "nearest"\n`);
+  try {
+    s = await open({ end: async () => {} });
+    await s.keys(KEY.backspace);
+    await sleep(400);
+    const nearest = await now(s);
+    await step(
+      s,
+      "set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace**",
+      [
+        ["Backspace takes the indent back: the caret is at the start of the new, empty line", nearest[0].length === before + 1 && nearest[1]?.[0] === rowAt + 1 && nearest[1]?.[1] === 0 && nearest[0][rowAt + 1] === "", show(...nearest)],
+        ["The row above is untouched", nearest[0][rowAt] === ROW, JSON.stringify(nearest[0][rowAt])],
+      ],
+      "typing-backspace-nearest",
+    );
+  } finally {
+    await s.end().catch(() => {});
+    fs.writeFileSync(settings, kept);
+    s = await launch();
+  }
   return s;
 }
 
@@ -1419,6 +1536,8 @@ async function main() {
     if (!ONLY || ONLY === "colours") s = await colours(s);
     // ------------------------------------------------------------ D15
     if (!ONLY || ONLY === "table") s = await scenarioTable(s);
+    // ------------------------------------------------------------ D16
+    if (!ONLY || ONLY === "typing") s = await typing(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

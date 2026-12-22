@@ -118,6 +118,7 @@ Details of every check, with screenshots from the IDE: [test report](docs/TEST-R
 - Run configurations are loaded only when `manifest.json` is at the root of the IDE project. A Gauge project in a subfolder gets every editor feature, but must be opened on its own to run from the IDE.
 - Library steps: files outside the IDE project cannot be opened; Go modules in the module cache and steps in NuGet packages are not read; Java sources need a sources jar. C# support has not been verified against a real runner.
 - The preview is available for `.spec` files and shows the first 500 rows of a table.
+- Backspace on a new, indented line (after Enter at the end of an indented table row) joins it with the row above instead of removing the indent. The keys of the editor are the IDE's: for a language without a mode of its own it takes the indent of the line above as the right one, and a plugin can turn that off only by giving up its colours. Press Shift+Tab, or set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position**.
 
 ## Documentation
 

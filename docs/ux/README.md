@@ -305,3 +305,23 @@ Gauge cho một scenario có bảng dữ liệu riêng ngay dưới tên của n
 | Biết thuộc tính `allow_scenario_datatable` là gì. | Gõ trong `env/default/default.properties`. | Được gợi ý và có chú thích khi rê chuột, ghi rõ là thử nghiệm. Mới. |
 
 Đánh giá lại ở góc người dùng (cảnh D15 trong `docs/desktop-ide/README.md`, bài `a_scenario_with_its_own_data_table_is_one_test_for_each_row` chạy Gauge thật): cây kết quả khớp json-report của Gauge từng dòng. Chưa có: chạy **một** dòng của bảng scenario — `gauge run --table-rows` chỉ áp dụng cho bảng của spec, Gauge không có tham số tương ứng cho bảng scenario. Plugin không cảnh báo khi thuộc tính chưa bật, vì bản Gauge đã thử không cần nó; với bản Gauge cũ hơn thì chưa kiểm.
+
+## 13. Dòng mới dưới bảng thụt lề: Backspace nhảy lên dòng trên
+
+Người dùng báo: sửa bảng rồi xuống dòng, dòng mới bị thụt lề, không xoá để về đầu dòng được; khi xoá con trỏ nhảy về dòng trước.
+
+| Người dùng muốn | Thao tác thật | Điều xảy ra |
+| --- | --- | --- |
+| Thêm một dòng vào bảng. | Con trỏ ở cuối dòng cuối của bảng, Enter. | Dòng mới thụt ba khoảng trắng như dòng bảng (trình định dạng của Gauge thụt bảng ba khoảng trắng). Hợp với việc gõ thêm dòng bảng. |
+| Viết thứ khác ở đó (một step, dòng trống): về đầu dòng. | Backspace. | **Sai với kỳ vọng:** dòng mới bị nối vào dòng bảng phía trên, con trỏ nằm ở cuối dòng bảng; Backspace tiếp theo xoá ký tự của bảng. |
+
+Nguyên nhân nằm ở IDE, không ở plugin: plugin không được hỏi về phím. Với ngôn ngữ không có mode riêng, OpenIDEA 0.1.57 coi thụt lề của dòng không trống phía trên là thụt lề đúng (`fallbackIndent`), và Backspace ở đúng mức thụt lề thì nối hai dòng (`smartBackspace`, chế độ mặc định *To proper indent position*). Markdown, văn bản thường… được IDE miễn quy tắc này theo tên ngôn ngữ; ngôn ngữ của plugin thì không.
+
+Đã thử từ phía plugin: khai `ui-mode` cho ngôn ngữ thì quy tắc trên tắt và một lần Backspace về đầu dòng, nhưng IDE thôi hỏi plugin màu cú pháp (file thành chữ đen). Kênh màu còn lại (semantic tokens) không có màu cho chuỗi, từ khoá, chú thích. Vì vậy không đổi.
+
+Cách dùng được ngay, đã kiểm trong cửa sổ OpenIDEA thật (cảnh D16 trong `docs/desktop-ide/README.md`):
+
+- **Shift+Tab** trên dòng mới: về đầu dòng, dòng bảng nguyên vẹn.
+- **Settings › Editor › General › Smart Keys › Unindent on Backspace: To nearest indent position**: Backspace xoá phần thụt lề, không nối dòng.
+
+Sửa tận gốc phải ở OpenIDEA: cho định nghĩa ngôn ngữ của plugin tắt được `fallbackIndent`, hoặc để Backspace trên dòng chỉ có khoảng trắng xoá thụt lề trước khi nối dòng.
