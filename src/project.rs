@@ -30,6 +30,11 @@ const FIND_LIMIT: u32 = 10_000;
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// A project of more files than this is large: what goes through all of them is kept out
+/// of the calls that answer the editor.
+const LARGE: usize = 5000;
+/// A catalog of more files than this is not kept between sessions: see `save`.
+const STORED_FILES: usize = 1000;
 /// How many lists of files in a row must be the same before the list is taken for whole.
 const RELISTS: u32 = 6;
 /// `manifest.json` files looked at when searching an IDE project for Gauge projects.
@@ -212,10 +217,90 @@ impl Config {
 }
 
 /// A step a file uses: its value and how it reads with named parameters.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Used {
+///
+/// The same step is used by thousands of specifications of a large project: every use is one
+/// pointer to a text kept once (a hundred thousand specifications would not fit in the
+/// memory the IDE gives a plugin otherwise).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Used(std::sync::Arc<UsedText>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct UsedText {
     pub value: String,
     pub text: String,
+}
+
+/// The texts in use, and at how many of them the ones no file uses any more are let go.
+#[derive(Default)]
+struct Texts {
+    exact: std::collections::HashSet<std::sync::Arc<UsedText>>,
+    by_value: HashMap<String, Used>,
+    limit: usize,
+}
+
+thread_local! {
+    static USED: RefCell<Texts> = RefCell::default();
+}
+
+impl Used {
+    /// A use with exactly this text: the steps of a concept are shown as they are written.
+    pub fn new(value: String, text: String) -> Self {
+        let text = UsedText { value, text };
+        USED.with_borrow_mut(|known| {
+            if let Some(same) = known.exact.get(&text) {
+                return Used(same.clone());
+            }
+            known.tidy();
+            let new = std::sync::Arc::new(text);
+            known.exact.insert(new.clone());
+            Used(new)
+        })
+    }
+
+    /// A use of the step with this value, written as the first file seen wrote it: of the
+    /// uses in specifications only one example is ever shown, and their parameters differ
+    /// from use to use.
+    pub fn of_value(value: String, text: impl FnOnce() -> String) -> Self {
+        USED.with_borrow_mut(|known| {
+            if let Some(same) = known.by_value.get(&value) {
+                return same.clone();
+            }
+            known.tidy();
+            let new = Used(std::sync::Arc::new(UsedText { value: value.clone(), text: text() }));
+            known.by_value.insert(value, new.clone());
+            new
+        })
+    }
+}
+
+impl Texts {
+    fn tidy(&mut self) {
+        let count = self.exact.len() + self.by_value.len();
+        if count >= self.limit.max(50_000) {
+            self.exact.retain(|one| std::sync::Arc::strong_count(one) > 1);
+            self.by_value.retain(|_, one| std::sync::Arc::strong_count(&one.0) > 1);
+            self.limit = 2 * (self.exact.len() + self.by_value.len());
+        }
+    }
+}
+
+impl std::ops::Deref for Used {
+    type Target = UsedText;
+    fn deref(&self) -> &UsedText {
+        &self.0
+    }
+}
+
+impl Serialize for Used {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for Used {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        UsedText::deserialize(from).map(|t| Used::new(t.value, t.text))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,7 +362,7 @@ pub fn signature(step: &parse::Step) -> String {
     text
 }
 
-fn used(steps: &[&parse::Step]) -> Vec<Used> {
+fn used(steps: &[&parse::Step], exact: bool) -> Vec<Used> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for step in steps {
@@ -286,7 +371,7 @@ fn used(steps: &[&parse::Step]) -> Vec<Used> {
         }
         let value = step.value();
         if !value.is_empty() && seen.insert(value.clone()) {
-            out.push(Used { value, text: signature(step) });
+            out.push(if exact { Used::new(value, signature(step)) } else { Used::of_value(value, || signature(step)) });
         }
     }
     out
@@ -319,7 +404,7 @@ pub fn spec_facts(doc: &Document) -> SpecFacts {
                 tags: names(&s.tags),
             })
             .collect(),
-        steps: used(&doc.steps()),
+        steps: used(&doc.steps(), false),
         errors: doc.issues.iter().filter(|i| i.severity == Severity::Error).count() as u32,
     }
 }
@@ -337,7 +422,7 @@ pub fn concept_facts(doc: &Document, text: &str) -> Vec<ConceptFact> {
                 line: concept.heading.line as u32,
                 start: range.start.character,
                 end: range.end.character,
-                steps: used(&concept.steps.iter().collect::<Vec<_>>()),
+                steps: used(&concept.steps.iter().collect::<Vec<_>>(), true),
             }
         })
         .collect()
@@ -454,7 +539,6 @@ struct Index {
     defined: HashMap<String, Vec<Definition>>,
     /// Step value → how one of the files that use it writes it.
     used: BTreeMap<String, String>,
-    tags: BTreeSet<String>,
 }
 
 /// One Gauge project: a directory with a `manifest.json`.
@@ -474,6 +558,8 @@ pub struct GaugeProject {
     /// Text read and files looked at so far, in bytes: see [`PUMP_WORK`].
     work: u64,
     /// When the files are listed again, and how many lists in a row did not grow.
+    /// What the specifications use, kept up as they come and go: see [`Tally`].
+    tally: Tally,
     relist: Option<(Instant, u32)>,
     /// The list of files being asked for, part by part.
     listing: Option<Listing>,
@@ -507,6 +593,7 @@ impl GaugeProject {
             complete: false,
             modified: false,
             work: 0,
+            tally: Tally::default(),
             relist: None,
             listing: None,
             growing: false,
@@ -622,11 +709,21 @@ impl GaugeProject {
         let Ok(stored) = serde_json::from_str::<Stored>(&stored) else { return };
         if stored.version == STORAGE_VERSION && stored.key == self.config.key() {
             self.files = stored.files;
+            self.tally = Tally::default();
+            for entry in self.files.values() {
+                self.tally.count(&entry.facts, true);
+            }
             self.complete = true;
         }
     }
 
     fn save(&mut self) {
+        // The IDE keeps 64 KiB for one value: the catalog of a large project does not fit,
+        // and writing it out would take memory the plugin has no room for.
+        if self.files.len() > STORED_FILES {
+            self.modified = false;
+            return;
+        }
         let stored =
             Stored { version: STORAGE_VERSION, key: self.config.key(), files: std::mem::take(&mut self.files) };
         if let Ok(json) = serde_json::to_string(&stored) {
@@ -639,6 +736,7 @@ impl GaugeProject {
     /// Forgets everything and reads the project again.
     pub fn reset(&mut self) {
         self.files.clear();
+        self.tally = Tally::default();
         self.queue.clear();
         self.csv.clear();
         self.listed = false;
@@ -669,11 +767,19 @@ impl GaugeProject {
         // The IDE lists files from its own index, which it fills for a while after a project
         // is opened (minutes for tens of thousands of files) and gives as far as it is: the
         // files are listed again, at longer and longer gaps, until two lists are the same.
-        if self.listed && self.queue.is_empty() && self.relist.is_some_and(|(at, _)| Instant::now() >= at) {
+        // Listing a large project again is too much for a call that has to answer the editor
+        // at once (the IDE stops a plugin that takes half a second there): it waits for a
+        // call with time, see [`Self::wants_time`].
+        let roomy = deadline.saturating_duration_since(Instant::now()) >= Duration::from_millis(100);
+        let large = self.files.len() > LARGE;
+        if self.relist_is_due() && (roomy || !large) {
             self.listed = false;
             self.growing = true;
         }
         if !self.listed {
+            if self.growing && large && !roomy {
+                return self.queue.is_empty();
+            }
             if self.listing.is_none() {
                 self.begin_list(project);
             }
@@ -699,6 +805,15 @@ impl GaugeProject {
             }
         }
         self.finish()
+    }
+
+    fn relist_is_due(&self) -> bool {
+        self.listed && self.queue.is_empty() && self.relist.is_some_and(|(at, _)| Instant::now() >= at)
+    }
+
+    /// Whether a large project is to be listed again, which only a call with time does.
+    pub fn wants_time(&self) -> bool {
+        self.files.len() > LARGE && (self.relist_is_due() || (!self.listed && self.growing))
     }
 
     fn finish(&mut self) -> bool {
@@ -769,11 +884,25 @@ impl GaugeProject {
     /// Takes the list: files that are gone leave the catalog, the others are looked at.
     fn end_list(&mut self, listed: BTreeSet<String>) {
         self.listed = true;
-        let before = self.files.len();
-        self.files.retain(|rel, _| listed.contains(rel));
-        if self.files.len() != before {
-            self.modified = true;
-            self.index.replace(None);
+        // Both are in order: one pass tells what is gone and what is new.
+        let mut gone = Vec::new();
+        let mut new = Vec::new();
+        {
+            let mut known = self.files.keys().peekable();
+            for rel in &listed {
+                while known.peek().is_some_and(|k| *k < rel) {
+                    gone.extend(known.next().cloned());
+                }
+                if known.peek().is_some_and(|k| *k == rel) {
+                    known.next();
+                } else {
+                    new.push(rel.clone());
+                }
+            }
+            gone.extend(known.cloned());
+        }
+        for rel in gone {
+            self.take(&rel);
         }
         // Listed again while the list grows: after 2 s, then 4, 8… up to a minute; a list that
         // did not grow twice in a row is taken for whole (file events tell the rest).
@@ -788,7 +917,7 @@ impl GaugeProject {
         // A list made again only to see whether it grew: the files already known were looked
         // at a moment ago.
         let growing = std::mem::take(&mut self.growing);
-        self.queue = listed.into_iter().rev().filter(|rel| !growing || !self.files.contains_key(rel)).collect();
+        self.queue = if growing { new.into_iter().rev().collect() } else { listed.into_iter().rev().collect() };
     }
 
     /// How many listed files are not looked at yet.
@@ -840,35 +969,51 @@ impl GaugeProject {
     pub fn note_text(&mut self, rel: &str, text: &str) {
         let Some(kind) = self.config.kind_of(rel) else { return };
         let facts = facts(kind, text, self.config.options());
-        match self.files.get_mut(rel) {
+        match self.files.get(rel) {
             Some(entry) if entry.facts == facts => {}
             Some(entry) => {
-                entry.facts = facts;
-                self.index.replace(None);
+                let entry = Entry { size: entry.size, modified: entry.modified, facts };
+                self.put(rel, entry);
             }
-            None => {
-                self.files.insert(rel.to_owned(), Entry { size: 0, modified: None, facts });
-                self.index.replace(None);
-            }
+            None => self.put(rel, Entry { size: 0, modified: None, facts }),
         }
+    }
+
+    /// Puts a file in the catalog, in place of what was known of it.
+    fn put(&mut self, rel: &str, entry: Entry) {
+        self.tally.count(&entry.facts, true);
+        // The index is of the concepts and the implementations: see `with_index`.
+        let indexed = !matches!(entry.facts, Facts::Spec(_));
+        let old = self.files.insert(rel.to_owned(), entry);
+        if let Some(old) = &old {
+            self.tally.count(&old.facts, false);
+        }
+        if indexed || old.is_some_and(|old| !matches!(old.facts, Facts::Spec(_))) {
+            self.index.replace(None);
+        }
+    }
+
+    /// Takes a file out of the catalog.
+    fn take(&mut self, rel: &str) -> bool {
+        let Some(old) = self.files.remove(rel) else { return false };
+        self.tally.count(&old.facts, false);
+        if !matches!(old.facts, Facts::Spec(_)) {
+            self.index.replace(None);
+        }
+        self.modified = true;
+        true
     }
 
     fn store(&mut self, rel: &str, entry: Entry) {
         if self.files.get(rel) == Some(&entry) {
             return;
         }
-        if self.files.get(rel).map(|e| &e.facts) != Some(&entry.facts) {
-            self.index.replace(None);
-        }
-        self.files.insert(rel.to_owned(), entry);
+        self.put(rel, entry);
         self.modified = true;
     }
 
     pub fn forget(&mut self, rel: &str) {
-        if self.files.remove(rel).is_some() {
-            self.modified = true;
-            self.index.replace(None);
-        }
+        self.take(rel);
         self.csv.remove(rel);
     }
 
@@ -878,15 +1023,8 @@ impl GaugeProject {
             let mut index = Index::default();
             for (file, entry) in &self.files {
                 match &entry.facts {
-                    Facts::Spec(spec) => {
-                        index.tags.extend(spec.tags.iter().cloned());
-                        for scenario in &spec.scenarios {
-                            index.tags.extend(scenario.tags.iter().cloned());
-                        }
-                        for step in &spec.steps {
-                            index.used.entry(step.value.clone()).or_insert_with(|| step.text.clone());
-                        }
-                    }
+                    // What the specifications use is counted as they come and go: `Tally`.
+                    Facts::Spec(_) => {}
                     Facts::Concepts(concepts) => {
                         for concept in concepts {
                             for step in &concept.steps {
@@ -1019,7 +1157,7 @@ impl GaugeProject {
 
     /// Whether a specification or a concept uses the step with this value.
     pub fn is_used(&self, value: &str) -> bool {
-        self.with_index(|index| index.used.contains_key(value))
+        self.tally.used.contains_key(value) || self.with_index(|index| index.used.contains_key(value))
     }
 
     /// Every step that is defined, by value, with its first definition.
@@ -1035,7 +1173,9 @@ impl GaugeProject {
     /// Steps that are used but defined nowhere, by value, with how they are written.
     pub fn undefined_steps(&self) -> Vec<(String, String)> {
         self.with_index(|index| {
-            let missing = index.used.iter().filter(|(value, _)| !index.defined.contains_key(*value));
+            let specs = self.tally.used.iter().map(|(value, (text, _))| (value, text));
+            let all: BTreeMap<&String, &String> = specs.chain(index.used.iter()).collect();
+            let missing = all.into_iter().filter(|(value, _)| !index.defined.contains_key(*value));
             missing.map(|(value, text)| (value.clone(), text.clone())).collect()
         })
     }
@@ -1058,7 +1198,7 @@ impl GaugeProject {
     }
 
     pub fn tags(&self) -> Vec<String> {
-        self.with_index(|index| index.tags.iter().cloned().collect())
+        self.tally.tags.keys().cloned().collect()
     }
 
     /// The specifications, by path relative to the Gauge project.
@@ -1429,6 +1569,49 @@ impl GaugeProject {
     }
 }
 
+/// The steps and tags of the specifications, each with the number of specifications (or
+/// scenarios) that have it. A large project has a hundred thousand of them: counted as each
+/// file comes and goes, where going through them all would take longer than the IDE gives an
+/// editor question.
+#[derive(Default)]
+struct Tally {
+    /// Step value → how one specification writes it, and how many use it.
+    used: HashMap<String, (String, u32)>,
+    tags: BTreeMap<String, u32>,
+}
+
+impl Tally {
+    fn count(&mut self, facts: &Facts, add: bool) {
+        let Facts::Spec(spec) = facts else { return };
+        for step in &spec.steps {
+            match self.used.get_mut(step.value.as_str()) {
+                Some(one) if add => one.1 += 1,
+                Some(one) if one.1 > 1 => one.1 -= 1,
+                Some(_) => {
+                    self.used.remove(step.value.as_str());
+                }
+                None if add => {
+                    self.used.insert(step.value.clone(), (step.text.clone(), 1));
+                }
+                None => {}
+            }
+        }
+        for tag in spec.tags.iter().chain(spec.scenarios.iter().flat_map(|s| &s.tags)) {
+            match self.tags.get_mut(tag.as_str()) {
+                Some(count) if add => *count += 1,
+                Some(count) if *count > 1 => *count -= 1,
+                Some(_) => {
+                    self.tags.remove(tag.as_str());
+                }
+                None if add => {
+                    self.tags.insert(tag.clone(), 1);
+                }
+                None => {}
+            }
+        }
+    }
+}
+
 /// A list of files in the making: the patterns left to ask for (folder, extension, how the
 /// file names begin) and the files found so far, relative to the Gauge project.
 struct Listing {
@@ -1597,6 +1780,67 @@ mod tests {
         assert!(gauge.is_complete());
         assert_eq!(gauge.file_count(), 63);
         assert!(calls >= 3, "{calls} calls");
+    }
+
+    /// What the catalog of a large project takes in memory: the IDE gives a plugin 256 MiB.
+    /// Run alone: `cargo test --lib memory_of_a_large_project -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn memory_of_a_large_project() {
+        use crate::counted::{IN_USE, PEAK};
+        use std::sync::atomic::Ordering;
+        let mock = MockHost::install();
+        project(&mock);
+        let count = 20_000;
+        for n in 0..count {
+            // Ten scenarios of six steps, from two hundred steps with their own values.
+            let mut text = format!("# Pay the bill {n}\ntags: team-{}, regression\n\n", n % 40);
+            for s in 0..10 {
+                text.push_str(&format!("## Case {s} of bill {n}\ntags: TC-{}\n", n * 10 + s));
+                for k in 0..6 {
+                    let step = (n * 7 + s * 13 + k * 31) % 200;
+                    text.push_str(&format!("* Step number {step} of the shop with \"value {n}\" and \"{s}\"\n"));
+                }
+                text.push('\n');
+            }
+            mock.add_file(&format!("specs/module-{:02}/TC_{n:05}.spec", n % 50), &text);
+        }
+        let before = IN_USE.load(Ordering::Relaxed);
+        PEAK.store(before, Ordering::Relaxed);
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        while !gauge.pump(&host, far()) {}
+        assert!(gauge.specs().count() >= count, "{}", gauge.specs().count());
+        let catalog = IN_USE.load(Ordering::Relaxed) - before;
+        let clock = Instant::now();
+        let _ = gauge.definitions("Open {}");
+        println!("index of {count}: {:?}", clock.elapsed());
+        let clock = Instant::now();
+        gauge.relist = Some((Instant::now(), 0));
+        let mut calls = 0;
+        let mut longest = Duration::ZERO;
+        loop {
+            let one = Instant::now();
+            let done = gauge.pump(&host, far());
+            longest = longest.max(one.elapsed());
+            calls += 1;
+            if done {
+                break;
+            }
+        }
+        println!("listed again in {calls} calls, {:?}, longest {longest:?}", clock.elapsed());
+        let all = IN_USE.load(Ordering::Relaxed) - before;
+        let peak = PEAK.load(Ordering::Relaxed) - before;
+        let per = |bytes: usize| bytes / count;
+        println!(
+            "{count} specifications: catalog {} MiB ({} B each), with index {} MiB, peak {} MiB",
+            catalog >> 20,
+            per(catalog),
+            all >> 20,
+            peak >> 20
+        );
+        println!("for 100000: about {} MiB, peak {} MiB", (per(all) * 100_000) >> 20, (per(peak) * 100_000) >> 20);
     }
 
     /// Patterns as the IDE reads them, as far as [`find_all`] writes them: `**/`, `*`, a class

@@ -969,6 +969,8 @@ async function reformat(s) {
 
 /** A project as large as a team's largest: 20,500 specifications. */
 async function hugeProject(s) {
+  const PER = Number(process.env.HUGE_SCENARIOS ?? 4);
+  const MORE = Number(process.env.HUGE_STEPS ?? 0);
   heading(
     "D22",
     "A project of 20,000 specifications",
@@ -980,7 +982,12 @@ async function hugeProject(s) {
   fs.cpSync(path.join(REPO, "integration", "gauge", "colours"), root, { recursive: true });
   for (let i = 0; i < COUNT; i++) {
     let text = `# Thanh toán hoá đơn ${i + 1}\ntags: team-${i % 50}\n\n`;
-    for (let j = 0; j < 4; j++) text += `## Trường hợp ${j + 1} của ${i + 1}\ntags: TC-${i * 4 + j}\n* chờ "${j}" giây\n* bấm vào văn bản "Tìm kiếm" và kiểm tra toast "Lỗi ${j}" hiển thị\n\n`;
+    // HUGE_SCENARIOS scenarios in each (4), the first two steps of each plus HUGE_STEPS more (0) out of 200.
+    for (let j = 0; j < PER; j++) {
+      text += `## Trường hợp ${j + 1} của ${i + 1}\ntags: TC-${i * PER + j}\n* chờ "${j}" giây\n* bấm vào văn bản "Tìm kiếm" và kiểm tra toast "Lỗi ${j}" hiển thị\n`;
+      for (let k = 0; k < MORE; k++) text += `* bước số ${(i * 7 + j * 13 + k * 31) % 200} của cửa hàng với "giá trị ${i}" và "${j}"\n`;
+      text += "\n";
+    }
     const dir = path.join(root, "specs", `module-${String(i % 50).padStart(2, "0")}`);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `TC_${String(i).padStart(5, "0")}.spec`), text);
@@ -1017,10 +1024,34 @@ async function hugeProject(s) {
     `open a project of ${total} specifications in 50 folders (names \`TC_00000.spec\` to \`TC_${String(COUNT - 1).padStart(5, "0")}.spec\`) and open the **Gauge** tool window; wait for the plugin to read the project (${took} s here)`,
     [
       ["the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled", bad === "", bad],
-      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * 4 + (total - COUNT) * 0}`.split(",")[0]) && !/reading/i.test(status), status || "no count"],
+      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * PER}`.split(",")[0]) && !/reading/i.test(status), status || "no count"],
     ],
     "huge-project",
   );
+  // The tree of a large project: folders first, and what is in one when it is opened.
+  const rows = () => s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].map((e) => e.innerText.trim().split('\\n')[0]);", pane("specs"));
+  const openRow = async (starts) => {
+    const at = await s.run("const e = [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].find((e) => e.innerText.trim().startsWith(arguments[1])); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", pane("specs"), starts);
+    if (at) await s.clickAt(at[0], at[1], { count: 2 });
+    await sleep(2500);
+  };
+  const closed = await rows();
+  await openRow("module-07");
+  const folder = await rows();
+  const inFolder = folder.filter((r) => /^Thanh toán hoá đơn/.test(r)).length;
+  await step(
+    s,
+    "in the Gauge tool window, open the folder `module-07` (double click)",
+    [
+      ["before, the tree shows the folders and no specification: a project this large is sent folder by folder", closed.some((r) => r === "module-07") && !closed.some((r) => /^Trường hợp|^Thanh toán/.test(r)) && closed.length < 80, `${closed.length} rows: ${closed.slice(0, 6).join(", ")}`],
+      ["the folder then shows its specifications (the tree draws the rows in view)", inFolder >= 20, `${inFolder} specifications, ${folder.length} rows`],
+    ],
+    "huge-project-folder",
+  );
+  await openRow("Thanh toán hoá đơn");
+  const scenarios = (await rows()).filter((r) => /^Trường hợp \d/.test(r)).length;
+  const still = await trouble();
+  await step(s, "open the first specification of the folder (double click)", [[`its ${PER} scenarios are shown under it, and the plugin is still running`, scenarios === PER && still === "", `${scenarios} scenarios; ${still}`]], "huge-project-spec");
   await openFile(s, ["specs", "module-07"], "TC_00007.spec").catch(() => {});
   await until("the colours", async () => (await count(s, ".cm-content .cm-line span[class]")) > 8, 20000).catch(() => {});
   const coloured = await count(s, ".cm-content .cm-line span[class]");

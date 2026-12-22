@@ -774,7 +774,8 @@
     const { totals } = found;
     counts.textContent =
       t("{0} of {1} specifications · {2} of {3} scenarios", totals.shownSpecs, totals.specs, totals.shownScenarios, totals.scenarios) +
-      (state.model?.reading ? ` · ${t("still reading the project…")}` : "");
+      (state.model?.reading ? ` · ${t("still reading the project…")}` : "") +
+      (state.model?.left ? ` · ${t("{0} more specifications are not drawn: the project is too large for one map", state.model.left)}` : "");
     const none = !totals.shownSpecs;
     stage.querySelector(".empty").textContent = none
       ? state.model?.reading

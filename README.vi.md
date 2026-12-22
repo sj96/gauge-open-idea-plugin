@@ -118,6 +118,7 @@ Chi tiết từng kiểm tra, kèm ảnh chụp trong IDE: [báo cáo kiểm th�
 - Run configuration chỉ được nạp khi `manifest.json` nằm ở gốc dự án IDE. Dự án Gauge trong thư mục con có đủ tính năng soạn thảo, nhưng muốn chạy từ IDE thì phải mở riêng thư mục đó.
 - Step trong thư viện: file ngoài dự án IDE không mở được; module Go trong module cache và step trong gói NuGet không được đọc; mã nguồn Java cần có sources jar. Phần C# chưa được kiểm với runner thật.
 - Preview dành cho file `.spec` và hiện 500 dòng đầu của bảng.
+- Dự án lớn (đã thử tới 100.000 specification): cửa sổ Gauge hiện dự án như vậy theo từng thư mục (spec của một thư mục được gửi khi mở thư mục đó, tối đa 5.000 spec mỗi thư mục), mind map vẽ 3.000 specification đầu, và dự án được đọc lại mỗi lần IDE khởi động plugin (IDE chỉ giữ 64 KiB cho mỗi giá trị lưu trữ, không đủ cho danh mục lớn). Index *plugin navigation* của chính IDE dừng ở 20.000 file và báo bằng một thông báo; việc tới định nghĩa, tìm nơi dùng và báo lỗi của plugin không phụ thuộc vào nó.
 - Backspace trên dòng mới bị thụt lề (sau khi Enter ở cuối một dòng bảng thụt lề) nối dòng đó vào dòng bảng phía trên thay vì xoá phần thụt lề. Phím của trình soạn thảo là của IDE: với ngôn ngữ không có mode riêng, IDE coi thụt lề của dòng trên là đúng, và plugin chỉ tắt được quy tắc này nếu bỏ màu cú pháp của mình. Hãy bấm Shift+Tab, hoặc đặt **Settings › Editor › General › Smart Keys › Unindent on Backspace** thành **To nearest indent position**.
 
 ## Tài liệu

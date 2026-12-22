@@ -55,6 +55,12 @@ const SLICE: Duration = Duration::from_millis(12);
 const EVENT_SLICE: Duration = Duration::from_millis(15);
 /// More files than this left to read are read in one go, as a task: see `read_backlog`.
 const BACKLOG: usize = 400;
+/// How many specifications the mind map draws.
+const MINDMAP_SPECS: usize = 3000;
+/// With more specifications than this the tool window sends a folder's content when opened.
+const LAZY_TREE: usize = 2000;
+/// How many specifications of one folder the tool window shows in a large project.
+const FOLDER_SHOWN: usize = 5000;
 
 #[derive(Default)]
 pub struct Gauge {
@@ -71,6 +77,8 @@ pub struct Gauge {
     /// caret too, because the IDE hands over what was typed after 120 ms with a caret event in
     /// the batch and after 500 ms without.
     following: bool,
+    /// What the user opened (`true`) and closed in the tree of specifications, by item.
+    tree: HashMap<String, bool>,
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
     /// Gauge's runner being asked for its steps, by root of the Gauge project.
@@ -341,7 +349,7 @@ impl Gauge {
                 library.insert(parsed.value.clone(), parsed.signature());
             }
         }
-        let library = library.into_iter().map(|(value, text)| Used { value, text }).collect();
+        let library = library.into_iter().map(|(value, text)| Used::new(value, text)).collect();
         RunnerFacts { library, classpath, jars, files: gauge.runner().files.clone() }
     }
 
@@ -470,7 +478,7 @@ impl Gauge {
         if self.offline || cfg!(test) {
             return;
         }
-        let waiting = |g: &&GaugeProject| g.pending() > BACKLOG;
+        let waiting = |g: &&GaugeProject| g.pending() > BACKLOG || g.wants_time();
         let roots: Vec<String> = self.workspace.known().filter(waiting).map(|g| g.root()).collect();
         for root in roots {
             let manifest = paths::join(&root, "manifest.json");
@@ -971,10 +979,18 @@ impl Gauge {
         };
         let mut reading = false;
         let mut projects = Vec::new();
+        // The map draws every specification at once: a large project is drawn in part, and
+        // says how much is left out.
+        let (mut room, mut left) = (MINDMAP_SPECS, 0);
         for gauge in self.projects_of(&project)? {
             reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
+            let all = gauge.specs().count();
+            let drawn = all.min(room);
+            room -= drawn;
+            left += all - drawn;
             let specs: Vec<Value> = gauge
                 .specs()
+                .take(drawn)
                 .map(|(file, spec)| {
                     let scenarios: Vec<Value> = spec
                         .scenarios
@@ -1005,7 +1021,7 @@ impl Gauge {
             );
             return Ok(json!({ "error": none }));
         }
-        Ok(json!({ "projects": projects, "reading": reading }))
+        Ok(json!({ "projects": projects, "reading": reading, "left": left }))
     }
 
     /// What the form of a run configuration shows (Run › Edit Configurations…): the options
@@ -1813,6 +1829,7 @@ impl Views for Gauge {
         let Some(project) = ctx.project() else {
             return Ok(View::new(Body::Message("Open a project to see its specifications.".to_owned())));
         };
+        let tree = self.tree.clone();
         let projects = self.projects_of(&project)?;
         if projects.is_empty() {
             return Ok(View::new(Body::Message(
@@ -1850,6 +1867,12 @@ impl Views for Gauge {
             let shown =
                 |dir: &str| !dir.is_empty() && folders.get(dir).is_some_and(|(dirs, specs)| *specs > 0 || *dirs != 1);
             let dir_key = |dir: &str| format!("dir:{}", gauge.absolute(dir));
+            // A large project is shown folder by folder: what is in a folder, and in a
+            // specification, is sent when it is opened (a hundred thousand specifications
+            // are half a million lines otherwise, more than the plugin has memory for).
+            let lazy = files.len() > LAZY_TREE;
+            let open = |key: &str, default: bool| tree.get(key).copied().unwrap_or(default);
+            let mut sent: BTreeMap<String, usize> = BTreeMap::new();
             // The folder shown that holds `dir`, if any.
             fn holder_of<'a>(dir: &'a str, shown: &dyn Fn(&str) -> bool) -> Option<&'a str> {
                 let mut up = paths::parent(dir);
@@ -1862,7 +1885,10 @@ impl Views for Gauge {
             for dir in folders.keys().copied().filter(|d| shown(d)) {
                 let above = holder(dir);
                 let label = above.map_or(dir, |up| &dir[up.len() + 1..]);
-                let mut item = TreeItem::new(&dir_key(dir), label).icon("folder").expandable(true);
+                // Of a large project the folders that hold folders start open.
+                let key = dir_key(dir);
+                let mut item =
+                    TreeItem::new(&key, label).icon("folder").expandable(open(&key, !lazy || folders[dir].0 > 0));
                 if let Some(up) = above.map(dir_key).or_else(|| parent.clone()) {
                     item = item.parent(&up);
                 }
@@ -1870,19 +1896,35 @@ impl Views for Gauge {
             }
             for (file, spec) in files {
                 specs += 1;
+                scenarios += spec.scenarios.len();
+                let dir = paths::parent(file);
+                let folder = if shown(dir) { Some(dir) } else { holder(dir) };
+                let up = folder.map(dir_key).or_else(|| parent.clone());
+                if lazy {
+                    let starts_open = folder.is_some_and(|d| folders[d].0 > 0);
+                    if up.as_deref().is_some_and(|up| !open(up, starts_open)) {
+                        continue;
+                    }
+                    let count = sent.entry(up.clone().unwrap_or_default()).or_default();
+                    *count += 1;
+                    if *count > FOLDER_SHOWN {
+                        continue;
+                    }
+                }
                 let key = format!("spec:{}", gauge.absolute(file));
                 let name = paths::name(file);
                 let label = if spec.heading.is_empty() { name } else { spec.heading.as_str() };
+                let is_open = open(&key, false);
                 let mut item =
-                    TreeItem::new(&key, &crate::shown::shown(label)).icon(SPEC_ICON).detail(name).expandable(false);
-                let dir = paths::parent(file);
-                let folder = if shown(dir) { Some(dir) } else { holder(dir) };
-                if let Some(up) = folder.map(dir_key).or_else(|| parent.clone()) {
-                    item = item.parent(&up);
+                    TreeItem::new(&key, &crate::shown::shown(label)).icon(SPEC_ICON).detail(name).expandable(is_open);
+                if let Some(up) = &up {
+                    item = item.parent(up);
                 }
                 items.push(item);
+                if lazy && !is_open {
+                    continue;
+                }
                 for scenario in &spec.scenarios {
-                    scenarios += 1;
                     let own = format!("scenario:{}:{}", gauge.absolute(file), scenario.line);
                     let tags = scenario.tags.join(", ");
                     let mut item =
@@ -1892,6 +1934,15 @@ impl Views for Gauge {
                     }
                     items.push(item);
                 }
+            }
+            // A folder with more specifications than are shown says so.
+            for (up, count) in sent.into_iter().filter(|(_, count)| *count > FOLDER_SHOWN) {
+                let label = format!("… {} more: open a file, or search, to reach them", count - FOLDER_SHOWN);
+                let mut item = TreeItem::new(&format!("more:{up}"), &label);
+                if !up.is_empty() {
+                    item = item.parent(&up);
+                }
+                items.push(item);
             }
         }
         let mut view = View::new(Body::Tree(items));
@@ -1924,6 +1975,19 @@ impl Views for Gauge {
                 Ok(())
             }
             ViewEvent::Button(id) => self.run_command(&id, ctx, None).map(|_| ()),
+            // What the user opened and closed stays so when the tree is drawn again, and a
+            // large project sends what is in a folder when it is opened.
+            ViewEvent::Expand(key) | ViewEvent::Collapse(key) if key.starts_with("more:") => Ok(()),
+            ViewEvent::Expand(key) => {
+                self.tree.insert(key, true);
+                views_changed();
+                Ok(())
+            }
+            ViewEvent::Collapse(key) => {
+                self.tree.insert(key, false);
+                views_changed();
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -2128,6 +2192,45 @@ mod tests {
         assert_eq!(shown[2], ("gauge.failed".to_owned(), vec![], false));
         assert_eq!(shown[3], ("gauge.debug".to_owned(), vec!["specs/login.spec:7".to_owned()], false));
         assert!(host.notifications().iter().any(|n| format!("{n:?}").contains("5005")));
+    }
+
+    #[test]
+    fn shows_a_large_project_folder_by_folder() {
+        let (host, mut plugin) = project();
+        for n in 0..LAZY_TREE + 40 {
+            let text = format!("# Bill {n}\n\n## Pay {n}\n* Open the shop\n\n## Refund {n}\n* Open the shop\n");
+            host.add_file(&format!("specs/module-{}/TC_{n:05}.spec", n % 4), &text);
+        }
+        plugin.workspace = Workspace::default();
+        let tree = |plugin: &mut Gauge| loop {
+            let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+            if !view.status.as_deref().unwrap_or_default().contains("reading") {
+                let Body::Tree(items) = view.body else { panic!("a tree") };
+                break (items, view.status.unwrap());
+            }
+        };
+        // Every specification is counted, and none of the folders' is sent.
+        let (items, status) = tree(&mut plugin);
+        assert!(status.starts_with(&format!("{} specifications", LAZY_TREE + 41)), "{status}");
+        let module = items.iter().find(|i| i.label == "module-1").expect("the folder").clone();
+        assert!(module.expandable && !module.expanded);
+        assert!(items.len() < 20, "{} items", items.len());
+        // Opened, a folder shows its specifications, and a specification its scenarios.
+        plugin.handle(SPECS_VIEW, ViewEvent::Expand(module.key.clone()), &host.invocation()).unwrap();
+        let (items, _) = tree(&mut plugin);
+        let inside: Vec<&TreeItem> =
+            items.iter().filter(|i| i.parent.as_deref() == Some(module.key.as_str())).collect();
+        assert_eq!(inside.len(), (LAZY_TREE + 40) / 4);
+        assert!(items.iter().find(|i| i.key == module.key).unwrap().expanded);
+        assert!(!items.iter().any(|i| i.label.starts_with("Pay ")));
+        let spec = inside[0].key.clone();
+        plugin.handle(SPECS_VIEW, ViewEvent::Expand(spec.clone()), &host.invocation()).unwrap();
+        let (items, _) = tree(&mut plugin);
+        assert_eq!(items.iter().filter(|i| i.parent.as_deref() == Some(spec.as_str())).count(), 2);
+        // Closed again, it is sent without them.
+        plugin.handle(SPECS_VIEW, ViewEvent::Collapse(module.key.clone()), &host.invocation()).unwrap();
+        let (items, _) = tree(&mut plugin);
+        assert!(items.len() < 20);
     }
 
     #[test]
