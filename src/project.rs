@@ -30,6 +30,9 @@ const FIND_LIMIT: u32 = 10_000;
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// 200 MiB in pages of 64 KiB: see `memory_is_short`.
+#[cfg(target_arch = "wasm32")]
+const MEMORY_PAGES: usize = 200 * 16;
 /// The catalog of a large project is kept in this many files of the plugin's own folder.
 const SHARDS: u32 = 64;
 /// How long a project is read without being asked: after that, what is left is read when
@@ -357,6 +360,23 @@ pub enum Facts {
     Impls(Vec<ImplFact>),
 }
 
+impl Facts {
+    /// Gives back the room that reading the facts from a file of the cache left unused: a
+    /// list read item by item is up to twice as large as what it holds, and a million
+    /// scenarios with a tag each then take a third more memory than read from the project.
+    fn shrink(&mut self) {
+        let Facts::Spec(spec) = self else { return };
+        spec.heading.shrink_to_fit();
+        spec.tags.shrink_to_fit();
+        spec.steps.shrink_to_fit();
+        spec.scenarios.shrink_to_fit();
+        for scenario in &mut spec.scenarios {
+            scenario.heading.shrink_to_fit();
+            scenario.tags.shrink_to_fit();
+        }
+    }
+}
+
 /// The step with named parameters, the way an implementation would declare it.
 pub fn signature(step: &parse::Step) -> String {
     let mut text = step.text.signature();
@@ -378,7 +398,21 @@ fn used(steps: &[&parse::Step], exact: bool) -> Vec<Used> {
             out.push(if exact { Used::new(value, signature(step)) } else { Used::of_value(value, || signature(step)) });
         }
     }
+    out.shrink_to_fit();
     out
+}
+
+/// Whether the plugin is close to the memory the IDE gives it (256 MiB; a plugin that asks
+/// for more is stopped). No more of a project is taken in then: what is known stays usable.
+fn memory_is_short() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        core::arch::wasm32::memory_size(0) > MEMORY_PAGES
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
 }
 
 /// What the catalog keeps about a file with this text.
@@ -570,6 +604,8 @@ pub struct GaugeProject {
     loading: Vec<u32>,
     /// Since when the project is read: see [`READ_LIMIT`].
     since: Option<Instant>,
+    /// The project is larger than the plugin's memory: see `memory_is_short`.
+    full: bool,
     relist: Option<(Instant, u32)>,
     /// The list of files being asked for, part by part.
     listing: Option<Listing>,
@@ -607,6 +643,7 @@ impl GaugeProject {
             dirty: 0,
             loading: Vec::new(),
             since: None,
+            full: false,
             relist: None,
             listing: None,
             growing: false,
@@ -773,8 +810,9 @@ impl GaugeProject {
         let Ok(text) = host::fs::read_file(&file) else { return };
         self.work += text.len() as u64;
         let Ok(entries) = serde_json::from_str::<BTreeMap<String, Entry>>(&text) else { return };
-        for (rel, entry) in entries {
+        for (rel, mut entry) in entries {
             if self.config.kind_of(&rel).is_some() && !self.files.contains_key(&rel) {
+                entry.facts.shrink();
                 self.tally.count(&entry.facts, true);
                 self.files.insert(rel, entry);
             }
@@ -813,7 +851,13 @@ impl GaugeProject {
     /// Whether the time to read the project by itself is over with files left: see
     /// [`READ_LIMIT`].
     pub fn is_paused(&self) -> bool {
-        !(self.listed && self.queue.is_empty()) && self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT)
+        self.full
+            || !(self.listed && self.queue.is_empty()) && self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT)
+    }
+
+    /// Whether the project does not fit in the memory the IDE gives a plugin.
+    pub fn is_full(&self) -> bool {
+        self.full
     }
 
     /// Reads on for another [`READ_LIMIT`]: the user asked for the whole project.
@@ -878,6 +922,14 @@ impl GaugeProject {
         // call with time, see [`Self::wants_time`].
         // What the last session knew is there first.
         // (As much of it as one call may do: see below, where the files are read.)
+        if !self.full && (!self.loading.is_empty() || !self.queue.is_empty()) && memory_is_short() {
+            self.full = true;
+            self.loading.clear();
+            self.relist = None;
+        }
+        if self.full {
+            return false;
+        }
         let begun = self.work;
         while let Some(shard) = self.loading.pop() {
             self.load_shard(shard);
@@ -1068,6 +1120,12 @@ impl GaugeProject {
     /// How many listed files are not looked at yet.
     pub fn pending(&self) -> usize {
         self.queue.len()
+    }
+
+    /// Whether the list of files was the same twice: before that, the IDE may have shown a
+    /// small part of a large project.
+    pub fn is_stable(&self) -> bool {
+        self.relist.is_none_or(|(_, still)| still >= 1)
     }
 
     /// Whether the list of files may still grow: the IDE has not shown them all yet.

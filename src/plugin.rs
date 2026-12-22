@@ -233,7 +233,10 @@ impl Gauge {
     fn ask_runners(&mut self, wait_ms: u32) {
         self.read_libraries();
         let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
-        let roots: Vec<String> = self.workspace.known().filter(|g| g.is_complete()).map(|g| g.root()).collect();
+        // Not before the list of files held still once: of a large project the IDE first
+        // shows a small part, and Gauge's daemon must not be started for a large one.
+        let ready = |g: &&GaugeProject| g.is_complete() && (g.is_stable() || cfg!(test));
+        let roots: Vec<String> = self.workspace.known().filter(ready).map(|g| g.root()).collect();
         // A daemon that was told to stop is let go once it did, or after a few seconds.
         self.leaving.retain(|(child, since)| {
             since.elapsed() < LEAVE_LIMIT && child.poll(1 << 16).is_ok_and(|chunk| chunk.status.is_none())
@@ -1891,13 +1894,14 @@ impl Views for Gauge {
         let several = projects.len() > 1;
         let mut items = Vec::new();
         let (mut specs, mut scenarios, mut reading) = (0, 0, false);
-        let (mut left, mut waiting) = (0, 0);
+        let (mut left, mut waiting, mut full) = (0, 0, false);
         for gauge in projects {
             reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(250));
             left += gauge.pending();
             if gauge.is_paused() {
                 waiting += gauge.pending();
             }
+            full |= gauge.is_full();
             let parent = several.then(|| format!("project:{}", paths::join(&gauge.root(), "manifest.json")));
             if let Some(key) = &parent {
                 let label = if gauge.prefix.is_empty() { "." } else { gauge.prefix.as_str() };
@@ -2013,10 +2017,14 @@ impl Views for Gauge {
         ];
         // While the tool window is in view it keeps the reading going: drawn again, it reads
         // the next piece and shows how far that got. Nothing else calls a plugin by itself.
-        if reading && waiting == 0 && !self.offline && !cfg!(test) {
+        if reading && waiting == 0 && !full && !self.offline && !cfg!(test) {
             host::refresh_view(SPECS_VIEW);
         }
         let reading = match (reading, waiting) {
+            _ if full => {
+                " — the project is larger than the memory the IDE gives a plugin (256 MiB): the rest is not read"
+                    .to_owned()
+            }
             (_, 1..) => format!(" — {waiting} files not read yet: they are read when opened, Refresh reads on"),
             (true, _) if left > 0 => format!(" — reading the project… {left} files left"),
             (true, _) => " — reading the project…".to_owned(),

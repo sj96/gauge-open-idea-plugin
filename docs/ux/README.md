@@ -430,22 +430,53 @@ Chưa kiểm được: không có máy Windows ở đây và không tái hiện 
 
 ## 24. Dự án 20.000 đến 100.000 specification
 
-Người dùng cho biết dự án thật có thể có 20.000 spec, và giới hạn nên là 100.000.
+Yêu cầu của người dùng: dự án thật có thể có 20.000 spec, giới hạn nên là 100.000; việc lập index tối đa 5 phút, không được làm phiền người đang làm việc; dùng API của IDE và cache; không phải nội dung nào cũng cần đọc ngay từ đầu.
 
-Dựng dự án 20.502 spec (50 thư mục, tên `TC_00000.spec`…, mỗi spec 4 scenario) và 100.002 spec, mở trong cửa sổ OpenIDEA thật (cảnh D22). Những gì tìm thấy, theo thứ tự gặp:
+Kịch bản người dùng: mở một dự án rất lớn lần đầu, muốn gõ và mở file ngay; hôm sau mở lại, muốn mọi thứ có sẵn.
+
+Dựng dự án 20.502 và 100.002 spec (50 thư mục, mỗi spec 4 scenario; thêm một bản 10 scenario mỗi spec, tức 1.000.004 scenario) và mở trong cửa sổ OpenIDEA thật (cảnh D22). Những gì tìm thấy và cách sửa:
 
 | Hiện tượng | Nguyên nhân | Sửa |
 | --- | --- | --- |
-| Chỉ thấy tối đa 10.000 spec. | IDE trả tối đa 10.000 file cho một mẫu tìm, và không báo là còn nữa. | Kết quả đầy thì hỏi lại theo từng phần, chia theo phần đầu tên file (`TC_0*`, `TC_1*`…, và một mẫu cho mọi tên còn lại). |
-| Dừng ở ~2.047 spec trong nhiều phút. | IDE liệt kê file từ index của chính nó, mà index này còn đang được lấp đầy sau khi mở dự án; plugin liệt kê một lần lúc khởi động. | Liệt kê lại với khoảng cách tăng dần (2, 4, 8… 60 giây) cho tới khi sáu lần liền không đổi, và mỗi khi IDE báo dự án đổi. |
-| Sau khi có danh sách mới, số spec tăng rất chậm. | Không ai gọi plugin khi nó còn việc: phần còn lại chỉ được đọc từng mẩu 12–15 ms theo mỗi thao tác của người dùng. | Còn hơn 400 file chưa đọc thì đọc một mạch trong một task của IDE, có tiến độ. |
-| 100.000 spec: *activation timed out after 5s*, ba lần, plugin bị tắt. | Khi IDE chưa có index, mỗi câu hỏi tìm file là một lần duyệt đĩa; tìm dự án Gauge và liệt kê file vượt 5 giây IDE cho một lần khởi động. | Mở task trước khi tìm (IDE cho task một phút tính từ mỗi lần báo tiến độ); danh sách được hỏi từng phần, mỗi lần gọi hỏi được bao nhiêu thì hỏi. |
-| *exceeded its CPU budget* (mục 23). | Một lượt đọc chỉ dừng theo đồng hồ. | Dừng theo lượng chữ đã đọc. |
+| Chỉ thấy tối đa 10.000 spec. | IDE trả tối đa 10.000 file cho một mẫu tìm. | Hỏi theo từng phần, chia theo phần đầu tên file. |
+| Dừng ở ~2.000 spec trong nhiều phút. | IDE liệt kê từ index của nó, còn đang được lấp đầy sau khi mở dự án. | Liệt kê lại với khoảng cách tăng dần cho tới khi danh sách đứng yên, chỉ trong những lần gọi có thời gian. |
+| Plugin bị tắt lúc khởi động (*activation timed out after 5s*). | Tìm dự án và liệt kê file vượt 5 giây. | Mở task trước; khởi động không còn đọc dự án tới cùng. |
+| *exceeded its CPU budget* (tái hiện được khi nạp cache một mạch). | Một lần gọi làm quá nhiều việc. | Mỗi lần gọi đọc, nạp hoặc ghi một lượng có giới hạn. |
+| Plugin bị dừng vì vượt 256 MiB bộ nhớ. | Mỗi spec giữ riêng chữ của từng step; cây gửi mọi spec và scenario; lưu danh mục thành một chuỗi JSON. | Step dùng chung chỉ giữ một lần (10 KB → 2,6 KB mỗi spec trên máy 64 bit); cây gửi theo từng thư mục khi mở; danh mục ghi thành 64 file nhỏ. |
+| Mở file không có màu, plugin bị dừng (*timed out after 500ms*). | Index step/tag được dựng lại từ 100.000 spec trong một câu hỏi của trình soạn thảo. | Step và tag của spec được đếm dần khi file đến và đi. |
+| Cả plugin đứng trong một task dài nhiều phút. | Đọc một mạch. | Đọc từng lượt ngắn: theo các lần IDE tự gọi indexer, theo cửa sổ Gauge khi đang mở, và các task 1,5 giây; không chạy khi người dùng đang gõ. |
+| Mỗi lần khởi động lại đọc lại cả dự án. | IDE chỉ giữ 64 KiB cho một giá trị lưu trữ. | Cache trong thư mục riêng của plugin do IDE cấp (`host::fs::plugin_dir`); file không đổi (kích thước, thời gian sửa) không đọc lại. |
+| Máy thử hết bộ nhớ, tiến trình `gauge` bị hệ điều hành dừng. | Plugin khởi động `gauge daemon --lsp` để hỏi runner; Gauge nạp mọi spec: 3,4 GB với 20.000 spec, hơn 10 GB với 100.000. | Dự án trên 10.000 file không hỏi runner; step được đọc từ file mã nguồn. |
 
-Kết quả đo ở đây (máy thử Linux):
+Thứ tự đọc: concept và file cài đặt step trước (ít file, mọi kiểm tra cần tới), spec sau; thư mục người dùng mở trong cửa sổ Gauge được đọc trước phần còn lại. Sau 5 phút plugin thôi tự đọc: phần còn lại được đọc khi mở file hay thư mục, hoặc khi bấm Refresh hay dùng Find Usages; dòng trạng thái của cửa sổ Gauge nói còn bao nhiêu file.
 
-- **20.502 spec**: đủ 20.502 spec, 82.004 scenario sau 28 giây kể từ lúc mở dự án; plugin không bị dừng; mở một spec có màu (`huge-project-20500.png`).
-- **100.002 spec**: plugin không còn bị tắt lúc khởi động. Sau 15 phút, index của chính IDE mới có 59.391 trong 100.002 file và cửa sổ Gauge còn hiện 2.048 spec; lần chạy đó không có thao tác nào để plugin đọc tiếp, nên **chưa xác nhận được là đọc xong 100.000 spec**.
+Kết quả đo trong cửa sổ thật (máy thử Linux, cảnh D22):
 
-Giới hạn không thuộc plugin: IDE chỉ lập index điều hướng của plugin cho 20.000 file và báo *Plugin navigation indexing incomplete* với dự án lớn hơn. Plugin dùng danh mục của riêng nó cho việc tới định nghĩa, tìm nơi dùng và báo lỗi, nên các việc đó không dừng ở 20.000 file.
+| Dự án | Lần mở đầu | Mở lại (từ cache) |
+| --- | --- | --- |
+| 20.502 spec, 82.004 scenario | đủ sau 14 giây | 2 giây |
+| 100.002 spec, 400.004 scenario | đủ sau 43–56 giây (ba lần chạy), 16/16 kiểm tra | 26–30 giây |
+| 100.002 spec, 1.000.004 scenario | đủ sau 150 giây | đủ sau 20 giây, nhưng chạm ngưỡng bộ nhớ |
 
+Giới hạn còn lại, nói thẳng:
+
+- **Bộ nhớ**: IDE cho plugin 256 MiB. Một triệu scenario nằm đúng ở ngưỡng đó. Gần ngưỡng (200 MiB) plugin thôi nạp thêm và ghi rõ ở dòng trạng thái, thay vì bị IDE dừng. Các lần chạy với một triệu scenario trên máy thử không ổn định (máy thử hết bộ nhớ), nên mức này chưa được coi là đã kiểm chứng.
+- Cửa sổ Gauge hiện tối đa 5.000 spec của một thư mục; mind map vẽ 3.000 spec đầu.
+- Index *plugin navigation* của chính IDE dừng ở 20.000 file và báo bằng thông báo; plugin không phụ thuộc vào nó.
+
+![100.002 spec](huge-project-100000.png)
+![Cây theo thư mục](huge-project-tree.png)
+
+## 25. Preview không phủ hết cửa sổ (ảnh người dùng gửi)
+
+Ảnh: trang preview chỉ phủ khoảng 91 % chiều rộng và chiều cao khung, phần còn lại trắng. 0,91 = 1/1,1, đúng bằng tỉ lệ khi IDE được zoom 110 %.
+
+Thử trong cửa sổ thật trên Linux (cảnh D23): mở preview ở 100 %, ở 110 % (đặt trong settings rồi khởi động lại), và đổi zoom khi preview đang mở. Cả ba lần trang phủ kín khung: **không tái hiện được trên Linux**. Trang của plugin không tự đặt kích thước hay zoom; khung do IDE đặt 100 % × 100 %. Vì vậy nguyên nhân nhiều khả năng nằm ở cách webview của macOS zoom khung con, chưa kiểm chứng được ở đây.
+
+## 26. Giới hạn thời gian cho các lệnh test
+
+Yêu cầu: các lệnh test phải có timeout, không chạy quá lâu.
+
+- `integration/desktop/run.js`: một cảnh dừng sau 8 phút (`SCENE_MIN`), cả lần chạy sau 40 phút, 12 phút khi chạy một cảnh với `ONLY` (`LIMIT_MIN`); hết giờ thì in `TIMED OUT` kèm tên cảnh, dừng mọi tiến trình con và thoát với mã 3.
+- Cảnh D22 chờ tối đa 300 giây, bằng giới hạn 5 phút của chính plugin.
+- `tools/test-report.js`: mỗi bộ test có số phút riêng (10; integration 20; desktop 45), hết giờ thì bị dừng và ghi là hỏng (`REPORT_LIMIT_MIN` đổi cho mọi bộ).
