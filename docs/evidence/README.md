@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 174/174 điều kiểm tra đạt.
+**Kết quả:** 183/183 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -109,6 +109,13 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![P2 bước 3](P2-3-dong-12.png)
 
+4. **Thao tác:** Bảng 12 dòng đang mở: kéo mép phải của tiêu đề cột đầu sang phải 90px, rồi kéo hẹp lại còn 50px; chọn dòng khác; bấm đúp vào mép.
+   - ✅ Khung bảng hiện đúng 5 dòng, các dòng còn lại cuộn trong bảng
+   - ✅ Kéo sang phải: cột rộng thêm 90px, ô dữ liệu rộng theo
+   - ✅ Kéo sang trái: cột hẹp hơn cả nội dung (50px), chữ bị cắt bằng …
+   - ✅ Chọn dòng khác (trang vẽ lại) thì cột vẫn giữ độ rộng
+   - ✅ Bấm đúp vào mép: cột về độ rộng theo nội dung
+
 ## P3. Tìm một dòng theo giá trị
 
 *Kỳ vọng của người dùng:* Bảng dài: gõ vài chữ để còn lại các dòng cần xem, bấm vào là step đổi theo.
@@ -185,7 +192,9 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 *Kỳ vọng của người dùng:* Chạy với đúng dòng dữ liệu đang chọn; bấm là tới dòng tương ứng trong file.
 
-1. **Thao tác:** Bấm **▶ Chạy dòng 5**, rồi ▶ của scenario `Tính phí giao hàng`.
+1. **Thao tác:** Bấm **▶ Chạy dòng 5**, ▶ của scenario `Tính phí giao hàng`, rồi ▶ ở thanh trên cùng.
+   - ✅ Cạnh dòng dữ liệu chỉ có một nút chạy: dòng đang chọn (không còn nút All)
+   - ✅ ▶ ở thanh trên cùng chạy cả spec với mọi dòng (không có --table-rows)
    - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
    - ✅ Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
    - ✅ Plugin chạy đúng scenario (dòng 24 của file) với dòng dữ liệu 5
@@ -204,6 +213,8 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Preview hiện step mới, đã điền giá trị
    - ✅ Vẫn ở dòng 5
    - ✅ Step mới chưa có implementation nên được đánh dấu
+   - ✅ Tear down là một khối riêng có khung, nằm ngoài khối của scenario cuối
+   - ✅ Các step chạy trước mỗi scenario cũng là một khối riêng
 
    ![P9 bước 1](P9-1-dang-sua.png)
 
