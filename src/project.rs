@@ -30,6 +30,11 @@ const FIND_LIMIT: u32 = 10_000;
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// The catalog of a large project is kept in this many files of the plugin's own folder.
+const SHARDS: u32 = 64;
+/// How long a project is read without being asked: after that, what is left is read when
+/// it is needed (a file or a folder is opened) or asked for (Refresh, Find Usages).
+pub const READ_LIMIT: Duration = Duration::from_secs(300);
 /// A project of more files than this is large: what goes through all of them is kept out
 /// of the calls that answer the editor.
 const LARGE: usize = 5000;
@@ -560,6 +565,12 @@ pub struct GaugeProject {
     /// When the files are listed again, and how many lists in a row did not grow.
     /// What the specifications use, kept up as they come and go: see [`Tally`].
     tally: Tally,
+    /// The files of the cache that differ from the catalog, one bit each: see [`SHARDS`].
+    dirty: u64,
+    /// The files of the cache that are not taken in yet.
+    loading: Vec<u32>,
+    /// Since when the project is read: see [`READ_LIMIT`].
+    since: Option<Instant>,
     relist: Option<(Instant, u32)>,
     /// The list of files being asked for, part by part.
     listing: Option<Listing>,
@@ -594,6 +605,9 @@ impl GaugeProject {
             modified: false,
             work: 0,
             tally: Tally::default(),
+            dirty: 0,
+            loading: Vec::new(),
+            since: None,
             relist: None,
             listing: None,
             growing: false,
@@ -705,8 +719,15 @@ impl GaugeProject {
         if let Ok(Some(stored)) = host::storage::get(&self.libraries_key()) {
             self.libraries = serde_json::from_str(&stored).unwrap_or_default();
         }
-        let Ok(Some(stored)) = host::storage::get(&self.storage_key()) else { return };
-        let Ok(stored) = serde_json::from_str::<Stored>(&stored) else { return };
+        let stored = host::storage::get(&self.storage_key()).ok().flatten();
+        let Some(stored) = stored.and_then(|s| serde_json::from_str::<Stored>(&s).ok()) else {
+            // A large project is kept in files: they are taken in piece by piece, see `pump`.
+            let meta = self.cache_file("meta").and_then(|file| host::fs::read_file(&file).ok());
+            if meta.is_some_and(|meta| meta == self.cache_meta()) {
+                self.loading = (0..SHARDS).rev().collect();
+            }
+            return;
+        };
         if stored.version == STORAGE_VERSION && stored.key == self.config.key() {
             self.files = stored.files;
             self.tally = Tally::default();
@@ -721,9 +742,11 @@ impl GaugeProject {
         // The IDE keeps 64 KiB for one value: the catalog of a large project does not fit,
         // and writing it out would take memory the plugin has no room for.
         if self.files.len() > STORED_FILES {
+            // Kept in files instead: see `flush`.
             self.modified = false;
             return;
         }
+        self.dirty = 0;
         let stored =
             Stored { version: STORAGE_VERSION, key: self.config.key(), files: std::mem::take(&mut self.files) };
         if let Ok(json) = serde_json::to_string(&stored) {
@@ -733,9 +756,89 @@ impl GaugeProject {
         self.modified = false;
     }
 
+    /// The file of the plugin's own folder that keeps part `name` of the catalog.
+    fn cache_file(&self, name: &str) -> Option<String> {
+        let dir = host::fs::plugin_dir().ok()?;
+        Some(format!("{}/catalog-{:016x}-{name}.json", dir.trim_end_matches('/'), hash(&self.root())))
+    }
+
+    /// What tells that the files of the cache are of this project as it is configured.
+    fn cache_meta(&self) -> String {
+        format!("{STORAGE_VERSION}\n{}", self.config.key())
+    }
+
+    /// Takes in one file of the cache. What it says of a file holds until the file is
+    /// looked at: one that changed since is read again, one that is gone leaves.
+    fn load_shard(&mut self, shard: u32) {
+        let Some(file) = self.cache_file(&format!("{shard:02}")) else { return };
+        let Ok(text) = host::fs::read_file(&file) else { return };
+        self.work += text.len() as u64;
+        let Ok(entries) = serde_json::from_str::<BTreeMap<String, Entry>>(&text) else { return };
+        for (rel, entry) in entries {
+            if self.config.kind_of(&rel).is_some() && !self.files.contains_key(&rel) {
+                self.tally.count(&entry.facts, true);
+                self.files.insert(rel, entry);
+            }
+        }
+        self.index.replace(None);
+    }
+
+    /// Writes the parts of the catalog that changed to the cache, one at least and more
+    /// while there is time. A large project is read once: the next session starts from here.
+    fn flush(&mut self, deadline: Instant) {
+        if self.dirty == 0 || self.files.len() <= STORED_FILES {
+            return;
+        }
+        let Some(meta) = self.cache_file("meta") else { return };
+        if host::fs::write_file(&meta, &self.cache_meta()).is_err() {
+            self.dirty = 0;
+            return;
+        }
+        loop {
+            let shard = self.dirty.trailing_zeros();
+            let part: BTreeMap<&String, &Entry> = self.files.iter().filter(|(rel, _)| shard_of(rel) == shard).collect();
+            if let (Some(file), Ok(json)) = (self.cache_file(&format!("{shard:02}")), serde_json::to_string(&part)) {
+                self.work += json.len() as u64;
+                let _ = host::fs::write_file(&file, &json);
+            }
+            self.dirty &= !(1 << shard);
+            if self.dirty == 0 || Instant::now() >= deadline {
+                break;
+            }
+        }
+    }
+
+    /// Whether the time to read the project by itself is over with files left: see
+    /// [`READ_LIMIT`].
+    pub fn is_paused(&self) -> bool {
+        !(self.listed && self.queue.is_empty()) && self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT)
+    }
+
+    /// Reads on for another [`READ_LIMIT`]: the user asked for the whole project.
+    pub fn resume(&mut self) {
+        self.since = Some(Instant::now());
+    }
+
+    /// Reads the files of a folder that are not read yet before the others, until `deadline`.
+    pub fn read_folder(&mut self, project: &Project, dir: &str, deadline: Instant) {
+        let (inside, others): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut self.queue).into_iter().partition(|rel| paths::is_within(dir, rel));
+        self.queue = others;
+        for rel in inside {
+            if Instant::now() >= deadline {
+                self.queue.push(rel);
+            } else {
+                self.refresh(project, &rel, false);
+            }
+        }
+    }
+
     /// Forgets everything and reads the project again.
     pub fn reset(&mut self) {
         self.files.clear();
+        self.loading.clear();
+        self.dirty = 0;
+        self.since = None;
         self.tally = Tally::default();
         self.queue.clear();
         self.csv.clear();
@@ -758,6 +861,7 @@ impl GaugeProject {
 
     /// Looks at the project again for files that changed without the plugin being told.
     pub fn recheck(&mut self) {
+        self.since = None;
         self.listed = false;
     }
 
@@ -770,6 +874,24 @@ impl GaugeProject {
         // Listing a large project again is too much for a call that has to answer the editor
         // at once (the IDE stops a plugin that takes half a second there): it waits for a
         // call with time, see [`Self::wants_time`].
+        // What the last session knew is there first.
+        while let Some(shard) = self.loading.pop() {
+            self.load_shard(shard);
+            if self.loading.is_empty() {
+                self.complete = true;
+            } else if Instant::now() >= deadline {
+                return false;
+            }
+        }
+        // Read by itself for a limited time only: the rest waits until it is needed.
+        if self.is_paused() {
+            self.relist = None;
+            self.flush(Instant::now());
+            return false;
+        }
+        if self.since.is_some_and(|since| since.elapsed() >= READ_LIMIT) {
+            self.relist = None;
+        }
         let roomy = deadline.saturating_duration_since(Instant::now()) >= Duration::from_millis(100);
         let large = self.files.len() > LARGE;
         if self.relist_is_due() && (roomy || !large) {
@@ -789,7 +911,7 @@ impl GaugeProject {
                 }
             }
             if Instant::now() >= deadline {
-                return self.finish();
+                return self.finish(deadline);
             }
         }
         // The IDE gives a call a budget of processor work as well as of time, and counts it in
@@ -804,7 +926,7 @@ impl GaugeProject {
                 break;
             }
         }
-        self.finish()
+        self.finish(deadline)
     }
 
     fn relist_is_due(&self) -> bool {
@@ -816,7 +938,7 @@ impl GaugeProject {
         self.files.len() > LARGE && (self.relist_is_due() || (!self.listed && self.growing))
     }
 
-    fn finish(&mut self) -> bool {
+    fn finish(&mut self, deadline: Instant) -> bool {
         if !self.queue.is_empty() {
             return false;
         }
@@ -824,11 +946,13 @@ impl GaugeProject {
         if self.modified {
             self.save();
         }
+        self.flush(deadline);
         true
     }
 
     /// Starts finding the files to look at: where, and with which extension.
     fn begin_list(&mut self, project: &Project) {
+        self.since.get_or_insert_with(Instant::now);
         self.generation = project.generation().unwrap_or(0);
         let base = if self.prefix.is_empty() { String::new() } else { format!("{}/", self.prefix) };
         let mut places = vec![(base.clone(), "spec".to_owned()), (base.clone(), "cpt".to_owned())];
@@ -918,6 +1042,11 @@ impl GaugeProject {
         // at a moment ago.
         let growing = std::mem::take(&mut self.growing);
         self.queue = if growing { new.into_iter().rev().collect() } else { listed.into_iter().rev().collect() };
+        // Read first what everything else is checked against: the concepts and the step
+        // implementations, a few files. The specifications follow (the last of the list
+        // is read first).
+        let config = &self.config;
+        self.queue.sort_by_key(|rel| config.kind_of(rel) != Some(Kind::Spec));
     }
 
     /// How many listed files are not looked at yet.
@@ -982,6 +1111,7 @@ impl GaugeProject {
     /// Puts a file in the catalog, in place of what was known of it.
     fn put(&mut self, rel: &str, entry: Entry) {
         self.tally.count(&entry.facts, true);
+        self.dirty |= 1 << shard_of(rel);
         // The index is of the concepts and the implementations: see `with_index`.
         let indexed = !matches!(entry.facts, Facts::Spec(_));
         let old = self.files.insert(rel.to_owned(), entry);
@@ -996,6 +1126,7 @@ impl GaugeProject {
     /// Takes a file out of the catalog.
     fn take(&mut self, rel: &str) -> bool {
         let Some(old) = self.files.remove(rel) else { return false };
+        self.dirty |= 1 << shard_of(rel);
         self.tally.count(&old.facts, false);
         if !matches!(old.facts, Facts::Spec(_)) {
             self.index.replace(None);
@@ -1612,6 +1743,15 @@ impl Tally {
     }
 }
 
+fn hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The file of the cache that keeps what is known of `rel`.
+fn shard_of(rel: &str) -> u32 {
+    (hash(rel) % u64::from(SHARDS)) as u32
+}
+
 /// A list of files in the making: the patterns left to ask for (folder, extension, how the
 /// file names begin) and the files found so far, relative to the Gauge project.
 struct Listing {
@@ -1769,7 +1909,8 @@ mod tests {
         assert!(!gauge.pump(&host, far()), "the first call must stop before the end");
         let after_one = gauge.file_count();
         assert!(
-            after_one >= 1 && (after_one as u64) * (big.len() as u64) <= PUMP_WORK + big.len() as u64,
+            // The concept and the step file, a few bytes, are read first.
+            after_one >= 1 && (after_one as u64 - 2) * (big.len() as u64) <= PUMP_WORK + big.len() as u64,
             "{after_one} files"
         );
         let mut calls = 1;
@@ -1841,6 +1982,65 @@ mod tests {
             peak >> 20
         );
         println!("for 100000: about {} MiB, peak {} MiB", (per(all) * 100_000) >> 20, (per(peak) * 100_000) >> 20);
+    }
+
+    #[test]
+    fn a_large_project_starts_from_the_cache_of_the_last_session() {
+        let mock = MockHost::install();
+        project(&mock);
+        for n in 0..STORED_FILES + 200 {
+            let text = format!("# Bill {n}\ntags: t{}\n\n## Pay {n}\n* Open \"https://example.org\"\n", n % 7);
+            mock.add_file(&format!("specs/m{}/TC_{n:05}.spec", n % 9), &text);
+        }
+        let count = {
+            let mut workspace = Workspace::default();
+            let located = workspace.locate("/project/specs/search.spec").unwrap();
+            let (host, gauge) = (located.host, located.gauge);
+            // The concepts and the implementations are read before the specifications.
+            while gauge.file_count() < 2 {
+                assert!(!gauge.pump(&host, Instant::now()));
+            }
+            assert!(gauge.is_defined("Open {}") && gauge.specs().count() == 0, "the step files are read first");
+            while !gauge.pump(&host, far()) {}
+            assert_eq!(gauge.dirty, 0, "all of it is written");
+            gauge.file_count()
+        };
+        // The next session: everything is known before a file of the project is read.
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        assert_eq!(gauge.loading.len(), SHARDS as usize);
+        while !gauge.loading.is_empty() {
+            gauge.pump(&host, Instant::now());
+        }
+        assert_eq!(gauge.file_count(), count);
+        assert!(gauge.is_complete() && gauge.tags().contains(&"t3".to_owned()));
+        // Looked at again, nothing is lost or doubled (a file whose size and time are the
+        // known ones is not read again: the test host has no times, the desktop suite shows it).
+        while !gauge.pump(&host, far()) {}
+        assert_eq!(gauge.file_count(), count);
+    }
+
+    #[test]
+    fn stops_reading_by_itself_after_the_limit() {
+        let mock = MockHost::install();
+        project(&mock);
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        assert!(!gauge.pump(&host, Instant::now()));
+        let known = gauge.file_count();
+        // Five minutes later, with files left.
+        gauge.since = Instant::now().checked_sub(READ_LIMIT);
+        assert!(gauge.is_paused());
+        assert!(!gauge.pump(&host, far()));
+        assert_eq!(gauge.file_count(), known, "nothing is read by itself any more");
+        // A folder the user opens is read, and asking for the whole project reads on.
+        gauge.read_folder(&host, "specs/concepts", far());
+        assert!(gauge.file_count() > known || gauge.pending() == 0);
+        gauge.resume();
+        while !gauge.pump(&host, far()) {}
+        assert!(gauge.is_complete() && !gauge.is_paused());
     }
 
     /// Patterns as the IDE reads them, as far as [`find_all`] writes them: `**/`, `*`, a class

@@ -1016,7 +1016,7 @@ async function hugeProject(s) {
     bad = await trouble();
     status = await counted();
     if (process.env.HUGE_LOG) console.log(`  ${Math.round((Date.now() - started) / 1000)} s: ${status || "no count yet"}${bad ? ` — ${bad}` : ""}`);
-    if (bad || (status.startsWith(`${total} `) && !/reading/i.test(status))) break;
+    if (bad || (status.startsWith(`${total} `) && !/reading|not read/i.test(status))) break;
   }
   const took = Math.round((Date.now() - started) / 1000);
   await step(
@@ -1024,7 +1024,7 @@ async function hugeProject(s) {
     `open a project of ${total} specifications in 50 folders (names \`TC_00000.spec\` to \`TC_${String(COUNT - 1).padStart(5, "0")}.spec\`) and open the **Gauge** tool window; wait for the plugin to read the project (${took} s here)`,
     [
       ["the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled", bad === "", bad],
-      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * PER}`.split(",")[0]) && !/reading/i.test(status), status || "no count"],
+      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * PER}`.split(",")[0]) && !/reading|not read/i.test(status), status || "no count"],
     ],
     "huge-project",
   );
@@ -1057,7 +1057,83 @@ async function hugeProject(s) {
   const coloured = await count(s, ".cm-content .cm-line span[class]");
   const after = await trouble();
   await step(s, "open one of the specifications", [["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`]], "huge-project-file");
+  // The next session starts from what this one read: the plugin keeps it in its own folder.
+  await sleep(4000);
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "huge-shop", 90000);
+  await s.clickText("Trust Project").catch(() => {});
+  const again = Date.now();
+  await openPane(s, "specs").catch(() => {});
+  let second = "";
+  while (Date.now() - again < 120000) {
+    await sleep(2000);
+    second = await counted();
+    if (process.env.HUGE_LOG) console.log(`  again ${Math.round((Date.now() - again) / 1000)} s: ${second || "no count yet"}`);
+    if (second.startsWith(`${total} `)) break;
+  }
+  const secondTook = Math.round((Date.now() - again) / 1000);
+  const late = await trouble();
+  await step(
+    s,
+    `close the IDE, start it again on the same project and open the Gauge tool window (${secondTook} s here until the count is whole)`,
+    [[`all ${total} specifications are there within a minute, from the cache of the session before, and the plugin runs`, second.startsWith(`${total} `) && secondTook <= 60 && late === "", `${secondTook} s: ${second}; ${late}`]],
+    "huge-project-again",
+  );
   return s;
+}
+
+/** D23: the pages of the plugin when the IDE is zoomed (View › Appearance › Zoom IDE). */
+async function zoomed(s) {
+  heading(
+    "D23",
+    "The preview in a zoomed IDE",
+    "A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and opens the preview. The page has to fill its tool window, as at 100 %.",
+  );
+  const measure = async () => {
+    const frame = await s.run("const f = [...document.querySelectorAll('iframe')].find((f) => f.src.includes('web/preview/') && f.getBoundingClientRect().width > 0); const r = f.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), window.devicePixelRatio, window.innerWidth];");
+    const page = await inPage(s, "preview", () => s.run("return [window.innerWidth, window.innerHeight, window.devicePixelRatio, Math.round(document.body.getBoundingClientRect().width), Math.round(document.body.getBoundingClientRect().height)];"));
+    return { frame, page };
+  };
+  const open = async () => {
+    await openFile(s, ["specs", "account"], "login.spec");
+    await sleep(1500);
+    if (!(await onScreen(s, pane("preview-panel")))) await s.click('button[aria-label="Gauge: Preview Specification"]');
+    await until("the preview", () => onScreen(s, pane("preview-panel")), 15000);
+    await sleep(2500);
+  };
+  await open();
+  const plain = await measure();
+  await step(s, "open a specification and its preview at 100 %", [["the page is as large as its frame", Math.abs(plain.page[0] - plain.frame[0]) <= 2 && Math.abs(plain.page[1] - plain.frame[1]) <= 2, JSON.stringify(plain)]], "zoom-100");
+  const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
+  await s.end();
+  const kept = fs.readFileSync(settings, "utf8");
+  fs.writeFileSync(settings, /^\[appearance\]$/m.test(kept) ? kept.replace(/^\[appearance\]$/m, "[appearance]\nzoom = 110") : `${kept.trimEnd()}\n\n[appearance]\nzoom = 110\n`);
+  try {
+    s = await launch();
+    await s.clickText("Trust Project").catch(() => {});
+    await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+    await sleep(3000);
+    await open();
+    const big = await measure();
+    // Either the page is laid out in the frame's own pixels, or zoomed like the window: it fills the frame in both.
+    const fills = Math.abs(big.page[0] * (big.page[2] / big.frame[2]) - big.frame[0]) <= 3 || Math.abs(big.page[0] - big.frame[0]) <= 3;
+    await step(s, "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again", [["the page still fills its frame", fills, JSON.stringify(big)]], "zoom-110");
+    // Zoomed while the page is open: out twice (Alt+Shift+-), to 90 %.
+    const editor = await s.run("const r = document.querySelector('.cm-content').getBoundingClientRect(); return [Math.round(r.left + 300), Math.round(r.top + 200)];");
+    await s.clickAt(editor[0], editor[1]);
+    await s.chord(KEY.alt, KEY.shift, "-");
+    await sleep(1500);
+    await s.chord(KEY.alt, KEY.shift, "-");
+    await sleep(3000);
+    const out = await measure();
+    const still = Math.abs(out.page[0] * (out.page[2] / out.frame[2]) - out.frame[0]) <= 3 || Math.abs(out.page[0] - out.frame[0]) <= 3;
+    await step(s, "with the preview open, zoom the IDE out twice (Alt+Shift+-)", [["the page fills the frame, which is larger now", still && out.frame[3] > big.frame[3], JSON.stringify(out)]], "zoom-changed");
+  } finally {
+    await s.end().catch(() => {});
+    fs.writeFileSync(settings, kept);
+  }
+  return launch();
 }
 
 async function main() {
@@ -1980,6 +2056,7 @@ async function main() {
     if (!ONLY || ONLY === "format") s = await reformat(s);
     // ------------------------------------------------------------ D22
     if (!ONLY || ONLY === "huge") s = await hugeProject(s);
+    if (!ONLY || ONLY === "zoom") s = await zoomed(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
