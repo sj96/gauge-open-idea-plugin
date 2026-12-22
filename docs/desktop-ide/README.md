@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**191/191 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
+**192/192 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -570,7 +570,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 247, 359, 279**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 357, 330, 247**
 
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
@@ -708,6 +708,7 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
+- ✅ its step that nobody wrote is underlined, and the steps the project implements are not
 
 ![A project of 20,000 specifications](84-huge-project-file.png)
 
