@@ -1023,6 +1023,8 @@ async function hugeProject(s) {
       for (let k = 0; k < MORE; k++) text += `* bước số ${(i * 7 + j * 13 + k * 31) % 200} của cửa hàng với "giá trị ${i}" và "${j}"\n`;
       text += "\n";
     }
+    // The file the scene opens has a step nobody wrote: the one problem of the file.
+    if (i === 7) text = `${text.trimEnd()}\n* bước chưa ai viết\n`;
     const dir = path.join(root, "specs", `module-${String(i % 50).padStart(2, "0")}`);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `TC_${String(i).padStart(5, "0")}.spec`), text);
@@ -1096,7 +1098,22 @@ async function hugeProject(s) {
   await until("the colours", async () => (await count(s, ".cm-content .cm-line span[class]")) > 8, 20000).catch(() => {});
   const coloured = await count(s, ".cm-content .cm-line span[class]");
   const after = await trouble();
-  await step(s, "open one of the specifications", [["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`]], "huge-project-file");
+  // Steps are checked in a project of any size: the step nobody wrote is underlined, the
+  // steps the project implements are not.
+  const waved = () => s.run("return [...document.querySelectorAll('.cm-content .cm-line')].filter((l) => l.querySelector('.cm-lintRange, [class*=cm-lintRange]')).map((l) => l.textContent);");
+  const wavedSince = Date.now();
+  await until("the problem of the file", async () => (await waved()).some((l) => l.includes("bước chưa ai viết")), Number(process.env.HUGE_PROBLEM_WAIT ?? 60) * 1000).catch(() => {});
+  const waves = await waved();
+  if (process.env.HUGE_LOG) console.log(`  the problem of the file: ${Math.round((Date.now() - wavedSince) / 1000)} s after its colours, ${Math.round((Date.now() - started) / 1000)} s after the project opened: ${JSON.stringify(waves).slice(0, 120)}`);
+  await step(
+    s,
+    "open one of the specifications",
+    [
+      ["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`],
+      ["its step that nobody wrote is underlined, and the steps the project implements are not", waves.some((l) => l.includes("bước chưa ai viết")) && !waves.some((l) => /^\* (chờ|bấm)/.test(l)), JSON.stringify(waves).slice(0, 200)],
+    ],
+    "huge-project-file",
+  );
   // The mind map of such a project: its first specifications by folder; their scenarios are
   // read from the files when the map is asked for, not kept for the whole project.
   await openPane(s, "mindmap").catch(() => {});

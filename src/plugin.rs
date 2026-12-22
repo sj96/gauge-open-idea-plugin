@@ -291,6 +291,9 @@ impl Gauge {
             // The jars as Maven left them; without Maven, what was known of them stays.
             let jars = job.as_mut().and_then(|job| job.jars.take());
             let mut problem = job.and_then(|job| job.build_problem);
+            // Problems were held back for this answer: they are shown now, also when the
+            // runner has nothing the sources do not have.
+            let waited = !located.gauge.runner_asked;
             let changed = match outcome {
                 Outcome::Answered(answer, classpath) => {
                     let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
@@ -304,14 +307,13 @@ impl Gauge {
                         read = Self::read_libraries_of(&mut located);
                     }
                     let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath, jars);
-                    located.gauge.set_runner(facts) || read
+                    located.gauge.set_runner(facts) || read || waited
                 }
                 other => {
                     if let Outcome::Failed(why) = other {
                         problem = Some(problem.map_or(why.clone(), |build| format!("{build} {why}")));
                     }
                     // What was known stays; problems are no longer held back for an answer.
-                    let waited = !located.gauge.runner_asked;
                     let read = match jars {
                         // The jars were read even though the runner did not answer.
                         Some(jars) => {
@@ -2381,6 +2383,137 @@ mod tests {
         assert_eq!(targets[0].0, "specs");
         assert!(targets.iter().any(|(rel, _)| rel == "specs/module-3"), "every folder");
         assert!(targets.iter().any(|(rel, _)| rel == "specs/module-0/TC_00000.spec"));
+    }
+
+    /// The same project at every size the plugin changes its ways at (the catalog kept in
+    /// storage or in files, the tree whole or folder by folder, scenarios kept or read when
+    /// asked for, the list of files in one answer or in parts): the answers are the same.
+    fn answers_at_size(specs: usize) {
+        let (host, mut plugin) = project();
+        let text = |n: usize| {
+            format!(
+                "# Bill {n}\ntags: team-{}\n\n## Pay {n}\ntags: TC-{n}\n* Sign in as \"a\"\n* Open \"home\" page\n\n## Refund {n}\n* Sign in as \"b\"\n",
+                n % 4
+            )
+        };
+        for n in 0..specs {
+            host.add_file(&format!("specs/module-{}/TC_{n:05}.spec", n % 4), &text(n));
+        }
+        host.add_file("specs/sign.cpt", "# Sign in as <name>\n* Open \"login\" page\n");
+        plugin.workspace = Workspace::default();
+        let last = specs - 1;
+        let rel = format!("specs/module-{}/TC_{last:05}.spec", last % 4);
+        let path = format!("/project/{rel}");
+        // The last specification, with a step nothing implements.
+        let mine = format!("{}* Nobody wrote this\n", text(last));
+        host.add_file(&rel, &mine);
+        let doc = document(&path, &mine);
+        plugin.settle(&doc.path);
+        let at = format!("{specs} specifications");
+
+        // The editor: the one problem, the concept behind a step, its usages counted.
+        let problems = plugin.diagnostics(&doc);
+        assert_eq!(problems.len(), 1, "{at}: {problems:?}");
+        assert_eq!(problems[0].range.start.line, 10, "{at}");
+        let found = plugin.definition(&doc, Position::new(5, 6));
+        assert!(found.iter().any(|l| l.path.ends_with("specs/sign.cpt")), "{at}: {found:?}");
+        let gauge = plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
+        assert!(gauge.is_complete(), "{at}");
+        assert_eq!(gauge.usage_count("Sign in as {}"), specs, "{at}");
+        assert_eq!(gauge.files_using("Sign in as {}").len(), specs, "{at}");
+        // (login.spec of the project uses it once, the concept once.)
+        assert_eq!(gauge.usage_count("Open {} page"), specs + 2, "{at}");
+        assert_eq!(gauge.usage_count("Nobody wrote this"), 1, "{at}");
+
+        // The run: the scenarios of the file and their lines, the whole project counted.
+        let one = run::catalog(&gauge, &[rel.clone()]);
+        assert_eq!(one.specs.len(), 1, "{at}");
+        let scenarios = one.specs[0].scenarios.clone().unwrap_or_else(|| (one.read.unwrap())(&path));
+        assert_eq!(scenarios, [(format!("Pay {last}"), 3), (format!("Refund {last}"), 8)], "{at}");
+        assert_eq!(run::catalog(&gauge, &[]).specs.len(), specs + 1, "{at}");
+        drop(gauge);
+
+        // The tool window: every specification counted, the last one reached with its scenarios.
+        let tree = |plugin: &mut Gauge| loop {
+            let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+            if !view.status.as_deref().unwrap_or_default().contains("reading") {
+                let Body::Tree(items) = view.body else { panic!("a tree") };
+                break (items, view.status.unwrap());
+            }
+        };
+        let (mut items, status) = tree(&mut plugin);
+        let counted = format!("{} specifications, {} scenarios", specs + 1, specs * 2 + 2);
+        assert!(status.starts_with(&counted), "{at}: {status}");
+        for label in [format!("module-{}", last % 4), format!("Bill {last}")] {
+            let item = items.iter().find(|i| i.label.starts_with(&label)).unwrap_or_else(|| panic!("{at}: {label}"));
+            if item.expandable && !item.expanded {
+                let key = item.key.clone();
+                plugin.handle(SPECS_VIEW, ViewEvent::Expand(key), &host.invocation()).unwrap();
+                items = tree(&mut plugin).0;
+            }
+        }
+        let spec = items.iter().find(|i| i.label.starts_with(&format!("Bill {last}"))).unwrap().key.clone();
+        let under: Vec<&str> =
+            items.iter().filter(|i| i.parent.as_deref() == Some(spec.as_str())).map(|i| i.label.as_str()).collect();
+        assert_eq!(under, [format!("Pay {last}"), format!("Refund {last}")], "{at}");
+
+        // The mind map: what it draws has its scenarios and tags, what it leaves out is counted.
+        let map = plugin.mindmap_model(&host.invocation()).unwrap();
+        let drawn = map["projects"][0]["specs"].as_array().unwrap();
+        assert_eq!(drawn.len(), (specs + 1).min(MINDMAP_SPECS), "{at}");
+        assert_eq!(map["left"], (specs + 1).saturating_sub(MINDMAP_SPECS), "{at}");
+        assert!(drawn.iter().all(|s| s["scenarios"].as_array().unwrap().len() == 2), "{at}");
+        assert!(
+            drawn.iter().filter(|s| s["name"] != "Login").all(|s| s["tags"][0].as_str().unwrap().starts_with("team-")),
+            "{at}"
+        );
+
+        // The tools of an assistant.
+        let listed = plugin.call("gauge_list_specs", "{}", &host.invocation()).unwrap();
+        assert!(listed.contains("\"name\": \"Login\""), "{at}");
+
+        // Typing: a scenario more in the last file is counted at once, and found by a run.
+        let more = format!("{mine}\n## Cancel {last}\n* Sign in as \"c\"\n");
+        let doc = document(&path, &more);
+        assert_eq!(plugin.diagnostics(&doc).len(), 1, "{at}");
+        let (_, status) = tree(&mut plugin);
+        let counted = format!("{} specifications, {} scenarios", specs + 1, specs * 2 + 3);
+        assert!(status.starts_with(&counted), "{at}: {status}");
+        let gauge = plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
+        assert_eq!(gauge.usage_count("Sign in as {}"), specs, "{at}: a file counts once");
+    }
+
+    #[test]
+    fn answers_the_same_in_a_small_project() {
+        for specs in [1, 3, 40] {
+            answers_at_size(specs);
+        }
+    }
+
+    #[test]
+    fn answers_the_same_around_a_thousand_files() {
+        // The catalog moves from the IDE's storage into files of its own; the list of files
+        // is asked for again before a runner is started.
+        for specs in [990, 999, 1005] {
+            answers_at_size(specs);
+        }
+    }
+
+    #[test]
+    fn answers_the_same_around_two_thousand_specifications() {
+        // The tool window goes from the whole tree to folder by folder.
+        for specs in [1997, 2003] {
+            answers_at_size(specs);
+        }
+    }
+
+    #[test]
+    fn answers_the_same_around_three_thousand_specifications() {
+        // The scenarios of a specification are kept up to here, and read when asked for after;
+        // the mind map draws this many.
+        for specs in [2995, 3004, 3600] {
+            answers_at_size(specs);
+        }
     }
 
     #[test]

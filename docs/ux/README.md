@@ -539,3 +539,19 @@ Bộ đọc dòng phải cho đúng kết quả của parser: test `reads_a_spec
 Đánh giá lại ở góc nhìn người dùng (ảnh `docs/desktop-ide/`, cảnh D22): mở thư mục trong cây thấy spec trong 5 s; mở một spec thấy đủ scenario của nó (đọc từ file lúc đó); mở file có màu; mind map của dự án 100.000 spec vẽ trong khoảng 2,5 s và ghi rõ chỉ vẽ 3.000 spec đầu; không có thông báo plugin bị dừng.
 
 Chưa làm / giới hạn: "Concept is never used" chỉ hiện khi cả dự án đã đọc xong (trước đó chưa biết chắc); 20 s còn lại của lần đầu chủ yếu là chờ IDE điền index file của chính nó; văn bản của file đang gõ vẫn được phân tích hai lần mỗi lần đổi; số đo chỉ trên Linux.
+
+## 29. Đúng ở mọi cỡ dự án
+
+Yêu cầu: plugin phải hoạt động đúng ở mọi trường hợp, dự án lớn hay nhỏ.
+
+Plugin đổi cách làm ở bốn ngưỡng, nên lỗi dễ nằm ở hai bên mỗi ngưỡng: 1.000 file (cache chuyển từ storage của IDE sang file riêng; danh sách file phải đứng yên trước khi hỏi runner), 2.000 spec (cây gửi theo thư mục), 3.000 spec (scenario không còn giữ sẵn mà đọc khi cần; mind map vẽ tới đây), 10.000 file (IDE cắt câu trả lời, danh sách hỏi theo phần; không hỏi runner).
+
+Cùng một loạt câu hỏi ở mỗi cỡ (test `answers_the_same_…` trong `src/plugin.rs`, các cỡ 1, 3, 40, 990, 999, 1.005, 1.997, 2.003, 2.995, 3.004, 3.600 spec): file cuối có đúng một lỗi (step chưa ai viết), Ctrl+click tới concept, số lần dùng của step, scenario và dòng của chúng khi chạy một file, số đếm và đường tới scenario của spec cuối trong cây, mind map có đủ scenario và tag cho mọi spec được vẽ và đếm đúng phần bỏ ra, gõ thêm một scenario thì số đếm tăng ngay.
+
+Trong cửa sổ OpenIDEA thật (cảnh D22, 18 kiểm tra) ở 2.500, 3.500, 12.000, 20.500 và 100.000 spec; dự án nhỏ (4 spec) là toàn bộ các cảnh còn lại. Trên 10.000 file chỉ kiểm được trong cửa sổ thật, vì host giả của SDK không hiểu mẫu `[!…]` và `{a,b}`.
+
+Lỗi tìm thấy nhờ việc này: ở 2.500 và 3.500 spec, step chưa có implementation **không được gạch chân** trong file mở lúc runner của Gauge còn đang được hỏi, nếu sau đó runner không có step nào ngoài mã nguồn — plugin chỉ báo lại các lỗi đang chờ khi câu trả lời của runner *thêm* gì đó. Chờ 240 s vẫn không hiện; phải sửa file mới thấy. Lỗi có từ 0.7.0, lộ ra ở cỡ này vì runner trả lời chậm (nó đọc mọi spec). Sau khi sửa: gạch chân xuất hiện 8 s sau khi file có màu. Dự án trên 10.000 file không bị (không hỏi runner), dự án nhỏ ít gặp (runner trả lời trước khi mở file).
+
+Hai sửa đổi của bộ test: bấm lại trong cây Project tính lại vị trí dòng (runner giờ được hỏi sớm hơn và tạo `logs`, `gauge_bin` làm các dòng dịch đi); dòng log `SLF4J: Failed to load class` của runner không còn bị coi là test hỏng.
+
+Giới hạn: chưa có máy Windows/macOS để chạy các cảnh này; cỡ giữa 3.600 và 12.000 spec chỉ được kiểm ở 3.500 và 12.000.
