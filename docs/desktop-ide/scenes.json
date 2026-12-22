@@ -348,7 +348,7 @@
   "pictures": [
    {
     "file": "67-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 357, 330, 247"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 218, 438, 299"
    }
   ]
  },
@@ -434,7 +434,7 @@
   "pictures": [
    {
     "file": "81-huge-project.png",
-    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)"
+    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
     "file": "82-huge-project-folder.png",
@@ -454,6 +454,35 @@
    },
    {
     "file": "86-huge-project-again.png",
+    "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
+   }
+  ]
+ },
+ {
+  "title": "D24 A project of 2,500 specifications",
+  "pictures": [
+   {
+    "file": "87-mid-project.png",
+    "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
+   },
+   {
+    "file": "88-mid-project-folder.png",
+    "did": "in the Gauge tool window, open the folder `module-07` (double click)"
+   },
+   {
+    "file": "89-mid-project-spec.png",
+    "did": "open the first specification of the folder (double click)"
+   },
+   {
+    "file": "90-mid-project-file.png",
+    "did": "open one of the specifications"
+   },
+   {
+    "file": "91-mid-project-map.png",
+    "did": "open the **Gauge Mind Map** tool window"
+   },
+   {
+    "file": "92-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]

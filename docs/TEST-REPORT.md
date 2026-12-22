@@ -1,28 +1,109 @@
 # Test report
 
-**✅ All passed** — 575/575 checks in 5 suites.
+**❌ Not all passed** — 581/590 checks in 5 suites.
 
-Plugin 0.9.2 · commit `6f7cc01` + 29 uncommitted file(s) · 2026-12-22 19:07 UTC
+Plugin 0.9.2 · commit `b69e743` + 51 uncommitted file(s) · 2026-12-22 20:13 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 147 | 0 | 5s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 525s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 192 | 0 | 1126s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 159 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 543s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 186 | 9 | 1290s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `8cab950` (plugin 0.9.2). Source changed: 6 files changed, 158 insertions(+), 8 deletions(-).
+Compared with commit `6f7cc01` (plugin 0.9.2). Source changed: 10 files changed, 527 insertions(+), 77 deletions(-).
 
-**➕ New tests (5)**
+**❌ Passed before, fail now (7)**
 
-- Unit tests — Answers the same in a small project
-- Unit tests — Answers the same around a thousand files
-- Unit tests — Answers the same around two thousand specifications
-- Unit tests — Answers the same around three thousand specifications
+- Desktop: the plugin in OpenIDEA's window — The gutter has ▶ for the specification and for its 2 scenarios
+- Desktop: the plugin in OpenIDEA's window — the implementation of the step opens, at its line
+- Desktop: the plugin in OpenIDEA's window — the test tree has one test for each of those runs, named with its row
+- Desktop: the plugin in OpenIDEA's window — its totals are Gauge's: 3 passed, 1 failed
+- Desktop: the plugin in OpenIDEA's window — the line of dashes is underlined as a warning
+- Desktop: the plugin in OpenIDEA's window — no other line is
+- Desktop: the plugin in OpenIDEA's window — *More actions…* opens the list of actions
+
+**➕ New tests (16)**
+
+- Unit tests — A concept nothing uses is not faded
+- Unit tests — Every concept has one lens also one nothing uses
+- Unit tests — A file without a run configuration of its own is run by the shared one
+- Unit tests — A run the ide has no configuration for says what to do
+- Unit tests — A question of the editor reads a piece and the text once
+- Unit tests — Shows the problems held back once the runner answers nothing new
+- Unit tests — The runner of a very large project is not asked
+- Unit tests — Keeps the text of a step once
+- Unit tests — Lists again while the ide fills its index
+- Unit tests — Makes the graph of the concepts once for a file
+- Unit tests — Stops reading when memory is short
+- Unit tests — Writes the cache only in calls with time
+- Desktop: the plugin in OpenIDEA's window — The button of the preview shows its icon
+- Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- Desktop: the plugin in OpenIDEA's window — no daemon of Gauge runs for this project: its steps are read from the source files
+- Desktop: the plugin in OpenIDEA's window — D24: the scene stopped
+
+**➖ Tests removed (1)**
+
 - Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined, and the steps the project implements are not
+
+## Failures
+
+### Desktop: the plugin in OpenIDEA's window › D3 A specification in the editor › The gutter has ▶ for the specification and for its 2 scenarios
+
+```
+got: 
+```
+
+### Desktop: the plugin in OpenIDEA's window › D14 Colours of specifications and concepts › the implementation of the step opens, at its line
+
+```
+got: ["Error_Message.spec",""]
+```
+
+### Desktop: the plugin in OpenIDEA's window › D14 Colours of specifications and concepts › the file has its colours
+
+```
+got: 0 coloured pieces
+```
+
+### Desktop: the plugin in OpenIDEA's window › D15 A data table of a scenario › the test tree has one test for each of those runs, named with its row
+
+```
+got: Run · Gauge: greeting.spec · No test results · No tests · Failed Step: The greeting reads <words> · Specification: specs/account/greeting.spec:12 · Error Message: java.lang.AssertionError: greeting: expected Good bye, zed but was Hello, zed · Stacktrace: · java.lang.AssertionError: greeting: expecte
+```
+
+### Desktop: the plugin in OpenIDEA's window › D15 A data table of a scenario › its totals are Gauge's: 3 passed, 1 failed
+
+```
+got: Run · Gauge: greeting.spec · No test results · No tests · Failed Step: The greeting reads <words> · Specification: specs/account/greeting.spec:12 · Error Message: java.lang.AssertionError: greeting: expected Good bye, zed but was Hello, zed · Stacktrace: · java.lang.AssertionError: greeting: expecte
+```
+
+### Desktop: the plugin in OpenIDEA's window › D18 Dashes where a tear down was meant › the line of dashes is underlined as a warning
+
+```
+got: [["# Dashes",false],["",false],["## A customer signs in",false],["",false],["* Sign in as \"Binh\"",false],["* The greeting reads \"Hello, Binh\"",false],["---",false],["* Sign out",false],["",false]]
+```
+
+### Desktop: the plugin in OpenIDEA's window › D18 Dashes where a tear down was meant › no other line is
+
+```
+got: []
+```
+
+### Desktop: the plugin in OpenIDEA's window › D19 The popup of a cell in the table of a step › *More actions…* opens the list of actions
+
+```
+got: ecs
+```
+
+### Desktop: the plugin in OpenIDEA's window › D24 A project of 2,500 specifications › D24: the scene stopped
+
+```
+got: no [data-toolwindow="project"] with "manifest.json" after 60000 ms
+```
 
 ## Unit tests
 
@@ -33,8 +114,8 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | console | 6 | 0 |
 | editor › actions | 3 | 0 |
 | editor › completion | 4 | 0 |
-| editor › diagnostics | 4 | 0 |
-| editor › features | 4 | 0 |
+| editor › diagnostics | 6 | 0 |
+| editor › features | 5 | 0 |
 | editor › index | 3 | 0 |
 | editor › syntax | 4 | 0 |
 | gauge › format | 12 | 0 |
@@ -46,9 +127,9 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | jar | 3 | 0 |
 | libs | 6 | 0 |
 | paths | 2 | 0 |
-| plugin | 22 | 0 |
+| plugin | 27 | 0 |
 | preview | 5 | 0 |
-| project | 14 | 0 |
+| project | 18 | 0 |
 | run | 2 | 0 |
 | runner | 5 | 0 |
 | shown | 2 | 0 |
@@ -65,21 +146,21 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
-- ✅ Completion offers steps concepts and columns
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Format lays a specification out like gauge format
+- ✅ Code is coloured with kinds the default schemes colour
+- ✅ Completion offers steps concepts and columns
 - ✅ Files open in the plugins languages
-- ✅ Hover definition markers and links
 - ✅ Structure and folds
+- ✅ Hover definition markers and links
 - ✅ Run buttons lenses and quick fixes
 - ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
+- ✅ Commands reveal the tool windows
 - ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
-- ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
@@ -94,32 +175,32 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
-- ✅ The preview tool window follows the focused editor
-- ✅ The plugin stays within the ides limits
 - ✅ Ai agents read the project over mcp
+- ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
+- ✅ The plugin stays within the ides limits
 
 **gauge**
 
 - ✅ A row chosen in the preview is the only row gauge runs
-- ✅ The test tree of a real run agrees with gauges reports
 - ✅ A scenario with its own data table is one test for each row
+- ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **languages**
 
-- ✅ Javascript steps of a package and of a shared folder
-- ✅ Go steps of a package of another module
 - ✅ Python steps of a shared folder
+- ✅ Go steps of a package of another module
+- ✅ Javascript steps of a package and of a shared folder
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
 - ✅ The runner is asked in the background when a specification is opened
-- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -162,7 +243,7 @@ Open the **Gauge** tool window and press ▶ **Run all** without reopening the p
 
 - ✅ The file opens in the code editor (code is the default mode)
 - ✅ The text has at least 4 different colours (headings, tags and keywords, parameters, values)
-- ✅ The gutter has ▶ for the specification and for its 2 scenarios
+- ❌ The gutter has ▶ for the specification and for its 2 scenarios
 - ✅ Steps carry an implementation marker in the gutter
 - ✅ Run and Debug are offered above headings
 - ✅ `.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree
@@ -184,6 +265,7 @@ Hold **Ctrl** and click the file name in `table: customers.csv` (line 4 of the s
 
 **D4 Preview mode**
 
+- ✅ The button of the preview shows its icon
 - ✅ The preview opens beside the code, on the same file
 - ✅ It shows the 2 scenarios of the file
 - ✅ Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)
@@ -492,12 +574,12 @@ Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separa
 - ✅ every step bullet has one colour, every quoted parameter another
 - ✅ the whole step is the link, its parameters included
 - ✅ the whole step is the link, not a word of the parameter
-- ✅ the implementation of the step opens, at its line
+- ❌ the implementation of the step opens, at its line
 - ✅ every concept heading has the same colour, the unused ones too
 - ✅ one lens per concept: `Used in N files` or `No usages`, never a count beside it
 - ✅ the whole step is the link
 - ✅ the parameter alone is the link: it leads to the heading that declares it
-- ✅ the file has its colours
+- ❌ the file has its colours
 - ✅ the file has its colours
 
 open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it
@@ -547,8 +629,8 @@ leave the IDE alone for 6 minutes, then open another specification
 - ✅ › moves it to row 2: zed
 - ✅ the scenario without a table has no row bar and reads as written
 - ✅ Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
-- ✅ the test tree has one test for each of those runs, named with its row
-- ✅ its totals are Gauge's: 3 passed, 1 failed
+- ❌ the test tree has one test for each of those runs, named with its row
+- ❌ its totals are Gauge's: 3 passed, 1 failed
 - ✅ it is the row of zed, with the message of the runner
 
 open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading
@@ -604,14 +686,14 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 357, 330, 247
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 232, 201, 246
 
 ![D17 The preview follows the typing](desktop-ide/67-preview-follows-typing.png)
 
 **D18 Dashes where a tear down was meant**
 
-- ✅ the line of dashes is underlined as a warning
-- ✅ no other line is
+- ❌ the line of dashes is underlined as a warning
+- ❌ no other line is
 - ✅ the IDE offers *Make this line the tear down (___)*
 - ✅ the line is `___`, as long as the dashes were
 - ✅ nothing is underlined any more
@@ -634,7 +716,7 @@ choose it, then open the preview
 - ✅ a popup says what is wrong with `<col>`
 - ✅ the popup is at the line of that cell (at most 12 px from it), not at the text of the step three lines above
 - ✅ the popup is still there when the pointer is in it
-- ✅ *More actions…* opens the list of actions
+- ❌ *More actions…* opens the list of actions
 
 open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named
 
@@ -702,11 +784,12 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 - ✅ it has its colours, and the plugin is still running
-- ✅ its step that nobody wrote is underlined, and the steps the project implements are not
+- ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- ✅ no daemon of Gauge runs for this project: its steps are read from the source files
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)
+open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
 ![D22 A project of 20,000 specifications](desktop-ide/81-huge-project.png)
 
@@ -729,6 +812,10 @@ open the **Gauge Mind Map** tool window
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
 ![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-again.png)
+
+**D24 A project of 2,500 specifications**
+
+- ❌ D24: the scene stopped
 
 ## Pages: preview and mind map
 
