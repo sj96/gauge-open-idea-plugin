@@ -1336,8 +1336,6 @@ struct Again {
 impl Again {
     /// A call asked for and not come after this long is asked for again.
     const LOST: Duration = Duration::from_secs(3);
-    /// What such a call waits for the answer of a runner, in milliseconds.
-    const PAUSE: u32 = 120;
     /// No more calls than this in a row: asking a runner ends by itself long before.
     const MOST: u32 = 4000;
 }
@@ -1555,7 +1553,6 @@ impl Plugin for Gauge {
     fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
         let mut refresh = false;
         let mut follow = false;
-        let mut waited = false;
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
@@ -1591,10 +1588,7 @@ impl Plugin for Gauge {
                     self.again = Again::default();
                 }
                 // The call the plugin asked for.
-                Event::WatchedFilesChanged(_) => {
-                    self.again.asked = None;
-                    waited = true;
-                }
+                Event::WatchedFilesChanged(_) => self.again.asked = None,
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
                 other => {
                     if other.run_exited().is_some() {
@@ -1609,9 +1603,11 @@ impl Plugin for Gauge {
         if !follow {
             self.read_backlog();
         }
-        // A call that came only to look for the answer of a runner waits a moment for it:
-        // that is the pace of these calls.
-        self.ask_runners(if waited && events.len() == 1 { Again::PAUSE } else { 0 });
+        // (Never waiting for a runner here: a question of the editor that comes meanwhile
+        // has 50 ms for its answer, and what misses them is not asked again — the run
+        // markers of the gutter, the colours of a file. The pace of the calls the plugin
+        // asks for is the IDE's own, which gathers changes of files for a moment.)
+        self.ask_runners(0);
         self.call_again();
         if refresh {
             views_changed();

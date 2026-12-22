@@ -1019,7 +1019,8 @@ async function hugeProject(s, mid = false) {
     "A project of 20,000 specifications",
     "A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.",
   );
-  const root = path.join(WORK, "huge-shop");
+  const NAME = mid ? "mid-shop" : "huge-shop";
+  const root = path.join(WORK, NAME);
   const COUNT = mid ? 2500 : Number(process.env.HUGE ?? 20500);
   const shot = (name) => (mid ? name.replace("huge-project", "mid-project") : name);
   fs.rmSync(root, { recursive: true, force: true });
@@ -1041,7 +1042,7 @@ async function hugeProject(s, mid = false) {
   const total = COUNT + fs.readdirSync(path.join(root, "specs")).filter((f) => f.endsWith(".spec")).length;
   await s.end();
   s = await Session.start(DRIVER, APP, [root]);
-  await s.wait("body", "huge-shop", 120000);
+  await s.wait("body", NAME, 120000);
   await s.clickText("Trust Project").catch(() => {});
   await s.wait('[data-toolwindow="project"]', "manifest.json", 60000);
   const started = Date.now();
@@ -1150,7 +1151,7 @@ async function hugeProject(s, mid = false) {
   await sleep(4000);
   await s.end();
   s = await Session.start(DRIVER, APP, [root]);
-  await s.wait("body", "huge-shop", 90000);
+  await s.wait("body", NAME, 90000);
   await s.clickText("Trust Project").catch(() => {});
   const again = Date.now();
   await openPane(s, "specs").catch(() => {});
