@@ -321,5 +321,137 @@
     "did": "choose the failed test"
    }
   ]
+ },
+ {
+  "title": "D16 A new line under an indented table",
+  "pictures": [
+   {
+    "file": "63-typing-enter.png",
+    "did": "open `typing.spec`, put the caret at the end of the last row of the table and press **Enter**"
+   },
+   {
+    "file": "64-typing-shift-tab.png",
+    "did": "press **Shift+Tab**, type a step (`* Sign out`) and press **Enter**"
+   },
+   {
+    "file": "65-typing-backspace-default.png",
+    "did": "the same new line, and **Backspace** instead, with the IDE's settings as installed"
+   },
+   {
+    "file": "66-typing-backspace-nearest.png",
+    "did": "set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace**"
+   }
+  ]
+ },
+ {
+  "title": "D17 The preview follows the typing",
+  "pictures": [
+   {
+    "file": "67-preview-follows-typing.png",
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 279, 224, 104"
+   }
+  ]
+ },
+ {
+  "title": "D18 Dashes where a tear down was meant",
+  "pictures": [
+   {
+    "file": "68-dashes-warning.png",
+    "did": "open `dashes.spec`, whose last scenario ends with `---` and one more step"
+   },
+   {
+    "file": "69-dashes-quick-fix.png",
+    "did": "put the caret on the line and press **Alt+Enter**"
+   },
+   {
+    "file": "70-dashes-fixed.png",
+    "did": "choose it, then open the preview"
+   }
+  ]
+ },
+ {
+  "title": "D19 The popup of a cell in the table of a step",
+  "pictures": [
+   {
+    "file": "71-table-hover-popup.png",
+    "did": "open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named"
+   },
+   {
+    "file": "72-table-hover-actions.png",
+    "did": "move the pointer from the cell into the popup and press **More actions…**"
+   }
+  ]
+ },
+ {
+  "title": "D20 A table of one to five rows from a few keys",
+  "pictures": [
+   {
+    "file": "73-table-snippets-list.png",
+    "did": "in an empty line of `rows.spec`, type `table`"
+   },
+   {
+    "file": "74-table-snippets-three-rows.png",
+    "did": "type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`"
+   }
+  ]
+ },
+ {
+  "title": "D21 Reformat Code",
+  "pictures": [
+   {
+    "file": "75-reformat-not-chosen.png",
+    "did": "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing"
+   },
+   {
+    "file": "76-format-own-shortcut.png",
+    "did": "press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*"
+   },
+   {
+    "file": "77-reformat-chosen.png",
+    "did": "choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**"
+   }
+  ]
+ },
+ {
+  "title": "D23 The preview in a zoomed IDE",
+  "pictures": [
+   {
+    "file": "78-zoom-100.png",
+    "did": "open a specification and its preview at 100 %"
+   },
+   {
+    "file": "79-zoom-110.png",
+    "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
+   },
+   {
+    "file": "80-zoom-changed.png",
+    "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
+   }
+  ]
+ },
+ {
+  "title": "D22 A project of 20,000 specifications",
+  "pictures": [
+   {
+    "file": "81-huge-project.png",
+    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (9 s here)"
+   },
+   {
+    "file": "82-huge-project-folder.png",
+    "did": "in the Gauge tool window, open the folder `module-07` (double click)"
+   },
+   {
+    "file": "83-huge-project-spec.png",
+    "did": "open the first specification of the folder (double click)"
+   },
+   {
+    "file": "84-huge-project-file.png",
+    "did": "open one of the specifications"
+   },
+   {
+    "file": "85-huge-project-again.png",
+    "did": "close the IDE, start it again on the same project and open the Gauge tool window (4 s here until the count is whole)"
+   }
+  ]
  }
 ]
