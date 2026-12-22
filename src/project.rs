@@ -22,6 +22,10 @@ use std::time::{Duration, Instant};
 const MAX_FILE_BYTES: u64 = 2 << 20;
 /// Most files of one kind a project is searched for.
 const MAX_FILES: u32 = 10_000;
+/// How much one call of [`GaugeProject::pump`] reads at most: bytes of text, with each file
+/// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
+const PUMP_WORK: u64 = 768 * 1024;
+const FILE_WORK: u64 = 512;
 /// `manifest.json` files looked at when searching an IDE project for Gauge projects.
 const MAX_MANIFESTS: u32 = 64;
 const STORAGE_VERSION: u32 = 1;
@@ -461,6 +465,8 @@ pub struct GaugeProject {
     complete: bool,
     /// The facts differ from what storage holds.
     modified: bool,
+    /// Text read and files looked at so far, in bytes: see [`PUMP_WORK`].
+    work: u64,
     index: RefCell<Option<Index>>,
     /// Column names of CSV data files, with the size and time they were read at.
     csv: HashMap<String, (u64, Option<u64>, Vec<String>)>,
@@ -488,6 +494,7 @@ impl GaugeProject {
             listed: false,
             complete: false,
             modified: false,
+            work: 0,
             index: RefCell::new(None),
             csv: HashMap::new(),
             generation: 0,
@@ -648,9 +655,15 @@ impl GaugeProject {
                 return self.finish();
             }
         }
+        // The IDE gives a call a budget of processor work as well as of time, and counts it in
+        // instructions, not in seconds: on a fast machine, or when most files come from the
+        // file cache, a second of reading is more work than a call may do, and the IDE stops
+        // the plugin ("exceeded its CPU budget"). So a call also stops after a fixed amount of
+        // text, whatever the clock says; the caller goes on with the next call.
+        let start = self.work;
         while let Some(rel) = self.queue.pop() {
             self.refresh(project, &rel, false);
-            if Instant::now() >= deadline {
+            if Instant::now() >= deadline || self.work - start >= PUMP_WORK {
                 break;
             }
         }
@@ -717,6 +730,7 @@ impl GaugeProject {
             self.forget(rel);
             return;
         };
+        self.work += FILE_WORK;
         let path = self.host_path(rel);
         let Ok(stat) = project.stat(&path) else {
             self.forget(rel);
@@ -736,6 +750,7 @@ impl GaugeProject {
         }
         match project.read_file(&path) {
             Ok(text) => {
+                self.work += text.len() as u64;
                 let facts = facts(kind, &text, self.config.options());
                 self.store(rel, Entry { size: stat.size, modified: stat.modified, facts });
             }
@@ -1397,6 +1412,35 @@ mod tests {
         assert_eq!(config.kind_of("src/a.js"), None);
         assert!(config.reads_concepts_of("concepts/a.cpt") && config.reads_concepts_of("specs/a.cpt"));
         assert!(!config.reads_concepts_of("other/a.cpt"));
+    }
+
+    #[test]
+    fn one_call_reads_a_bounded_amount_whatever_the_clock_says() {
+        // 60 files of 50 KB with a deadline a minute away: a machine that reads them all in
+        // one call would do more work than the IDE lets a call do.
+        let mock = MockHost::install();
+        project(&mock);
+        let big = format!("# Big\n\n## One\n{}", "* Open \"https://example.com\"\n".repeat(1700));
+        for n in 0..60 {
+            mock.add_file(&format!("specs/big/s{n}.spec"), &big);
+        }
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        assert!(!gauge.pump(&host, far()), "the first call must stop before the end");
+        let after_one = gauge.file_count();
+        assert!(
+            after_one >= 1 && (after_one as u64) * (big.len() as u64) <= PUMP_WORK + big.len() as u64,
+            "{after_one} files"
+        );
+        let mut calls = 1;
+        while !gauge.pump(&host, far()) {
+            calls += 1;
+            assert!(calls < 20);
+        }
+        assert!(gauge.is_complete());
+        assert_eq!(gauge.file_count(), 63);
+        assert!(calls >= 3, "{calls} calls");
     }
 
     #[test]

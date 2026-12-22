@@ -418,3 +418,13 @@ Nguyên nhân nằm ở IDE: *Reformat Code* chỉ gọi formatter của plugin 
 
 Cả ba bước (chưa chọn → IDE từ chối; phím riêng → format; đã chọn → Ctrl+Alt+L format) đều kiểm ở D21. Bước "đã chọn" ghi thẳng vào file settings như cửa sổ Settings sẽ ghi, không bấm qua giao diện Settings.
 
+## 23. "activation exceeded its CPU budget" (báo từ Windows)
+
+Người dùng gửi ảnh Notifications: *Plugin "Gauge" crashed — activation exceeded its CPU budget (5000000000 fuel per call)*, ba lần liên tiếp rồi plugin bị tắt; kèm *Plugin navigation indexing incomplete*.
+
+IDE giới hạn mỗi lần gọi plugin theo hai thứ: thời gian, và "fuel" — số lệnh máy ảo đã chạy (5 tỉ mỗi lần gọi; ×12 khi plugin mở một task và được nạp lại mỗi lần task báo tiến độ). Lúc khởi động, plugin đọc dự án trong một lượt dài tới 1,5 giây **trước khi** mở task, và lượt đó chỉ dừng theo đồng hồ. Trên máy nhanh, hoặc khi file đã nằm trong cache của hệ điều hành, 1,5 giây toàn là phân tích cú pháp và có thể vượt 5 tỉ lệnh; IDE dừng plugin, plugin khởi động lại, lặp lại đúng việc đó, và sau ba lần thì bị tắt.
+
+Sửa: mỗi lượt đọc dừng sau một lượng chữ cố định (768 KB, mỗi file tính thêm 512 byte) bất kể đồng hồ; phần còn lại đọc ở lượt sau, như vẫn làm khi hết thời gian. Bài `one_call_reads_a_bounded_amount_whatever_the_clock_says` kiểm: 60 file × 50 KB với hạn một phút thì lượt đầu dừng sớm và đọc xong sau vài lượt.
+
+Chưa kiểm được: không có máy Windows ở đây và không tái hiện được lỗi trên Linux (máy thử chậm hơn), nên nguyên nhân là suy ra từ mã của IDE và của plugin, chưa phải đo trực tiếp trên dự án của người dùng.
+
