@@ -377,3 +377,15 @@ Trước: spec có bảng dữ liệu thì nút ▶ ở thanh trên cùng bị �
 
 Sau (`run-buttons-after.png`): nút ▶ ở thanh trên cùng luôn có và luôn nghĩa là chạy cả spec (mọi dòng nếu có bảng); cạnh dòng dữ liệu chỉ còn **▶ Row N** cho dòng đang xem. Kiểm ở P8.
 
+## 19. Bảng dữ liệu trong preview: 5 dòng, cột kéo được
+
+Người dùng báo (kèm ảnh bảng 25 dòng): giao diện chỗ này tệ; khung bảng chỉ nên hiện tối đa 5 dòng; các bảng chưa đổi được độ rộng cột.
+
+| Người dùng muốn | Thao tác thật | Giao diện |
+| --- | --- | --- |
+| Vừa chọn dòng vừa thấy step bên dưới. | Mở **▸ All rows** ở bảng dài. | Khung bảng hiện 5 dòng (đo theo chiều cao dòng thật), còn lại cuộn trong bảng; dòng đang chọn tự cuộn vào khung. Trước đó khung cao cố định 178px, khoảng 6–7 dòng. |
+| Đọc hết một ô dài, hoặc thu cột ít quan trọng. | Kéo mép phải tiêu đề cột. | Cột rộng/hẹp theo chuột, hẹp hơn nội dung thì cắt bằng …; bấm đúp vào mép để về độ rộng theo nội dung. Độ rộng được giữ khi đổi dòng, lọc, hay nội dung vẽ lại. Áp dụng cho mọi bảng: bảng dữ liệu của spec, của scenario, bảng trong step, bảng của file CSV. |
+| Thanh công cụ không lộn xộn. | Thu hẹp cửa sổ. | Ô lọc nằm riêng một dòng ngay trên bảng (hiện khi bảng hơn 5 dòng); hai nút của dòng (mở/đóng bảng, ▶ Row N) luôn đi cùng nhau ở bên phải. |
+
+Ảnh: `table-five-rows-resized.png` (cột đầu đã kéo hẹp). Kiểm ở P2: đúng 5 dòng trong khung, kéo rộng 90px, kéo hẹp còn 50px, giữ độ rộng sau khi vẽ lại, bấm đúp trả về.
+

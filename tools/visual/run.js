@@ -95,6 +95,42 @@ async function preview(browser) {
     ["Dòng 12 tự cuộn vào khung của bảng", await page.locator("tr.sel").isVisible(), ""],
   ], "dong-12");
 
+  // Five rows in view, and columns as wide as the user makes them.
+  const inView = () => page.evaluate(() => {
+    const wrap = document.querySelector(".rowbar .tablewrap");
+    const box = wrap.getBoundingClientRect();
+    const head = wrap.querySelector("thead th").getBoundingClientRect().bottom;
+    return [...wrap.querySelectorAll("tbody tr")].filter((tr) => { const r = tr.getBoundingClientRect(); return r.top >= head - 1 && r.bottom <= box.bottom + 1; }).length;
+  });
+  const widthOf = (n) => page.evaluate((n) => Math.round(document.querySelectorAll(".rowbar thead th")[n].getBoundingClientRect().width), n);
+  const cellOf = (n) => page.evaluate((n) => Math.round(document.querySelector(".rowbar tbody tr").children[n].getBoundingClientRect().width), n);
+  const rowsInView = await inView();
+  const drag = async (n, by) => {
+    const g = await page.locator(".rowbar thead th").nth(n).locator(".grip").boundingBox();
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 + by, g.y + g.height / 2, { steps: 6 });
+    await page.mouse.up();
+  };
+  const w0 = await widthOf(1);
+  await drag(1, 90);
+  const wide = [await widthOf(1), await cellOf(1)];
+  await drag(1, -(w0 + 90 - 50));
+  const narrow = [await widthOf(1), await cellOf(1)];
+  await page.locator(".rowbar table.pick tbody tr.sel").click();
+  await page.keyboard.press("ArrowUp");
+  const kept = await widthOf(1);
+  await page.screenshot({ path: path.join(ROOT, "docs", "ux", "table-five-rows-resized.png") });
+  await page.locator(".rowbar thead th").nth(1).locator(".grip").dblclick();
+  const back = await widthOf(1);
+  await step(v, "Bảng 12 dòng đang mở: kéo mép phải của tiêu đề cột đầu sang phải 90px, rồi kéo hẹp lại còn 50px; chọn dòng khác; bấm đúp vào mép.", [
+    ["Khung bảng hiện đúng 5 dòng, các dòng còn lại cuộn trong bảng", rowsInView === 5, String(rowsInView)],
+    ["Kéo sang phải: cột rộng thêm 90px, ô dữ liệu rộng theo", Math.abs(wide[0] - (w0 + 90)) <= 2 && wide[1] === wide[0], `${w0} → ${wide}`],
+    ["Kéo sang trái: cột hẹp hơn cả nội dung (50px), chữ bị cắt bằng …", Math.abs(narrow[0] - 50) <= 2 && narrow[1] === narrow[0], String(narrow)],
+    ["Chọn dòng khác (trang vẽ lại) thì cột vẫn giữ độ rộng", kept === narrow[0], String(kept)],
+    ["Bấm đúp vào mép: cột về độ rộng theo nội dung", Math.abs(back - w0) <= 2, `${back} / ${w0}`],
+  ]);
+
   scenario("P3", "Tìm một dòng theo giá trị", "Bảng dài: gõ vài chữ để còn lại các dòng cần xem, bấm vào là step đổi theo.");
   await page.fill(".rowbar .filter", "gold");
   const shown = await page.locator("table.pick tbody tr").count();

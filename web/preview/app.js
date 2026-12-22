@@ -22,6 +22,7 @@
     concepts: false,
     opened: new Set(), // tables showing every row; the others show the chosen row only
     filters: new Map(), // data panel → filter text
+    widths: new Map(), // table and column → the width the user gave it, in px
     message: "",
   };
 
@@ -168,6 +169,12 @@
   const tableEl = (data, options = {}) => {
     const { id, selected, onPick, scope, filter, special } = options;
     const rows = rowsOf(data);
+    // What the widths given to the columns of this table are kept under.
+    const key = options.key ?? id ?? `line:${data.line ?? data.path ?? ""}`;
+    const sized = (column) => {
+      const width = state.widths.get(`${key}:${column}`);
+      return width ? `width:${width}px;min-width:${width}px;max-width:${width}px` : null;
+    };
     const needle = (filter ?? "").trim().toLowerCase();
     const body = [];
     rows.forEach((cells, index) => {
@@ -184,7 +191,7 @@
           (data.headers ?? []).map((_, column) =>
             h(
               "td",
-              { class: onPick ? `c${column % 6}` : null, title: cells[column] ?? "", dataset: id ? { col: `${id}:${column}` } : null },
+              { class: onPick ? `c${column % 6}` : null, title: cells[column] ?? "", style: sized(column), dataset: id ? { col: `${id}:${column}` } : null },
               // An empty cell of a data table is said, as in the record and the steps.
               onPick && (cells[column] ?? "") === "" ? h("span", { class: "blankcell" }, t("empty")) : cellContent(cells[column] ?? "", scope, special),
             ),
@@ -194,7 +201,7 @@
     });
     const wrap = h(
       "div",
-      { class: `tablewrap${options.tall ? " tall" : ""}`, onscroll: (e) => edges(e.target.parentElement) },
+      { class: `tablewrap${options.tall ? " tall" : onPick ? " five" : ""}`, onscroll: (e) => edges(e.target.parentElement) },
       h(
         "table",
         { class: onPick ? "pick" : null },
@@ -206,7 +213,7 @@
             null,
             h("th", { class: "idx" }, "#"),
             (data.headers ?? []).map((name, column) =>
-              h("th", { class: onPick ? `c${column % 6}` : null, dataset: id ? { col: `${id}:${column}` } : null }, name),
+              h("th", { class: onPick ? `c${column % 6}` : null, style: sized(column), dataset: id ? { col: `${id}:${column}` } : null }, name, grip(key, column)),
             ),
           ),
         ),
@@ -218,6 +225,72 @@
     const edge = (side, by) =>
       h("button", { class: `edge ${side}`, tabIndex: -1, title: t("More columns"), onclick: () => wrap.scrollBy({ left: by * wrap.clientWidth * 0.7, behavior: "smooth" }) }, side === "right" ? "›" : "‹");
     return h("div", { class: "tablebox" }, wrap, edge("left", -1), edge("right", 1));
+  };
+
+  /**
+   * The right edge of a column heading: dragged, it gives the column a width; a double click
+   * gives the column back the width of its content.
+   */
+  const grip = (key, column) => {
+    const cells = (th) => [...th.closest("table").querySelectorAll(`tr > :nth-child(${th.cellIndex + 1})`)];
+    const set = (th, width) => {
+      for (const cell of cells(th)) cell.style.cssText = width ? `width:${width}px;min-width:${width}px;max-width:${width}px` : "";
+      edges(th.closest(".tablebox"));
+    };
+    return h("span", {
+      class: "grip",
+      title: t("Drag to resize the column; double-click to fit its content"),
+      onclick: (e) => e.stopPropagation(),
+      ondblclick: (e) => {
+        e.stopPropagation();
+        state.widths.delete(`${key}:${column}`);
+        set(e.target.parentElement, null);
+      },
+      onpointerdown: (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const grip = e.target;
+        const th = grip.parentElement;
+        const from = e.clientX;
+        const start = th.getBoundingClientRect().width;
+        grip.setPointerCapture(e.pointerId);
+        grip.classList.add("on");
+        const move = (m) => {
+          const width = Math.max(32, Math.round(start + m.clientX - from));
+          state.widths.set(`${key}:${column}`, width);
+          set(th, width);
+        };
+        const up = () => {
+          grip.classList.remove("on");
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", up);
+          grip.removeEventListener("pointercancel", up);
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", up);
+        grip.addEventListener("pointercancel", up);
+      },
+    });
+  };
+
+  /**
+   * A table to choose a row from shows five rows at most, the others by scrolling: it sits
+   * above the steps, which must stay in view. The chosen row is brought into view.
+   */
+  const fiveRows = (wrap) => {
+    const body = [...wrap.querySelectorAll("tbody tr")];
+    if (body.length > 5) {
+      const head = wrap.querySelector("thead").getBoundingClientRect().height;
+      const five = body[4].getBoundingClientRect().bottom - body[0].getBoundingClientRect().top;
+      wrap.style.maxHeight = `${Math.ceil(head + five)}px`;
+    }
+    const chosen = wrap.querySelector("tr.sel");
+    if (chosen) {
+      const head = wrap.querySelector("thead").offsetHeight;
+      if (chosen.offsetTop - head < wrap.scrollTop) wrap.scrollTop = chosen.offsetTop - head;
+      else if (chosen.offsetTop + chosen.offsetHeight > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = chosen.offsetTop + chosen.offsetHeight - wrap.clientHeight;
+    }
   };
 
   /** Marks the sides of a table that have columns out of sight. */
@@ -346,11 +419,15 @@
         rowNav(data, row, setRow, id),
         sourceEl(data),
         h("span", { class: "count", title: t("The specification runs once for each row.") }, count(data)),
-        h("span", { class: "spacer" }),
-        rows.length > 8 && !closed ? filterEl(id) : null,
-        h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
-        toggleEl(id, closed),
+        // The two buttons stay together at the right, on the line they fit on.
+        h(
+          "span",
+          { class: "ends" },
+          toggleEl(id, closed),
+          h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
+        ),
       ),
+      rows.length > 5 && !closed ? h("div", { class: "line" }, filterEl(id)) : null,
       closed
         ? record(data, row, id)
         : [
@@ -387,7 +464,7 @@
         sourceEl(data),
         h("span", { class: "count", title: hint }, count(data)),
         h("span", { class: "spacer" }),
-        rows.length > 8 && !closed ? filterEl(id) : null,
+        rows.length > 5 && !closed ? filterEl(id) : null,
         rowNav(data, row, setRow, id),
         toggleEl(id, closed),
       ),
@@ -422,7 +499,7 @@
     );
     let body;
     if (entry.error) body = h("div", { class: "more", style: "color: var(--danger)" }, entry.error);
-    else if (entry.kind === "table") body = [tableEl(entry, { tall: true }), truncated(entry)];
+    else if (entry.kind === "table") body = [tableEl(entry, { tall: true, key: `file:${value}` }), truncated(entry)];
     else
       body = [
         h("pre", { class: "file" }, entry.text),
@@ -484,7 +561,7 @@
       const inTable = h(
         "div",
         { class: "data" },
-        tableEl(step.table, { scope: state.show !== "names" ? scope : null, special: (value) => specialChip(value, `${path}:t:${value}`) }),
+        tableEl(step.table, { key: `step:${path}`, scope: state.show !== "names" ? scope : null, special: (value) => specialChip(value, `${path}:t:${value}`) }),
         truncated(step.table),
       );
       under.push(inTable, ...under.splice(before));
@@ -734,6 +811,7 @@
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
+    for (const wrap of root.querySelectorAll(".tablewrap.five")) fiveRows(wrap);
     for (const box of root.querySelectorAll(".tablebox")) edges(box);
     // The chosen row stays in sight inside its table.
     for (const chosen of root.querySelectorAll("tr.sel")) {

@@ -850,3 +850,45 @@ td.hot {
 .data.closed > .record {
   border-bottom: 0;
 }
+
+/* The right edge of a column heading is dragged to give the column a width. */
+thead th {
+  padding-right: 12px;
+}
+th .grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+th .grip::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+th:hover .grip::after {
+  background: var(--border);
+}
+th .grip:hover::after,
+th .grip.on::after {
+  background: var(--accent);
+}
+/* The filter of an open table does not push the buttons to a second line. */
+.rowbar .ends {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.rowbar .filter {
+  flex: 1 1 auto;
+  max-width: none;
+}
