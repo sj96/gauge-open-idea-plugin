@@ -5,6 +5,7 @@ pub mod format;
 pub mod impls;
 pub mod parse;
 pub mod props;
+pub mod scan;
 pub mod step;
 pub mod text;
 

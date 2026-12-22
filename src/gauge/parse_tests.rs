@@ -413,3 +413,20 @@ fn file_kind_by_extension() {
     assert_eq!(FileKind::of_path("/p/specs/a.CPT"), FileKind::Concept);
     assert_eq!(FileKind::of_path("readme.md"), FileKind::Spec);
 }
+
+/// For a profiler: `valgrind --tool=callgrind <test binary> parses_many --ignored`.
+#[test]
+#[ignore]
+fn parses_many() {
+    let mut text = "# Pay the bill 7\ntags: team-7, regression\n\n".to_owned();
+    for s in 0..10 {
+        text.push_str(&format!("## Case {s} of bill 7\ntags: TC-{}\n", 70 + s));
+        for k in 0..6 {
+            text.push_str(&format!("* Step number {k} of the shop with \"value 7\" and \"{s}\"\n"));
+        }
+        text.push('\n');
+    }
+    for _ in 0..300 {
+        std::hint::black_box(Document::parse(FileKind::Spec, &text, Options::default(), &NoFiles));
+    }
+}

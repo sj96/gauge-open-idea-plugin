@@ -503,3 +503,39 @@ Tìm thấy thêm khi chạy lại cả bộ kiểm thử sau các thay đổi c
 - Hai lỗi của chính bộ test: test màu còn chờ màu cũ của tên spec; cảnh D23 chạy sau cảnh dự án lớn nên không thấy dự án mẫu.
 
 Chưa làm: văn bản vẫn được phân tích hai lần mỗi khi đổi (một lần cho trình soạn thảo, một lần cho danh mục); số đo trong wasm chưa có, chỉ suy từ bản chạy thẳng.
+
+## 28. Tối ưu thời gian lập index, bộ nhớ và CPU
+
+Yêu cầu: tối ưu thời gian indexing (chỉ index cái thật sự cần), mức tiêu thụ bộ nhớ, mức tiêu thụ CPU.
+
+Kịch bản người dùng: mở dự án lớn và làm việc ngay với một vài file. Thứ họ cần ngay: màu, gợi ý step, step nào chưa có implementation, đi tới định nghĩa. Thứ họ chỉ cần khi nhìn vào: scenario của một spec trong cây, mind map, dòng của scenario khi chạy. Thứ cần cả dự án: Find Usages, "concept không được dùng", số đếm ở cửa sổ Gauge.
+
+Từ đó, nội dung được đọc theo ba mức:
+
+| Mức | Đọc gì | Khi nào | Phục vụ |
+| --- | --- | --- | --- |
+| 0 | Danh sách file; concept và step implementation | Ngay khi mở dự án, trước mọi spec | Kiểm tra step, gợi ý, đi tới định nghĩa — không còn chờ đọc xong các spec |
+| 1 | Của mỗi spec: tiêu đề, dòng, tag, số scenario, các step nó dùng | Đọc nền, theo từng dòng (không dựng cây cú pháp); file có thứ bộ đọc dòng không chắc (bảng, step nhiều dòng, tiêu đề gạch chân…) thì dùng parser | Số đếm, cây theo thư mục, Find Usages, lọc tag |
+| 2 | Scenario của spec (tên, dòng, tag, lỗi) | Khi được hiển thị: mở spec trong cây, mind map, chạy. Chỉ giữ cho 3.000 spec đầu và file đang mở | Cây, mind map, bảng kết quả chạy |
+
+Các thay đổi khác: cache ghi mỗi step một lần cho cả phần (số thay cho văn bản); danh sách file 100.000 spec hỏi IDE bằng 52 mẫu thay vì 135 (mỗi câu hỏi không bị cắt làm IDE duyệt mọi file của dự án, 0,1–0,3 s); sau khi danh sách đã đứng yên, một file thay đổi không còn làm hỏi lại cả danh sách (dự án lớn: một lần, sau một phút); cây của cửa sổ Gauge đếm theo thư mục một lần; bảng kết quả chạy tìm spec theo tiêu đề bằng chỉ mục.
+
+Đo trong cửa sổ OpenIDEA thật (cảnh D22, máy thử 4 nhân, bản debug của IDE), cùng một dự án 100.002 spec × 10 scenario × 4 step, bản trước (commit `36ea0b8`) và bản này. Bộ nhớ là bộ nhớ wasm của plugin, do một bản dựng riêng để đo ghi ra (không phát hành); CPU là thời gian xử lý của cả ứng dụng OpenIDEA (gồm phần của chính IDE, khoảng 15–17 s lúc khởi động), đọc từ `/proc`.
+
+| | Trước | Sau |
+| --- | --- | --- |
+| Đọc xong 1.000.004 scenario, lần đầu | 102 s | 42 s |
+| Lần mở sau (từ cache) | 78 s | 28 s |
+| Bộ nhớ của plugin | 191 MiB | 110 MiB |
+| Cache trên đĩa | 296 MB | 7,9 MB |
+| CPU của ứng dụng, lần đầu | 108,9 s | 54,9 s |
+| CPU của ứng dụng, lần mở sau | 90,8 s | 44,9 s |
+| Bộ nhớ của cả ứng dụng (RSS) lúc đọc xong | 769 MiB | 621 MiB |
+
+Với 100.002 spec × 4 scenario: 42 s → 24 s lần đầu, 26–30 s → 10–12 s lần mở sau. Đo trên bản chạy thẳng (20.000 spec × 10 scenario × 6 step): đọc dự án 3,67 s → 1,11 s; một file 115–160 µs bằng parser, 10 µs bằng bộ đọc dòng; vẽ cây 11,6 ms → 3,5 ms.
+
+Bộ đọc dòng phải cho đúng kết quả của parser: test `reads_a_specification_by_the_line_as_the_parser_does` so sánh hai cách trên các trường hợp viết tay, 30.000 file sinh ngẫu nhiên và các spec của chính repo (21 trong 27 file đọc được theo dòng, số còn lại chuyển sang parser).
+
+Đánh giá lại ở góc nhìn người dùng (ảnh `docs/desktop-ide/`, cảnh D22): mở thư mục trong cây thấy spec trong 5 s; mở một spec thấy đủ scenario của nó (đọc từ file lúc đó); mở file có màu; mind map của dự án 100.000 spec vẽ trong khoảng 2,5 s và ghi rõ chỉ vẽ 3.000 spec đầu; không có thông báo plugin bị dừng.
+
+Chưa làm / giới hạn: "Concept is never used" chỉ hiện khi cả dự án đã đọc xong (trước đó chưa biết chắc); 20 s còn lại của lần đầu chủ yếu là chờ IDE điền index file của chính nó; văn bản của file đang gõ vẫn được phân tích hai lần mỗi lần đổi; số đo chỉ trên Linux.

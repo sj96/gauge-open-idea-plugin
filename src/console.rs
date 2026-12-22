@@ -31,8 +31,10 @@ pub struct SpecEntry {
     pub heading: String,
     /// 0-based.
     pub line: u32,
-    /// Heading and 0-based line of each scenario.
-    pub scenarios: Vec<(String, u32)>,
+    /// Heading and 0-based line of each scenario. `None`: not read yet; a large project is
+    /// run without reading the scenarios of its hundred thousand specifications first, and
+    /// those of a specification are read when the output names it (see `Catalog::read`).
+    pub scenarios: Option<Vec<(String, u32)>>,
 }
 
 /// The specifications of the Gauge project a run is in.
@@ -41,6 +43,8 @@ pub struct Catalog {
     /// The directory `gauge` runs in: paths it prints are relative to it.
     pub root: String,
     pub specs: Vec<SpecEntry>,
+    /// Reads the scenarios of the specification in a file.
+    pub read: Option<fn(&str) -> Vec<(String, u32)>>,
 }
 
 /// The specification a stream is in: named in the output, its file known once it is clear.
@@ -77,6 +81,8 @@ struct Stream {
 #[derive(Default)]
 pub struct Console {
     catalog: Catalog,
+    /// Heading → the catalog entries with it.
+    headings: HashMap<String, Vec<usize>>,
     /// Whether the catalog was given: a run the IDE started by itself gets it at its first line.
     pub known: bool,
     pending: String,
@@ -127,12 +133,25 @@ fn runner(line: &str) -> (Option<u32>, &str) {
 
 impl Console {
     pub fn new(catalog: Catalog) -> Self {
-        Console { catalog, known: true, ..Console::default() }
+        let mut console = Console::default();
+        console.learn(catalog);
+        console
     }
 
     pub fn learn(&mut self, catalog: Catalog) {
+        self.headings.clear();
+        for (at, spec) in catalog.specs.iter().enumerate() {
+            self.headings.entry(spec.heading.clone()).or_default().push(at);
+        }
         self.catalog = catalog;
         self.known = true;
+    }
+
+    /// The scenarios of a catalog entry, read from its file where they were not given.
+    fn scenarios_of(&mut self, at: usize) -> &[(String, u32)] {
+        let read = self.catalog.read;
+        let entry = &mut self.catalog.specs[at];
+        entry.scenarios.get_or_insert_with(|| read.map(|read| read(&entry.file)).unwrap_or_default())
     }
 
     pub fn parse(&mut self, chunk: &str) -> Vec<PluginTestEvent> {
@@ -236,9 +255,17 @@ impl Console {
         if suite.announced {
             return;
         }
-        let same: Vec<usize> =
-            (0..self.catalog.specs.len()).filter(|i| self.catalog.specs[*i].heading == suite.heading).collect();
-        let has = |i: &usize| self.catalog.specs[*i].scenarios.iter().any(|(name, _)| name == scenario);
+        let same: Vec<usize> = self.headings.get(&suite.heading).cloned().unwrap_or_default();
+        // The scenario tells files with the same heading apart: only then are they read.
+        let having: Vec<usize> = match same.len() {
+            0 | 1 => same.clone(),
+            _ => same
+                .iter()
+                .copied()
+                .filter(|i| self.scenarios_of(*i).iter().any(|(name, _)| name == scenario))
+                .collect(),
+        };
+        let has = |i: &usize| having.contains(i);
         let unused = |i: &usize| !self.used.contains(i);
         let found = same
             .iter()
@@ -265,9 +292,11 @@ impl Console {
     fn start(&mut self, stream: &mut Stream, scenario: &str, events: &mut Vec<PluginTestEvent>) {
         let mut suite = stream.suite.take().unwrap_or_default();
         self.resolve(&mut suite, scenario);
-        let entry = suite.spec.map(|i| self.catalog.specs[i].clone());
+        let line =
+            suite.spec.and_then(|i| self.scenarios_of(i).iter().find(|(name, _)| name == scenario).map(|(_, l)| *l));
+        let entry = suite.spec.map(|i| &self.catalog.specs[i]).map(|e| SpecEntry { scenarios: None, ..e.clone() });
         // Files with the same heading are told apart by their path.
-        let repeated = self.catalog.specs.iter().filter(|s| s.heading == suite.heading).count() > 1;
+        let repeated = self.headings.get(&suite.heading).is_some_and(|same| same.len() > 1);
         let suite_name = match &entry {
             Some(entry) if repeated => format!("{} ({})", suite.heading, entry.rel),
             _ => suite.heading.clone(),
@@ -284,7 +313,6 @@ impl Console {
                 location: entry.as_ref().map(|e| at(&e.file, e.line)),
             }));
         }
-        let line = entry.as_ref().and_then(|e| e.scenarios.iter().find(|(name, _)| name == scenario)).map(|(_, l)| *l);
         let name = match stream.row.take() {
             Some(row) => {
                 let row: String = row.chars().take(80).collect();
@@ -339,10 +367,11 @@ mod tests {
             rel: rel.to_owned(),
             heading: heading.to_owned(),
             line: 0,
-            scenarios: scenarios.iter().map(|(n, l)| ((*n).to_owned(), *l)).collect(),
+            scenarios: Some(scenarios.iter().map(|(n, l)| ((*n).to_owned(), *l)).collect()),
         };
         Catalog {
             root: "/p".to_owned(),
+            read: None,
             specs: vec![
                 spec("specs/account/login.spec", "Login", &[("A customer signs in", 3), ("A customer signs out", 9)]),
                 spec("specs/admin/login.spec", "Login", &[("An administrator signs in", 3)]),

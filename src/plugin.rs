@@ -190,7 +190,7 @@ impl Gauge {
     /// Reads the step implementations of each project that are not in its own step files (the
     /// files the runner said it reads, Go packages, referenced C# projects), where that is due.
     fn read_libraries(&mut self) {
-        let due = |g: &&GaugeProject| g.is_complete() && !self.libraries_read.contains(&g.root());
+        let due = |g: &&GaugeProject| g.knows_definitions() && !self.libraries_read.contains(&g.root());
         let roots: Vec<String> = self.workspace.known().filter(due).map(|g| g.root()).collect();
         let mut changed = false;
         for root in roots {
@@ -235,7 +235,7 @@ impl Gauge {
         let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
         // Not before the list of files held still once: of a large project the IDE first
         // shows a small part, and Gauge's daemon must not be started for a large one.
-        let ready = |g: &&GaugeProject| g.is_complete() && (g.is_stable() || cfg!(test));
+        let ready = |g: &&GaugeProject| g.knows_definitions() || (cfg!(test) && g.is_complete());
         let roots: Vec<String> = self.workspace.known().filter(ready).map(|g| g.root()).collect();
         // A daemon that was told to stop is let go once it did, or after a few seconds.
         self.leaving.retain(|(child, since)| {
@@ -249,7 +249,7 @@ impl Gauge {
                 // them it took 3.4 GB here, for 100,000 more than 10 GB, and the machine
                 // stopped it. A project that large is not asked; its steps are read from the
                 // source files, as with the setting off.
-                let large = located.gauge.file_count() > ASK_FILES;
+                let large = located.gauge.size() > ASK_FILES;
                 if !enabled || large || !runner::answers(&located.gauge.config.runner) {
                     located.gauge.runner_asked = true;
                     continue;
@@ -272,7 +272,7 @@ impl Gauge {
             let Some(mut located) = self.workspace.locate(&manifest) else { continue };
             // The project turned out to be large while its runner was being asked: the
             // daemon is stopped before it has read much of it.
-            if located.gauge.file_count() > ASK_FILES
+            if located.gauge.size() > ASK_FILES
                 && let Some(job) = self.asking.remove(&root)
             {
                 job.stop();
@@ -1040,11 +1040,24 @@ impl Gauge {
             let drawn = all.min(room);
             room -= drawn;
             left += all - drawn;
+            // The scenarios of the specifications that are drawn: those the catalog of a
+            // large project does not keep are read from the files, under a task when many.
+            let unread = gauge.specs().take(drawn).filter(|(file, _)| !gauge.has_detail(file)).count();
+            let task = (unread > 200).then(|| {
+                host::begin_task(tr("Reading the specifications of the map", "Đang đọc specification"), false)
+            });
             let specs: Vec<Value> = gauge
                 .specs()
                 .take(drawn)
-                .map(|(file, spec)| {
-                    let scenarios: Vec<Value> = spec
+                .enumerate()
+                .map(|(at, (file, spec))| {
+                    if let Some(task) = &task
+                        && at % 200 == 0
+                    {
+                        task.report(at as u32, Some(drawn as u32), None);
+                    }
+                    let detail = gauge.detail(&project, file).unwrap_or_default();
+                    let scenarios: Vec<Value> = detail
                         .scenarios
                         .iter()
                         .map(|s| json!({ "name": s.heading, "line": s.line, "tags": s.tags }))
@@ -1054,11 +1067,12 @@ impl Gauge {
                         "path": file,
                         "name": if spec.heading.is_empty() { paths::name(file) } else { spec.heading.as_str() },
                         "line": spec.line,
-                        "tags": spec.tags,
+                        "tags": detail.tags,
                         "scenarios": scenarios,
                     })
                 })
                 .collect();
+            drop(task);
             projects.push(json!({
                 "name": if gauge.prefix.is_empty() { paths::name(&gauge.root()).to_owned() } else { gauge.prefix.clone() },
                 "root": gauge.root(),
@@ -1589,7 +1603,9 @@ impl DiagnosticsProvider for Gauge {
         }
         let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
         let mut out = diagnostics::syntax(&ctx);
-        let read = ctx.gauge.is_none_or(|g| g.is_complete());
+        // A step is checked against the concepts and the implementations: they are read
+        // first, and the check does not wait for the specifications of a large project.
+        let read = ctx.gauge.is_none_or(|g| g.knows_definitions());
         // Until the runner answered, a step that is not in the sources may be one of a library.
         // And until what the step files load was read, it may be one of a package.
         let asked = ctx.gauge.is_none_or(|g| g.runner_asked && g.libraries_asked);
@@ -1597,7 +1613,8 @@ impl DiagnosticsProvider for Gauge {
             let problems = diagnostics::semantic(&ctx);
             out.extend(problems.into_iter().filter(|p| asked || p.code.as_deref() != Some(diagnostics::UNIMPLEMENTED)));
         }
-        let complete = read && asked;
+        // (What nothing uses is known with the last specification: asked again then.)
+        let complete = read && asked && ctx.gauge.is_none_or(|g| g.is_complete() || g.is_paused());
         drop(ctx);
         self.reading |= !read;
         match complete {
@@ -1925,13 +1942,27 @@ impl Views for Gauge {
             let files: Vec<(&str, &crate::project::SpecFacts)> = gauge.specs().collect();
             // For every folder: the folders and the specifications directly in it.
             let mut folders: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-            for (file, _) in &files {
-                let mut dir = paths::parent(file);
-                folders.entry(dir).or_default().1 += 1;
+            let mut run: Option<(&str, usize)> = None;
+            fn count<'a>(folders: &mut BTreeMap<&'a str, (usize, usize)>, (mut dir, specs): (&'a str, usize)) {
+                folders.entry(dir).or_default().1 += specs;
                 while !dir.is_empty() && !folders.contains_key(paths::parent(dir)) {
                     dir = paths::parent(dir);
                     folders.entry(dir).or_default();
                 }
+            }
+            for (file, _) in &files {
+                let dir = paths::parent(file);
+                match &mut run {
+                    Some((of, specs)) if *of == dir => *specs += 1,
+                    _ => {
+                        if let Some(done) = run.replace((dir, 1)) {
+                            count(&mut folders, done);
+                        }
+                    }
+                }
+            }
+            if let Some(done) = run {
+                count(&mut folders, done);
             }
             let inside: Vec<&str> = folders.keys().copied().filter(|d| !d.is_empty()).map(paths::parent).collect();
             for dir in inside {
@@ -1967,15 +1998,24 @@ impl Views for Gauge {
                 }
                 items.push(item);
             }
+            // (The files come folder by folder: where a folder's specifications go, and
+            // whether they are sent at all, is worked out once for the folder. Going through
+            // a hundred thousand specifications is what drawing this tree costs.)
+            let mut of_folder: Option<(&str, Option<String>, bool)> = None;
             for (file, spec) in files {
                 specs += 1;
-                scenarios += spec.scenarios.len();
+                scenarios += spec.count as usize;
                 let dir = paths::parent(file);
-                let folder = if shown(dir) { Some(dir) } else { holder(dir) };
-                let up = folder.map(dir_key).or_else(|| parent.clone());
-                if lazy {
+                if of_folder.as_ref().is_none_or(|(of, _, _)| *of != dir) {
+                    let folder = if shown(dir) { Some(dir) } else { holder(dir) };
+                    let up = folder.map(dir_key).or_else(|| parent.clone());
                     let starts_open = folder.is_some_and(|d| folders[d].0 > 0);
-                    if up.as_deref().is_some_and(|up| !open(up, starts_open)) {
+                    let closed = lazy && up.as_deref().is_some_and(|up| !open(up, starts_open));
+                    of_folder = Some((dir, up, closed));
+                }
+                let Some((_, up, closed)) = &of_folder else { continue };
+                if lazy {
+                    if *closed {
                         continue;
                     }
                     let count = sent.entry(up.clone().unwrap_or_default()).or_default();
@@ -1997,7 +2037,8 @@ impl Views for Gauge {
                 if lazy && !is_open {
                     continue;
                 }
-                for scenario in &spec.scenarios {
+                let detail = gauge.detail(&project, file).unwrap_or_default();
+                for scenario in &detail.scenarios {
                     let own = format!("scenario:{}:{}", gauge.absolute(file), scenario.line);
                     let tags = scenario.tags.join(", ");
                     let mut item =
@@ -2112,12 +2153,20 @@ impl McpProvider for Gauge {
                     let specs: Vec<_> = gauge
                         .specs()
                         .map(|(file, spec)| {
-                            let scenarios: Vec<_> = spec
-                                .scenarios
-                                .iter()
-                                .map(|s| serde_json::json!({ "name": s.heading, "line": s.line + 1, "tags": s.tags }))
-                                .collect();
-                            serde_json::json!({ "file": file, "name": spec.heading, "tags": spec.tags, "errors": spec.errors, "scenarios": scenarios })
+                            // (Of a large project the scenarios are listed for the
+                            // specifications that have them at hand; all are counted.)
+                            let mut one = serde_json::json!({ "file": file, "name": spec.heading, "tags": spec.tags, "scenario_count": spec.count });
+                            if let Some(detail) = gauge.detail_at_hand(file) {
+                                let scenarios: Vec<_> = detail
+                                    .scenarios
+                                    .iter()
+                                    .map(|s| serde_json::json!({ "name": s.heading, "line": s.line + 1, "tags": s.tags }))
+                                    .collect();
+                                one["tags"] = serde_json::json!(detail.tags);
+                                one["errors"] = serde_json::json!(detail.errors);
+                                one["scenarios"] = serde_json::json!(scenarios);
+                            }
+                            one
                         })
                         .collect();
                     serde_json::json!({ "root": gauge.root(), "language": gauge.config.runner, "specifications": specs })

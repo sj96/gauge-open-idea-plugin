@@ -613,9 +613,18 @@ pub fn catalog(gauge: &GaugeProject, under: &[String]) -> Catalog {
         rel: rel.to_owned(),
         heading: spec.heading.clone(),
         line: spec.line,
-        scenarios: spec.scenarios.iter().map(|s| (s.heading.clone(), s.line)).collect(),
+        scenarios: spec.detail.as_ref().map(|d| d.scenarios.iter().map(|s| (s.heading.clone(), s.line)).collect()),
     });
-    Catalog { root: gauge.root(), specs: specs.collect() }
+    Catalog { root: gauge.root(), specs: specs.collect(), read: Some(scenarios_in) }
+}
+
+/// The scenarios of the specification in `file`, read from the file: see `SpecEntry`.
+fn scenarios_in(file: &str) -> Vec<(String, u32)> {
+    let text = host::project_of(file).and_then(|project| project.read_file(file).ok());
+    let Some(text) = text else { return Vec::new() };
+    use crate::gauge::parse::{Document, FileKind, NoFiles};
+    let doc = Document::parse(FileKind::Spec, &text, Default::default(), &NoFiles);
+    doc.spec.scenarios.iter().map(|s| (s.heading.text.clone(), s.heading.line as u32)).collect()
 }
 
 /// The test results of the runs, by configuration.

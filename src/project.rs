@@ -9,13 +9,14 @@
 use crate::gauge::impls::{self, Lang};
 use crate::gauge::parse::{self, Document, FileKind, NoFiles, Options, Resolved, Resolver, Severity};
 use crate::gauge::text::LineIndex;
-use crate::gauge::{props, step};
+use crate::gauge::{props, scan, step};
 use crate::libs::LibraryFile;
 use crate::paths;
 use openidea_plugin::{FilesChanged, Project, host};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Files larger than this are not read for steps.
@@ -30,6 +31,11 @@ const FIND_LIMIT: u32 = 10_000;
 /// looked at counted as [`FILE_WORK`] bytes. Far below what the IDE lets a call compute.
 const PUMP_WORK: u64 = 768 * 1024;
 const FILE_WORK: u64 = 512;
+/// Of how many specifications the scenarios are kept in memory (those read first: all of a
+/// project of ordinary size). The scenarios of any other are read from its file when a view
+/// shows them: a hundred thousand specifications have a million scenarios, which nothing
+/// shows at once.
+pub const DETAILED: usize = 3000;
 /// The time a call must have left for a part of the cache to be written in it.
 const FLUSH_ROOM: Duration = Duration::from_millis(100);
 /// From this many files on, a first list of files may be a part of a much larger project.
@@ -48,9 +54,12 @@ const ROOMY: Duration = Duration::from_millis(280);
 const STORED_FILES: usize = 1000;
 /// How many lists of files in a row must be the same before the list is taken for whole.
 const RELISTS: u32 = 6;
+/// The same for a project of more than [`LARGE_LIST`] files, where a list is seconds of work.
+const LARGE_RELISTS: u32 = 3;
+const LARGE_LIST: usize = 10_000;
 /// `manifest.json` files looked at when searching an IDE project for Gauge projects.
 const MAX_MANIFESTS: u32 = 64;
-const STORAGE_VERSION: u32 = 1;
+const STORAGE_VERSION: u32 = 2;
 
 /// What a file is to Gauge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +236,39 @@ impl Config {
     }
 }
 
+/// A hasher for the tables every file of a project goes through (the steps in use, the
+/// texts kept once): the standard one is made to withstand chosen keys, at several times the
+/// work, and reading a large project is mostly looking up the steps of its files.
+#[derive(Default, Clone, Copy)]
+pub struct Quick(u64);
+
+impl std::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut chunks = bytes.chunks_exact(8);
+        for chunk in &mut chunks {
+            self.write_u64(u64::from_le_bytes(chunk.try_into().expect("eight bytes")));
+        }
+        for byte in chunks.remainder() {
+            self.write_u64(u64::from(*byte));
+        }
+    }
+
+    fn write_u64(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, word: usize) {
+        self.write_u64(word as u64);
+    }
+}
+
+type QuickMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
+type QuickSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<Quick>>;
+
 /// A step a file uses: its value and how it reads with named parameters.
 ///
 /// The same step is used by thousands of specifications of a large project: every use is one
@@ -245,7 +287,7 @@ pub struct UsedText {
 #[derive(Default)]
 struct Texts {
     exact: std::collections::HashSet<std::sync::Arc<UsedText>>,
-    by_value: HashMap<String, Used>,
+    by_value: QuickMap<String, Used>,
     limit: usize,
 }
 
@@ -284,6 +326,22 @@ impl Used {
     }
 }
 
+impl Used {
+    /// [`Used::of_value`] without a text of its own to give: nothing is made for a step
+    /// that is known, which is nearly every step of a large project.
+    pub fn of_str(value: &str, text: impl FnOnce() -> String) -> Self {
+        USED.with_borrow_mut(|known| {
+            if let Some(same) = known.by_value.get(value) {
+                return same.clone();
+            }
+            known.tidy();
+            let new = Used(std::sync::Arc::new(UsedText { value: value.to_owned(), text: text() }));
+            known.by_value.insert(value.to_owned(), new.clone());
+            new
+        })
+    }
+}
+
 impl Texts {
     fn tidy(&mut self) {
         let count = self.exact.len() + self.by_value.len();
@@ -302,15 +360,104 @@ impl std::ops::Deref for Used {
     }
 }
 
+/// The steps of the part of the cache being written or read: a file of the cache names each
+/// step once and its specifications say which by number. (Written out for each use, the
+/// cache of a project was twice the size of its specifications.)
+#[derive(Default)]
+struct Pool {
+    numbers: HashMap<*const UsedText, u32>,
+    steps: Vec<Used>,
+}
+
+thread_local! {
+    static POOL: RefCell<Option<Pool>> = const { RefCell::new(None) };
+}
+
 impl Serialize for Used {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.0.serialize(to)
+        let number = POOL.with_borrow_mut(|pool| {
+            let pool = pool.as_mut()?;
+            let next = pool.steps.len() as u32;
+            let number = *pool.numbers.entry(std::sync::Arc::as_ptr(&self.0)).or_insert(next);
+            if number == next {
+                pool.steps.push(self.clone());
+            }
+            Some(number)
+        });
+        match number {
+            Some(number) => to.serialize_u32(number),
+            None => self.0.serialize(to),
+        }
     }
 }
 
 impl<'de> Deserialize<'de> for Used {
     fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        UsedText::deserialize(from).map(|t| Used::new(t.value, t.text))
+        struct Either;
+        impl<'de> serde::de::Visitor<'de> for Either {
+            type Value = Used;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a step or its number")
+            }
+            fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Used, E> {
+                let found = POOL.with_borrow(|pool| pool.as_ref()?.steps.get(number as usize).cloned());
+                found.ok_or_else(|| E::custom("no step of this number"))
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Used, A::Error> {
+                let text = UsedText::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(Used::new(text.value, text.text))
+            }
+        }
+        from.deserialize_any(Either)
+    }
+}
+
+/// A tag, kept once however many specifications have it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Tag(std::sync::Arc<str>);
+
+impl Tag {
+    pub fn new(name: &str) -> Self {
+        Tag(name.into())
+    }
+}
+
+impl std::ops::Deref for Tag {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for Tag {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Serialize for Tag {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Tag {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        String::deserialize(from).map(|name| Tag(name.into()))
+    }
+}
+
+mod shared {
+    //! A value behind an `Rc`, written and read as the value.
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::rc::Rc;
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &Option<Rc<T>>, to: S) -> Result<S::Ok, S::Error> {
+        value.as_deref().serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Option<Rc<T>>, D::Error> {
+        Ok(Option::<T>::deserialize(from)?.map(Rc::new))
     }
 }
 
@@ -322,13 +469,29 @@ pub struct ScenarioFact {
     pub tags: Vec<String>,
 }
 
+/// What the catalog keeps of every specification: what the checks, the counts and the
+/// completion of the whole project are made of. A hundred thousand of them are in memory.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpecFacts {
     pub heading: String,
     pub line: u32,
+    /// The tags of the specification and of its scenarios, each once.
+    pub tags: Vec<Tag>,
+    /// How many scenarios it has.
+    pub count: u32,
+    pub steps: Vec<Used>,
+    /// Its scenarios, for the specifications a view shows: kept for the first [`DETAILED`]
+    /// that are read and for those an editor has open, read from the file for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "shared")]
+    pub detail: Option<Rc<SpecDetail>>,
+}
+
+/// The scenarios of a specification, with what a view shows of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecDetail {
+    /// The specification's own tags.
     pub tags: Vec<String>,
     pub scenarios: Vec<ScenarioFact>,
-    pub steps: Vec<Used>,
     /// Parse errors: Gauge does not run such a specification.
     pub errors: u32,
 }
@@ -366,18 +529,16 @@ pub enum Facts {
 
 impl Facts {
     /// Gives back the room that reading the facts from a file of the cache left unused: a
-    /// list read item by item is up to twice as large as what it holds, and a million
-    /// scenarios with a tag each then take a third more memory than read from the project.
+    /// list read item by item is up to twice as large as what it holds.
     fn shrink(&mut self) {
         let Facts::Spec(spec) = self else { return };
         spec.heading.shrink_to_fit();
         spec.tags.shrink_to_fit();
         spec.steps.shrink_to_fit();
-        spec.scenarios.shrink_to_fit();
-        for scenario in &mut spec.scenarios {
-            scenario.heading.shrink_to_fit();
-            scenario.tags.shrink_to_fit();
-        }
+    }
+
+    fn is_detailed(&self) -> bool {
+        matches!(self, Facts::Spec(spec) if spec.detail.is_some())
     }
 }
 
@@ -431,10 +592,24 @@ pub fn facts(kind: Kind, text: &str, options: Options) -> Facts {
 }
 
 pub fn spec_facts(doc: &Document) -> SpecFacts {
-    let names = |tags: &[parse::Tag]| tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+    let detail = spec_detail(doc);
+    let own = detail.tags.iter();
+    let mut seen = std::collections::HashSet::new();
+    let all = own.chain(detail.scenarios.iter().flat_map(|s| &s.tags)).filter(|tag| seen.insert(tag.as_str()));
+    let tags = all.map(|tag| Tag::new(tag)).collect();
     SpecFacts {
         heading: doc.spec.heading.as_ref().map(|h| h.text.clone()).unwrap_or_default(),
         line: doc.spec.heading.as_ref().map_or(0, |h| h.line as u32),
+        tags,
+        count: detail.scenarios.len() as u32,
+        steps: used(&doc.steps(), false),
+        detail: Some(Rc::new(detail)),
+    }
+}
+
+pub fn spec_detail(doc: &Document) -> SpecDetail {
+    let names = |tags: &[parse::Tag]| tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+    SpecDetail {
         tags: names(&doc.spec.tags),
         scenarios: doc
             .spec
@@ -446,9 +621,53 @@ pub fn spec_facts(doc: &Document) -> SpecFacts {
                 tags: names(&s.tags),
             })
             .collect(),
-        steps: used(&doc.steps(), false),
         errors: doc.issues.iter().filter(|i| i.severity == Severity::Error).count() as u32,
     }
+}
+
+/// The facts of a specification without its scenarios, the way a large project is read: by
+/// the line where the file is a plain one, by the parser otherwise. See [`scan`].
+pub fn light_facts(text: &str, options: Options) -> SpecFacts {
+    scanned(text, options).unwrap_or_else(|| {
+        let mut facts = spec_facts(&Document::parse(FileKind::Spec, text, options, &NoFiles));
+        facts.detail = None;
+        facts
+    })
+}
+
+fn scanned(text: &str, options: Options) -> Option<SpecFacts> {
+    let light = scan::spec(text, options)?;
+    // (A file has a handful of tags, most often.)
+    let mut tags: Vec<Tag> = Vec::with_capacity(light.tags.len());
+    for tag in &light.tags {
+        if !tags.iter().any(|known| &**known == *tag) {
+            tags.push(Tag::new(tag));
+        }
+    }
+    let mut steps: Vec<Used> = Vec::new();
+    let mut known = QuickSet::default();
+    let (mut value, mut signature) = (String::new(), String::new());
+    for text in &light.steps {
+        // An escape, a special parameter, a text Gauge refuses: the parser's.
+        scan::step(text, &mut value, None)?;
+        let step = Used::of_str(&value, || {
+            let _ = scan::step(text, &mut String::new(), Some(&mut signature));
+            std::mem::take(&mut signature)
+        });
+        if known.insert(std::sync::Arc::as_ptr(&step.0)) {
+            steps.push(step);
+        }
+    }
+    steps.shrink_to_fit();
+    tags.shrink_to_fit();
+    Some(SpecFacts {
+        heading: light.heading.to_owned(),
+        line: light.line,
+        tags,
+        count: light.scenarios,
+        steps,
+        detail: None,
+    })
 }
 
 pub fn concept_facts(doc: &Document, text: &str) -> Vec<ConceptFact> {
@@ -614,6 +833,10 @@ pub struct GaugeProject {
     full: bool,
     /// The file and the text the editor last showed: see `note_text`.
     noted: Option<(String, (u64, usize))>,
+    /// How many specifications have their scenarios in the catalog: see [`DETAILED`].
+    detailed: usize,
+    /// The scenarios read from the files for a view: see [`GaugeProject::detail`].
+    details: RefCell<HashMap<String, Rc<SpecDetail>>>,
     relist: Option<(Instant, u32)>,
     /// The list of files being asked for, part by part.
     listing: Option<Listing>,
@@ -653,6 +876,8 @@ impl GaugeProject {
             since: None,
             full: false,
             noted: None,
+            detailed: 0,
+            details: RefCell::default(),
             relist: None,
             listing: None,
             growing: false,
@@ -776,8 +1001,11 @@ impl GaugeProject {
         if stored.version == STORAGE_VERSION && stored.key == self.config.key() {
             self.files = stored.files;
             self.tally = Tally::default();
-            for entry in self.files.values() {
+            self.detailed = 0;
+            for entry in self.files.values_mut() {
+                self.tally.adopt(&mut entry.facts);
                 self.tally.count(&entry.facts, true);
+                self.detailed += usize::from(entry.facts.is_detailed());
             }
             self.complete = true;
         }
@@ -818,11 +1046,19 @@ impl GaugeProject {
         let Some(file) = self.cache_file(&format!("{shard:02}")) else { return };
         let Ok(text) = host::fs::read_file(&file) else { return };
         self.work += text.len() as u64;
-        let Ok(entries) = serde_json::from_str::<BTreeMap<String, Entry>>(&text) else { return };
+        // The steps of the part first, each once; then the files, which name them by number.
+        let Some((steps, files)) = text.split_once('\n') else { return };
+        let Ok(steps) = serde_json::from_str::<Vec<Used>>(steps) else { return };
+        POOL.set(Some(Pool { numbers: HashMap::new(), steps }));
+        let entries = serde_json::from_str::<BTreeMap<String, Entry>>(files);
+        POOL.set(None);
+        let Ok(entries) = entries else { return };
         for (rel, mut entry) in entries {
             if self.config.kind_of(&rel).is_some() && !self.files.contains_key(&rel) {
                 entry.facts.shrink();
+                self.tally.adopt(&mut entry.facts);
                 self.tally.count(&entry.facts, true);
+                self.detailed += usize::from(entry.facts.is_detailed());
                 self.files.insert(rel, entry);
             }
         }
@@ -851,9 +1087,14 @@ impl GaugeProject {
             // Going through the catalog for the part is work as well.
             self.work += self.files.len() as u64 * 16;
             let part: BTreeMap<&String, &Entry> = self.files.iter().filter(|(rel, _)| shard_of(rel) == shard).collect();
-            if let (Some(file), Ok(json)) = (self.cache_file(&format!("{shard:02}")), serde_json::to_string(&part)) {
-                self.work += json.len() as u64;
-                let _ = host::fs::write_file(&file, &json);
+            POOL.set(Some(Pool::default()));
+            let files = serde_json::to_string(&part);
+            let steps = POOL.take().map(|pool| pool.steps).unwrap_or_default();
+            if let (Some(file), Ok(files), Ok(steps)) =
+                (self.cache_file(&format!("{shard:02}")), files, serde_json::to_string(&steps))
+            {
+                self.work += (steps.len() + files.len()) as u64;
+                let _ = host::fs::write_file(&file, &format!("{steps}\n{files}"));
             }
             self.dirty &= !(1 << shard);
             if self.dirty == 0 || Instant::now() >= deadline || self.work - begun >= PUMP_WORK {
@@ -891,11 +1132,16 @@ impl GaugeProject {
                 self.refresh(project, &rel, false);
             }
         }
+        // What was left goes back where it was read from: the definitions before the rest.
+        let config = &self.config;
+        self.queue.sort_by_key(|rel| config.kind_of(rel) != Some(Kind::Spec));
     }
 
     /// Forgets everything and reads the project again.
     pub fn reset(&mut self) {
         self.files.clear();
+        self.detailed = 0;
+        self.details.borrow_mut().clear();
         self.loading.clear();
         self.dirty = 0;
         self.since = None;
@@ -1043,7 +1289,8 @@ impl GaugeProject {
                 places.push((format!("{base}{dir}"), (*extension).to_owned()));
             }
         }
-        let work = places.into_iter().rev().map(|(dir, extension)| (dir, extension, String::new())).collect();
+        let work =
+            places.into_iter().rev().map(|(dir, extension)| (dir, extension, Ask::Start(String::new()))).collect();
         self.listing = Some(Listing { work, found: BTreeSet::new() });
     }
 
@@ -1052,13 +1299,13 @@ impl GaugeProject {
     /// call asks as many as its time allows. Returns whether the list is whole.
     fn list_step(&mut self, project: &Project) -> bool {
         let Some(mut listing) = self.listing.take() else { return true };
-        let Some((dir, extension, prefix)) = listing.work.pop() else {
+        let Some((dir, extension, ask)) = listing.work.pop() else {
             self.end_list(listing.found);
             return true;
         };
         // Without access to the project nothing can be listed: the catalog stays empty.
         let find = |glob: &str| project.find_files(glob, FIND_LIMIT).unwrap_or_default();
-        let (found, more) = find_part(&find, (&dir, &extension, FIND_LIMIT as usize), &prefix);
+        let (found, more) = find_part(&find, (&dir, &extension, FIND_LIMIT as usize), &ask);
         for path in found {
             let path = paths::normalize(&path);
             if listing.found.len() < MAX_FILES
@@ -1068,7 +1315,7 @@ impl GaugeProject {
                 listing.found.insert(rel.to_owned());
             }
         }
-        listing.work.extend(more.into_iter().map(|prefix| (dir.clone(), extension.clone(), prefix)));
+        listing.work.extend(more.into_iter().map(|ask| (dir.clone(), extension.clone(), ask)));
         if listing.work.is_empty() {
             self.end_list(listing.found);
             return true;
@@ -1103,13 +1350,19 @@ impl GaugeProject {
         // Listed again while the list grows: after 2 s, then 4, 8… up to a minute; a list that
         // did not grow twice in a row is taken for whole (file events tell the rest).
         let count = listed.len();
+        // (A list of a large project is seconds of work for the IDE, which goes through all
+        // its files for most of the questions: such a project is listed again three times,
+        // not six, further apart.)
+        let large = count > LARGE_LIST;
         let (gap, still) = match self.relist {
             _ if count != self.listed_count => (Duration::from_secs(2), 0),
+            Some((_, still)) if large => (Duration::from_secs([10, 30, 60][(still as usize).min(2)]), still + 1),
             Some((_, still)) => (Duration::from_secs((2u64 << (still + 1).min(5)).min(60)), still + 1),
             None => (Duration::from_secs(2), 0),
         };
         self.listed_count = count;
-        self.relist = (still < RELISTS).then(|| (Instant::now() + gap, still));
+        let needed = if large { LARGE_RELISTS } else { RELISTS };
+        self.relist = (still < needed).then(|| (Instant::now() + gap, still));
         // A list made again only to see whether it grew: the files already known were looked
         // at a moment ago.
         let growing = std::mem::take(&mut self.growing);
@@ -1134,6 +1387,16 @@ impl GaugeProject {
     /// How many listed files are not looked at yet.
     pub fn pending(&self) -> usize {
         self.queue.len()
+    }
+
+    /// Whether every concept and step implementation of the project is read: what a step
+    /// of an open file is checked against. They are read before the specifications, so
+    /// this holds seconds after a project of any size is opened; whether something is
+    /// *used* is known only with the specifications ([`GaugeProject::is_complete`]).
+    pub fn knows_definitions(&self) -> bool {
+        let spec = |rel: &String| self.config.kind_of(rel) == Some(Kind::Spec);
+        self.complete
+            || (self.listed && self.is_stable() && self.loading.is_empty() && self.queue.last().is_none_or(spec))
     }
 
     /// Whether the list of files was the same twice: before that, the IDE may have shown a
@@ -1175,7 +1438,12 @@ impl GaugeProject {
         match project.read_file(&path) {
             Ok(text) => {
                 self.work += text.len() as u64;
-                let facts = facts(kind, &text, self.config.options());
+                // Of a large project, the specifications beyond the first are read by the
+                // line, without their scenarios.
+                let facts = match kind {
+                    Kind::Spec if self.detailed >= DETAILED => Facts::Spec(light_facts(&text, self.config.options())),
+                    _ => facts(kind, &text, self.config.options()),
+                };
                 self.store(rel, Entry { size: stat.size, modified: stat.modified, facts });
             }
             Err(_) => self.forget(rel),
@@ -1207,15 +1475,19 @@ impl GaugeProject {
     }
 
     /// Puts a file in the catalog, in place of what was known of it.
-    fn put(&mut self, rel: &str, entry: Entry) {
+    fn put(&mut self, rel: &str, mut entry: Entry) {
         self.noted = None;
+        self.details.borrow_mut().remove(rel);
+        self.tally.adopt(&mut entry.facts);
         self.tally.count(&entry.facts, true);
+        self.detailed += usize::from(entry.facts.is_detailed());
         self.dirty |= 1 << shard_of(rel);
         // The index is of the concepts and the implementations: see `with_index`.
         let indexed = !matches!(entry.facts, Facts::Spec(_));
         let old = self.files.insert(rel.to_owned(), entry);
         if let Some(old) = &old {
             self.tally.count(&old.facts, false);
+            self.detailed -= usize::from(old.facts.is_detailed());
         }
         if indexed || old.is_some_and(|old| !matches!(old.facts, Facts::Spec(_))) {
             self.index.replace(None);
@@ -1226,8 +1498,10 @@ impl GaugeProject {
     fn take(&mut self, rel: &str) -> bool {
         self.noted = None;
         let Some(old) = self.files.remove(rel) else { return false };
+        self.details.borrow_mut().remove(rel);
         self.dirty |= 1 << shard_of(rel);
         self.tally.count(&old.facts, false);
+        self.detailed -= usize::from(old.facts.is_detailed());
         if !matches!(old.facts, Facts::Spec(_)) {
             self.index.replace(None);
         }
@@ -1435,23 +1709,58 @@ impl GaugeProject {
     }
 
     pub fn tags(&self) -> Vec<String> {
-        self.tally.tags.keys().cloned().collect()
+        self.tally.tags.keys().map(|tag| tag.to_string()).collect()
     }
 
-    pub fn tag_names(&self) -> impl Iterator<Item = &String> {
-        self.tally.tags.keys()
+    pub fn tag_names(&self) -> impl Iterator<Item = &str> {
+        self.tally.tags.keys().map(|tag| &**tag)
     }
 
     /// At most `limit` tags that start with `prefix` (as written), in order.
     pub fn tags_starting(&self, prefix: &str, limit: usize) -> Vec<String> {
         let from = self.tally.tags.range::<str, _>((std::ops::Bound::Included(prefix), std::ops::Bound::Unbounded));
-        from.take_while(|(tag, _)| tag.starts_with(prefix)).take(limit).map(|(tag, _)| tag.clone()).collect()
+        from.take_while(|(tag, _)| tag.starts_with(prefix)).take(limit).map(|(tag, _)| tag.to_string()).collect()
     }
 
     /// How many specification and concept files use the step with this value.
     pub fn usage_count(&self, value: &str) -> usize {
         let specs = self.tally.used.get(value).map_or(0, |(_, count)| *count as usize);
         specs + self.with_index(|index| index.files.get(value).map_or(0, |count| *count as usize))
+    }
+
+    /// The scenarios of the specification at `rel`: from the catalog, or read from the file
+    /// (the catalog of a large project keeps them for its first specifications only).
+    pub fn detail(&self, host: &Project, rel: &str) -> Option<Rc<SpecDetail>> {
+        let Facts::Spec(spec) = &self.files.get(rel)?.facts else { return None };
+        if let Some(detail) = &spec.detail {
+            return Some(detail.clone());
+        }
+        if let Some(detail) = self.details.borrow().get(rel) {
+            return Some(detail.clone());
+        }
+        let text = host.read_file(&self.absolute(rel)).ok()?;
+        let doc = Document::parse(FileKind::Spec, &text, self.config.options(), &NoFiles);
+        let detail = Rc::new(spec_detail(&doc));
+        let mut details = self.details.borrow_mut();
+        if details.len() >= DETAILED {
+            details.clear();
+        }
+        details.insert(rel.to_owned(), detail.clone());
+        Some(detail)
+    }
+
+    /// [`GaugeProject::detail`] of `rel` where it is at hand, without reading a file.
+    pub fn detail_at_hand(&self, rel: &str) -> Option<Rc<SpecDetail>> {
+        match &self.files.get(rel)?.facts {
+            Facts::Spec(SpecFacts { detail: Some(detail), .. }) => Some(detail.clone()),
+            _ => self.details.borrow().get(rel).cloned(),
+        }
+    }
+
+    /// Whether [`GaugeProject::detail`] of `rel` is at hand, without reading a file.
+    pub fn has_detail(&self, rel: &str) -> bool {
+        matches!(self.files.get(rel).map(|e| &e.facts), Some(Facts::Spec(spec)) if spec.detail.is_some())
+            || self.details.borrow().contains_key(rel)
     }
 
     /// The specifications, by path relative to the Gauge project.
@@ -1500,6 +1809,11 @@ impl GaugeProject {
 
     pub fn file_count(&self) -> usize {
         self.files.len()
+    }
+
+    /// How many files the project has, read or not.
+    pub fn size(&self) -> usize {
+        self.listed_count.max(self.files.len())
     }
 
     /// The path of a data file as a specification names it, relative to the Gauge project.
@@ -1811,7 +2125,23 @@ impl GaugeProject {
                 // What changed in a file is told by the file events; a project that changed
                 // without one has more files in the list of the IDE, which is still filling.
                 self.generation = host.generation().unwrap_or(0);
-                self.relist = Some((Instant::now(), 0));
+                self.relist = match self.relist {
+                    // The list had held still: the IDE knows the whole project, and what
+                    // changes now comes with a file event. One list more, to be sure, and for
+                    // a large project (where a list is a second of work for the IDE and for
+                    // the plugin) not after every change but a minute later.
+                    None if self.size() > LARGE_LIST => {
+                        Some((Instant::now() + Duration::from_secs(60), LARGE_RELISTS - 1))
+                    }
+                    None if self.size() > UNSURE_FILES => Some((Instant::now() + Duration::from_secs(2), RELISTS - 1)),
+                    // That one list is waited for already.
+                    Some((at, still))
+                        if still + 1 >= if self.size() > LARGE_LIST { LARGE_RELISTS } else { RELISTS } =>
+                    {
+                        Some((at, still))
+                    }
+                    _ => Some((Instant::now(), 0)),
+                };
                 return;
             }
             if let Some(config) = Config::load(host, &self.prefix) {
@@ -1829,11 +2159,21 @@ impl GaugeProject {
 #[derive(Default)]
 struct Tally {
     /// Step value → how one specification writes it, and how many use it.
-    used: HashMap<String, (String, u32)>,
-    tags: BTreeMap<String, u32>,
+    used: QuickMap<String, (String, u32)>,
+    tags: BTreeMap<Tag, u32>,
 }
 
 impl Tally {
+    /// Gives the tags of `facts` the texts already kept for them.
+    fn adopt(&self, facts: &mut Facts) {
+        let Facts::Spec(spec) = facts else { return };
+        for tag in &mut spec.tags {
+            if let Some((kept, _)) = self.tags.get_key_value(&**tag) {
+                *tag = kept.clone();
+            }
+        }
+    }
+
     fn count(&mut self, facts: &Facts, add: bool) {
         let Facts::Spec(spec) = facts else { return };
         for step in &spec.steps {
@@ -1849,12 +2189,12 @@ impl Tally {
                 None => {}
             }
         }
-        for tag in spec.tags.iter().chain(spec.scenarios.iter().flat_map(|s| &s.tags)) {
-            match self.tags.get_mut(tag.as_str()) {
+        for tag in &spec.tags {
+            match self.tags.get_mut(&**tag) {
                 Some(count) if add => *count += 1,
                 Some(count) if *count > 1 => *count -= 1,
                 Some(_) => {
-                    self.tags.remove(tag.as_str());
+                    self.tags.remove(&**tag);
                 }
                 None if add => {
                     self.tags.insert(tag.clone(), 1);
@@ -1874,77 +2214,200 @@ fn shard_of(rel: &str) -> u32 {
     (hash(rel) % u64::from(SHARDS)) as u32
 }
 
-/// A list of files in the making: the patterns left to ask for (folder, extension, how the
-/// file names begin) and the files found so far, relative to the Gauge project.
+/// A list of files in the making: the patterns left to ask for (folder, extension, which
+/// file names) and the files found so far, relative to the Gauge project.
 struct Listing {
-    work: Vec<(String, String, String)>,
+    work: Vec<(String, String, Ask)>,
     found: BTreeSet<String>,
 }
 
-/// Every file `<dir>**/*.<extension>`, where `find` gives at most `limit` files for a pattern
-/// (the IDE: 10 000) and does not say that there are more. A full answer is taken for a cut
-/// one, and asked again in parts: by how the file names go on after what they are known to
-/// start with (`TC_0*`, `TC_1*`, …), and one more pattern for every other name.
+/// The file names one question is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ask {
+    /// Those that start with this.
+    Start(String),
+    /// Those that start with this and go on with one of these characters.
+    Group(String, Vec<char>),
+}
+
+/// Every file `<dir>**/*.<extension>`: see [`find_part`].
 #[cfg(test)]
 fn find_all(find: &dyn Fn(&str) -> Vec<String>, dir: &str, extension: &str, limit: usize) -> Vec<String> {
     let mut out = Vec::new();
-    let mut work = vec![String::new()];
-    while let Some(prefix) = work.pop() {
-        let (found, more) = find_part(find, (dir, extension, limit), &prefix);
+    let mut work = vec![Ask::Start(String::new())];
+    while let Some(ask) = work.pop() {
+        let (found, more) = find_part(find, (dir, extension, limit), &ask);
         out.extend(found);
         work.extend(more);
     }
     out
 }
 
-/// One part of [`find_all`]: the files whose names start with `prefix`, or, when the answer
-/// was cut, the files it can give whole and the longer beginnings to ask for next.
+/// A character that stands for itself in a pattern, and in a class of characters.
+fn plain(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ')
+}
+
+/// The characters as a class of a pattern, without its brackets (`-` last: a range otherwise).
+fn class(chars: impl Iterator<Item = char> + Clone) -> String {
+    let mut class: String = chars.clone().filter(|c| *c != '-').collect();
+    if chars.into_iter().any(|c| c == '-') {
+        class.push('-');
+    }
+    class
+}
+
+/// One step of listing the files `<dir>**/*.<extension>`, where `find` gives at most `limit`
+/// files for a pattern (the IDE: 10 000) and does not say that there are more: the files of
+/// `ask` that are known whole, and what to ask next.
+///
+/// A full answer is taken for a cut one and asked again in parts, by how the file names go
+/// on after what they are known to start with. What a question costs the IDE is going
+/// through all the files of the project, unless the answer is cut early: a hundred thousand
+/// files take it a tenth of a second and more. So the parts are made as large as the cut
+/// answer lets expect (`TC_0[0-8]*` and the rest, not ten patterns), the names a cut answer
+/// all share are skipped in one step, and "every other name" is one pattern.
 fn find_part(
     find: &dyn Fn(&str) -> Vec<String>,
     (dir, extension, limit): (&str, &str, usize),
-    prefix: &str,
-) -> (Vec<String>, Vec<String>) {
-    let found = find(&format!("{dir}**/{prefix}*.{extension}"));
+    ask: &Ask,
+) -> (Vec<String>, Vec<Ask>) {
+    let pattern = |names: &str| format!("{dir}**/{names}.{extension}");
+    let singles = |prefix: &str, chars: &[char]| chars.iter().map(|c| Ask::Start(format!("{prefix}{c}"))).collect();
+    let prefix = match ask {
+        Ask::Start(prefix) => prefix,
+        Ask::Group(prefix, chars) => {
+            let found = find(&pattern(&format!("{prefix}[{}]*", class(chars.iter().copied()))));
+            return match found.len() {
+                // Nothing, where the answer before had such names: a class is not read as
+                // one here. One by one, then.
+                0 => (found, singles(prefix, chars)),
+                n if n < limit => (found, Vec::new()),
+                _ if chars.len() == 1 => (Vec::new(), singles(prefix, chars)),
+                _ => {
+                    let (left, right) = chars.split_at(chars.len() / 2);
+                    let half = |chars: &[char]| match chars {
+                        [one] => Ask::Start(format!("{prefix}{one}")),
+                        _ => Ask::Group(prefix.clone(), chars.to_vec()),
+                    };
+                    (Vec::new(), vec![half(left), half(right)])
+                }
+            };
+        }
+    };
+    let found = find(&pattern(&format!("{prefix}*")));
     if found.len() < limit || prefix.chars().count() >= 48 {
         return (found, Vec::new());
     }
-    // A character that stands for itself in a pattern, and in a class of characters.
-    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ');
-    let after = |found: &[String], next: &mut BTreeSet<char>| {
-        for path in found {
-            let name = paths::name(&path.replace('\\', "/")).to_owned();
-            let stem = name.strip_suffix(extension).and_then(|n| n.strip_suffix('.')).unwrap_or(&name);
-            if let Some(c) = stem.strip_prefix(prefix).and_then(|rest| rest.chars().next()).filter(|c| plain(*c)) {
-                next.insert(c);
+    // The names of the answer, after what they are known to start with.
+    let rest_of = |path: &String| {
+        let name = paths::name(&path.replace('\\', "/")).to_owned();
+        let stem = name.strip_suffix(extension).and_then(|n| n.strip_suffix('.')).unwrap_or(&name).to_owned();
+        stem.strip_prefix(prefix.as_str()).map(str::to_owned)
+    };
+    let rests: Vec<String> = found.iter().filter_map(rest_of).collect();
+    // What all of them go on with: skipped in one step, with one pattern for the names
+    // that leave it somewhere on the way.
+    let mut common: Vec<char> =
+        rests.first().map(|rest| rest.chars().take_while(|c| plain(*c)).collect()).unwrap_or_default();
+    for rest in &rests {
+        let same = common.iter().zip(rest.chars()).take_while(|(a, b)| **a == *b).count();
+        common.truncate(same);
+    }
+    common.truncate(48usize.saturating_sub(prefix.chars().count()));
+    let mut out = Vec::new();
+    let mut start = prefix.clone();
+    if !common.is_empty() {
+        let mut leaving = Vec::new();
+        let mut so_far = prefix.clone();
+        for c in &common {
+            leaving.push(format!("{so_far}[!{c}]*"));
+            if !so_far.is_empty() {
+                leaving.push(so_far.clone());
+            }
+            so_far.push(*c);
+        }
+        let others = find(&pattern(&format!("{{{}}}", leaving.join(","))));
+        if others.len() < limit {
+            out.extend(others);
+            start = so_far;
+        }
+        // (Cut: more names leave the common start than fit in an answer. Not skipped then.)
+    }
+    // How the names go on after `start`, and how many of the answer with each character.
+    let mut next: BTreeMap<char, usize> = BTreeMap::new();
+    let skip = start.len() - prefix.len();
+    let count = |names: &[String], skip: usize, next: &mut BTreeMap<char, usize>| {
+        for name in names {
+            if let Some(c) = name.get(skip..).and_then(|rest| rest.chars().next()).filter(|c| plain(*c)) {
+                *next.entry(c).or_default() += 1;
             }
         }
     };
-    let mut next = BTreeSet::new();
-    after(&found, &mut next);
+    count(&rests, skip, &mut next);
     if next.is_empty() {
         return (found, Vec::new());
     }
-    // The names that go on with anything else: asked for until the answer is whole, each
-    // time without the characters the cut answer showed.
-    let mut out = loop {
-        // `-` is last in the class: a range otherwise.
-        let mut class: String = next.iter().filter(|c| **c != '-').collect();
-        if next.contains(&'-') {
-            class.push('-');
+    // The parts: characters together while the cut answer has room for their names, each
+    // part one pattern. The last part is "every other name", which takes in the names that
+    // go on with a character the answer did not show, and the name that ends here.
+    let room = limit - limit / 10;
+    let mut groups: Vec<Vec<char>> = Vec::new();
+    let mut size = 0;
+    for (c, names) in &next {
+        if groups.is_empty() || size + names > room {
+            groups.push(Vec::new());
+            size = 0;
         }
-        let others = find(&format!("{dir}**/{prefix}[!{class}]*.{extension}"));
-        let known = next.len();
+        groups.last_mut().expect("a group").push(*c);
+        size += names;
+    }
+    let last = if groups.len() > 1 { groups.pop().unwrap_or_default() } else { Vec::new() };
+    let asked: Vec<char> = groups.iter().flatten().copied().collect();
+    let mut more: Vec<Ask> = groups
+        .into_iter()
+        .map(|chars| match chars.as_slice() {
+            [one] => Ask::Start(format!("{start}{one}")),
+            _ => Ask::Group(start.clone(), chars),
+        })
+        .collect();
+    let rest = |without: &[char]| {
+        let others = format!("{start}[!{}]*", class(without.iter().copied()));
+        match start.is_empty() {
+            true => pattern(&others),
+            false => pattern(&format!("{{{others},{start}}}")),
+        }
+    };
+    let others = find(&rest(&asked));
+    if others.len() < limit {
+        out.extend(others);
+        return (out, more);
+    }
+    // More other names than fit: the characters of the last part are asked for as well,
+    // and the other names until the answer is whole, each time without the characters
+    // the cut answer showed.
+    more.extend(singles(&start, &last));
+    let mut known: BTreeSet<char> = next.keys().copied().collect();
+    let others = loop {
+        let all: Vec<char> = known.iter().copied().collect();
+        let others = find(&rest(&all));
+        let before = known.len();
         if others.len() >= limit {
-            after(&others, &mut next);
+            let rests: Vec<String> = others.iter().filter_map(rest_of).collect();
+            let mut shown = BTreeMap::new();
+            count(&rests, skip, &mut shown);
+            for c in shown.into_keys() {
+                if known.insert(c) {
+                    more.push(Ask::Start(format!("{start}{c}")));
+                }
+            }
         }
-        if next.len() == known {
+        if known.len() == before {
             break others;
         }
     };
-    if !prefix.is_empty() {
-        out.extend(find(&format!("{dir}**/{prefix}.{extension}")));
-    }
-    (out, next.iter().map(|c| format!("{prefix}{c}")).collect())
+    out.extend(others);
+    (out, more)
 }
 
 #[cfg(test)]
@@ -2045,6 +2508,143 @@ mod tests {
         assert!(calls >= 3, "{calls} calls");
     }
 
+    /// The facts read by the line are the parser's, for every file the scanner answers for.
+    fn same_as_the_parser(text: &str, options: Options) -> bool {
+        let mut full = spec_facts(&Document::parse(FileKind::Spec, text, options, &NoFiles));
+        full.detail = None;
+        let light = light_facts(text, options);
+        // (The text of a use is that of the first file with the step: compared by value.)
+        let plain = |facts: &SpecFacts| {
+            let steps: Vec<String> = facts.steps.iter().map(|s| s.value.clone()).collect();
+            let tags: Vec<String> = facts.tags.iter().map(|t| t.to_string()).collect();
+            (facts.heading.clone(), facts.line, tags, facts.count, steps)
+        };
+        assert_eq!(plain(&full), plain(&light), "in:\n{text}");
+        scanned(text, options).is_some()
+    }
+
+    #[test]
+    fn reads_a_specification_by_the_line_as_the_parser_does() {
+        let plain = "# Pay the bill\ntags: team-1, slow\n\nSome words about it.\n\n## With a card\ntags: TC-1\n\
+                     * Sign in as \"an\" with <password>\n* Pay 12 > 10 with \"a <b> c\"\n\n## In cash\n* Open the shop\n\
+                     * Sign in as \"binh\" with <other>\n___\n* Close the shop\n";
+        assert!(same_as_the_parser(plain, Options::default()), "a plain file is read by the line");
+        // The signature of a step read by the line is the parser's.
+        let (mut value, mut signature) = (String::new(), String::new());
+        for text in ["Sign in as \"an\" with <password>", "Pay 12 > 10 with \"a <b> c\"", "A <b\"c> d", "\"x\""] {
+            let parsed = step::parse(text);
+            scan::step(text, &mut value, Some(&mut signature)).expect(text);
+            assert_eq!((value.as_str(), signature.as_str()), (parsed.value.as_str(), parsed.signature().as_str()));
+        }
+        // What the scanner leaves to the parser.
+        for text in [
+            "Spec\n====\n## A\n* Open\n",
+            "# S\n## A\n* Pay\n   |a|b|\n   |1|2|\n",
+            "# S\ntable: data.csv\n## A\n* Pay <a>\n",
+            "# S\n## A\n* Say\n\"\"\"\nwords\n\"\"\"\n",
+            "# S\n## A\n* Pay \\\"x\\\" here\n",
+            "# S\n## A\n* Pay {x}\n",
+            "# S\n## A\n* Read <file:a.txt>\n",
+            "# S\n## A\n* Unfinished \"x\n",
+            "# S\ntags: a,\n  b\n## A\n* Open\n",
+            "# S\ntags: a\ntags: b\n## A\n* Open\n",
+            "# S\n## A\n* Open\n## a\n* Open\n",
+            "# S\n# T\n## A\n* Open\n",
+            "## A\n* Open\n# S\n",
+            "* Open\n# S\n## A\n",
+            "# S\n## A\n*\n",
+            "# S\n##\n* Open\n",
+            "# S\n## A\n* Open\n__\n* Close\n",
+            "# S\n## A\n* Open\n___\ntags: late\n* Close\n",
+            "no heading\n* Open\n",
+            "",
+        ] {
+            assert!(!same_as_the_parser(text, Options::default()), "left to the parser:\n{text}");
+        }
+        assert!(!same_as_the_parser(plain, Options { multiline_steps: true }));
+        // Files made of every kind of line in every order: the two always agree.
+        let lines = [
+            "# Spec",
+            "# Other",
+            "## One",
+            "## Two",
+            "## one",
+            "##",
+            "### Three",
+            "tags: a, b",
+            "tags : c",
+            "Tags: d,",
+            "tags:",
+            "* Open the shop",
+            "* Pay \"1\" with <card>",
+            "* Pay \"2\" with <cash>",
+            "* Bad \"x",
+            "* A {b}",
+            "*",
+            "** bold **",
+            "* Read <file:x.txt>",
+            "* Esc \\\"a\\\"",
+            "|a|b|",
+            "|1|2|",
+            "table: x.csv",
+            "___",
+            "__",
+            "====",
+            "----",
+            "\"\"\"",
+            "words",
+            "  * Indented step  ",
+            "\t## Tabbed",
+            "",
+            "",
+            "* Say > this < that",
+            "*Tight",
+        ];
+        let usual = [2, 3, 7, 11, 12, 13, 28, 31, 33];
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let (mut answered, total) = (0, 30_000);
+        for _ in 0..total {
+            let mut text = String::new();
+            // Most files start as a specification does, and half of the lines are usual ones.
+            if next() % 4 != 0 {
+                text.push_str("# Spec\n");
+            }
+            for _ in 0..(next() >> 8) % 9 {
+                let seed = next();
+                let pick = (seed >> 20) as usize;
+                text.push_str(lines[if seed % 2 == 0 { usual[pick % usual.len()] } else { pick % lines.len() }]);
+                text.push_str(if (seed >> 40) % 16 == 0 { "\r\n" } else { "\n" });
+            }
+            answered += usize::from(same_as_the_parser(&text, Options::default()));
+        }
+        assert!(answered > total / 10, "the scanner answered for {answered} of {total}");
+        // And the specifications of the test projects of this repository.
+        fn walk(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() && !path.ends_with("target") && !path.ends_with("node_modules") {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|e| e == "spec") {
+                    found.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        for dir in ["tests", "templates", "integration", "tools"] {
+            walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir), &mut files);
+        }
+        assert!(files.len() >= 20, "{} files", files.len());
+        let plain =
+            files.iter().filter(|file| same_as_the_parser(&std::fs::read_to_string(file).unwrap(), Options::default()));
+        println!("{} of {} specifications of the repository are read by the line", plain.count(), files.len());
+    }
+
     /// What the catalog of a large project takes in memory: the IDE gives a plugin 256 MiB.
     /// Run alone: `cargo test --lib memory_of_a_large_project -- --ignored --nocapture`.
     #[test]
@@ -2073,9 +2673,37 @@ mod tests {
         let mut workspace = Workspace::default();
         let located = workspace.locate("/project/specs/search.spec").unwrap();
         let (host, gauge) = (located.host, located.gauge);
+        let reading = Instant::now();
         while !gauge.pump(&host, far()) {}
+        println!("read {count} in {:?}", reading.elapsed());
         assert!(gauge.specs().count() >= count, "{}", gauge.specs().count());
         let catalog = IN_USE.load(Ordering::Relaxed) - before;
+        {
+            let text = host.read_file("/project/specs/module-07/TC_00007.spec").unwrap();
+            let clock = Instant::now();
+            for _ in 0..2000 {
+                drop(host.read_file("/project/specs/module-07/TC_00007.spec"));
+            }
+            println!("  read_file (mock): {:?} each, {} bytes", clock.elapsed() / 2000, text.len());
+            let clock = Instant::now();
+            for _ in 0..2000 {
+                drop(Document::parse(FileKind::Spec, &text, gauge.config.options(), &NoFiles));
+            }
+            println!("  parse: {:?} each", clock.elapsed() / 2000);
+            let clock = Instant::now();
+            for _ in 0..2000 {
+                drop(light_facts(&text, gauge.config.options()));
+            }
+            println!("  read by the line: {:?} each", clock.elapsed() / 2000);
+            let doc = Document::parse(FileKind::Spec, &text, gauge.config.options(), &NoFiles);
+            let clock = Instant::now();
+            for _ in 0..2000 {
+                drop(spec_facts(&doc));
+            }
+            println!("  facts of the parsed: {:?} each", clock.elapsed() / 2000);
+            let json = serde_json::to_string(&spec_facts(&doc)).unwrap();
+            println!("  facts as JSON: {} bytes", json.len());
+        }
         let clock = Instant::now();
         let _ = gauge.definitions("Open {}");
         println!("index of {count}: {:?}", clock.elapsed());
@@ -2197,6 +2825,11 @@ mod tests {
     /// Patterns as the IDE reads them, as far as [`find_all`] writes them: `**/`, `*`, a class
     /// `[!…]` and plain text.
     fn matches(glob: &str, path: &str) -> bool {
+        // `{a,b}`: one of them.
+        if let (Some(open), Some(close)) = (glob.find('{'), glob.find('}')) {
+            let (before, after) = (&glob[..open], &glob[close + 1..]);
+            return glob[open + 1..close].split(',').any(|one| matches(&format!("{before}{one}{after}"), path));
+        }
         fn go(p: &[char], s: &[char]) -> bool {
             match p {
                 [] => s.is_empty(),
@@ -2207,6 +2840,10 @@ mod tests {
                 ['[', '!', rest @ ..] => {
                     let end = rest.iter().position(|c| *c == ']').unwrap();
                     !s.is_empty() && s[0] != '/' && !rest[..end].contains(&s[0]) && go(&rest[end + 1..], &s[1..])
+                }
+                ['[', rest @ ..] if rest.contains(&']') => {
+                    let end = rest.iter().position(|c| *c == ']').unwrap();
+                    !s.is_empty() && rest[..end].contains(&s[0]) && go(&rest[end + 1..], &s[1..])
                 }
                 [c, rest @ ..] => s.first() == Some(c) && go(rest, &s[1..]),
             }
@@ -2246,6 +2883,44 @@ mod tests {
         assert_eq!(asked.get(), 1);
     }
 
+    /// What listing costs: a question whose answer is not cut makes the IDE go through
+    /// every file of the project. A hundred thousand numbered specifications took 135
+    /// questions when each part was one more character of the name.
+    #[test]
+    fn lists_a_hundred_thousand_files_with_few_questions() {
+        let files: Vec<String> = (0..100_000).map(|n| format!("specs/module-{:02}/TC_{n:05}.spec", n % 50)).collect();
+        let (asked, whole) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+        let find = |glob: &str| {
+            // The names here are plain: a pattern is told from its text alone.
+            let names = glob.strip_prefix("specs/**/").unwrap().strip_suffix(".spec").unwrap();
+            let one = |names: &str, name: &str| match names.split_once('[') {
+                None => name.starts_with(names.trim_end_matches('*')) && (names.ends_with('*') || name == names),
+                Some((start, class)) => {
+                    let (class, _) = class.split_once(']').unwrap();
+                    let next = name.strip_prefix(start).and_then(|rest| rest.chars().next());
+                    next.is_some_and(|c| class.strip_prefix('!').map_or(class.contains(c), |not| !not.contains(c)))
+                }
+            };
+            let any = |name: &str| names.trim_matches(['{', '}']).split(',').any(|names| one(names, name));
+            let stem = |file: &String| file[16..file.len() - 5].to_owned();
+            let found: Vec<String> = files.iter().filter(|f| any(&stem(f))).take(10_000).cloned().collect();
+            asked.set(asked.get() + 1);
+            whole.set(whole.get() + usize::from(found.len() < 10_000));
+            found
+        };
+        let mut got = find_all(&find, "specs/", "spec", 10_000);
+        got.sort();
+        got.dedup();
+        assert_eq!(got.len(), files.len());
+        assert!(
+            whole.get() <= 25 && asked.get() <= 60,
+            "{} questions, {} of them through every file",
+            asked.get(),
+            whole.get()
+        );
+        println!("{} questions, {} of them through every file", asked.get(), whole.get());
+    }
+
     #[test]
     fn builds_the_catalog() {
         let mock = MockHost::install();
@@ -2278,7 +2953,7 @@ mod tests {
         assert_eq!(gauge.undefined_steps(), [("Undefined step".to_owned(), "Undefined step".to_owned())]);
         assert_eq!(gauge.tags(), ["fast", "smoke", "web"]);
         let specs: Vec<_> =
-            gauge.specs().map(|(file, spec)| (file, spec.heading.as_str(), spec.scenarios.len())).collect();
+            gauge.specs().map(|(file, spec)| (file, spec.heading.as_str(), spec.count as usize)).collect();
         assert_eq!(specs, [("specs/search.spec", "Search", 2)]);
         assert_eq!(gauge.implementation_files(), [("src/test/java/Steps.java".to_owned(), 4)]);
         assert_eq!(gauge.concepts().count(), 1);

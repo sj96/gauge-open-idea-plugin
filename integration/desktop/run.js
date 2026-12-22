@@ -51,6 +51,22 @@ const timedOut = (why) => {
   setTimeout(() => process.exit(3), 1500);
 };
 setTimeout(() => timedOut(`the run took more than ${LIMIT_MIN} minutes`), LIMIT_MIN * 60000).unref();
+// What the application (its plugin host included) has used so far: processor time and memory, from /proc.
+const ideUsage = () => {
+  try {
+    for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+      if (!stat.includes("(openidea)")) continue;
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const cpu = (Number(fields[11]) + Number(fields[12])) / 100;
+      const rss = Number((fs.readFileSync(`/proc/${pid}/status`, "utf8").match(/VmRSS:\s+(\d+)/) ?? [0, 0])[1]) / 1024;
+      return ` [application: ${cpu.toFixed(1)} s of processor, ${Math.round(rss)} MiB]`;
+    }
+  } catch {
+    /* not on Linux, or the process has gone */
+  }
+  return "";
+};
 const start = (command, args, options = {}) => {
   const child = spawn(command, args, { stdio: "ignore", detached: true, ...options });
   children.push(child);
@@ -1032,7 +1048,7 @@ async function hugeProject(s) {
     await sleep(600);
     bad = await trouble();
     status = await counted();
-    if (process.env.HUGE_LOG) console.log(`  ${Math.round((Date.now() - started) / 1000)} s: ${status || "no count yet"}${bad ? ` — ${bad}` : ""}`);
+    if (process.env.HUGE_LOG) console.log(`  ${Math.round((Date.now() - started) / 1000)} s: ${status || "no count yet"}${bad ? ` — ${bad}` : ""}${ideUsage()}`);
     if (bad || (status.startsWith(`${total} `) && !/reading|not read/i.test(status))) break;
   }
   const took = Math.round((Date.now() - started) / 1000);
@@ -1078,6 +1094,23 @@ async function hugeProject(s) {
   const coloured = await count(s, ".cm-content .cm-line span[class]");
   const after = await trouble();
   await step(s, "open one of the specifications", [["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`]], "huge-project-file");
+  // The mind map of such a project: its first specifications by folder; their scenarios are
+  // read from the files when the map is asked for, not kept for the whole project.
+  await openPane(s, "mindmap").catch(() => {});
+  const mapStarted = Date.now();
+  const map = await inPage(s, "mindmap", async () => {
+    await s.wait(".node", null, 60000).catch(() => {});
+    await sleep(1500);
+    return { nodes: await count(s, ".node"), counts: await text(s, ".counts").catch(() => "") };
+  }).catch((e) => ({ nodes: 0, counts: String(e).slice(0, 120) }));
+  const mapTook = Date.now() - mapStarted;
+  const mapTrouble = await trouble();
+  await step(
+    s,
+    "open the **Gauge Mind Map** tool window",
+    [["the map is drawn within a minute, by folder, and the plugin is still running", map.nodes >= 2 && /\d/.test(map.counts) && mapTrouble === "" && mapTook <= 60000, `${map.nodes} nodes; ${map.counts}; ${mapTook} ms; ${mapTrouble}`]],
+    "huge-project-map",
+  );
   // The next session starts from what this one read: the plugin keeps it in its own folder.
   await sleep(4000);
   await s.end();
@@ -1090,7 +1123,7 @@ async function hugeProject(s) {
   while (Date.now() - again < 120000) {
     await sleep(2000);
     second = await counted();
-    if (process.env.HUGE_LOG) console.log(`  again ${Math.round((Date.now() - again) / 1000)} s: ${second || "no count yet"}`);
+    if (process.env.HUGE_LOG) console.log(`  again ${Math.round((Date.now() - again) / 1000)} s: ${second || "no count yet"}${ideUsage()}`);
     if (second.startsWith(`${total} `)) break;
   }
   const secondTook = Math.round((Date.now() - again) / 1000);
@@ -1175,6 +1208,8 @@ async function main() {
   for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(PROJECT, made), { recursive: true, force: true });
   for (const name of ["plugin.toml", "settings.schema.json", "README.md", "dist", "icons", "languages", "mcp", "snippets", "templates", "web"])
     if (fs.existsSync(path.join(REPO, name))) fs.cpSync(path.join(REPO, name), path.join(PACKAGE, name), { recursive: true });
+  // Another build of the plugin in the same package: to compare two builds on the same project.
+  if (process.env.PLUGIN_WASM) fs.copyFileSync(process.env.PLUGIN_WASM, path.join(PACKAGE, "dist", "plugin.wasm"));
   // The Maven project, and its step library in the local Maven repository (as a team's shared
   // library would be, from their repository).
   fs.cpSync(path.join(REPO, "integration", "gauge", "maven", "shop"), MAVEN, { recursive: true });
