@@ -719,7 +719,7 @@ impl Gauge {
         // The whole project selected with something of it: the whole project.
         let mut general = args.clone();
         if !whole {
-            general.extend(targets);
+            general.extend(targets.iter().cloned());
         }
         let id = single.clone().unwrap_or_else(|| shared.clone());
         if single.is_none() {
@@ -741,11 +741,12 @@ impl Gauge {
         // The options of the run are the arguments of its configuration (Edit
         // Configurations…); what this run asks for itself comes after them, and wins.
         let _ = base;
-        self.results.started(&id, run::catalog(gauge));
+        let under: &[String] = if whole { &[] } else { &targets };
+        self.results.started(&id, run::catalog(gauge, under));
         let mut started = host::start_run(&id, &args, debug);
         if single.is_some() && started.as_ref().is_err_and(|e| e.to_string().contains("run configuration")) {
             // A file made since the IDE last read the configurations: the shared one runs it.
-            self.results.started(&shared, run::catalog(gauge));
+            self.results.started(&shared, run::catalog(gauge, under));
             started = host::start_run(&shared, &general, debug);
         }
         if let Err(error) = started {
@@ -1093,7 +1094,8 @@ impl Gauge {
             "project": if gauge.prefix.is_empty() { paths::name(&gauge.root()).to_owned() } else { gauge.prefix.clone() },
             "runner": gauge.config.runner,
             "environments": gauge.config.environments,
-            "tags": gauge.tags(),
+            // (A project with a tag for each scenario has a million of them.)
+            "tags": gauge.tags_starting("", 2000),
             "shape": shape,
             "args": args,
             "command": line.map(|a| run::quoted(&a)).collect::<Vec<_>>().join(" "),
@@ -1271,7 +1273,7 @@ impl Plugin for Gauge {
             "run-tags" => {
                 let path = Self::anywhere(ctx, arg)?;
                 self.settle(&path);
-                let known = self.workspace.locate(&path).map(|l| l.gauge.tags()).unwrap_or_default();
+                let known = self.workspace.locate(&path).map(|l| l.gauge.tags_starting("", 30)).unwrap_or_default();
                 let prompt = if known.is_empty() {
                     tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)").to_owned()
                 } else {
@@ -1690,7 +1692,7 @@ impl TestResults for Gauge {
                     || run::target_of(g, config).is_some()
             };
             if let Some(gauge) = self.workspace.known().filter(own).max_by_key(|g| g.prefix.len()) {
-                self.results.learn(config, run::catalog(gauge));
+                self.results.learn(config, run::catalog(gauge, &[]));
             }
         }
         self.results.parse(config, chunk)
@@ -1868,7 +1870,7 @@ impl RunConfigurationCompletion for Gauge {
             let specs = gauge.specs().filter(|(file, _)| file.to_lowercase().contains(&word));
             out.extend(specs.take(80).map(|(file, spec)| item(file, &shown(&spec.heading))));
             out.extend(
-                gauge.tags().iter().filter(|t| t.to_lowercase().starts_with(&word)).take(40).map(|t| item(t, "Tag")),
+                gauge.tag_names().filter(|t| t.to_lowercase().starts_with(&word)).take(40).map(|t| item(t, "Tag")),
             );
         }
         out
@@ -2279,6 +2281,49 @@ mod tests {
         assert!(host.notifications().iter().any(|n| format!("{n:?}").contains("5005")));
     }
 
+    /// A project with a tag for each scenario: the editor is not sent all of them, the log
+    /// of a run of one file is read with that file, and a concept's lens counts its files.
+    #[test]
+    fn a_large_project_answers_with_a_part_of_what_it_knows() {
+        let (host, mut plugin) = project();
+        for n in 0..1200 {
+            let text = format!("# Bill {n}\ntags: team-{}\n\n## Pay {n}\ntags: TC-{n:04}\n* Sign in as \"a\"\n", n % 4);
+            host.add_file(&format!("specs/module-{}/TC_{n:05}.spec", n % 4), &text);
+        }
+        host.add_file("specs/sign.cpt", "# Sign in as <name>\n* Open the shop\n");
+        plugin.workspace = Workspace::default();
+        let text = "# Bill\ntags: TC-11\n\n## Pay\n* Open the shop\n";
+        let doc = Document {
+            path: "/project/specs/new.spec".into(),
+            text: text.into(),
+            language: "gauge".into(),
+            version: 1,
+        };
+        plugin.settle(&doc.path);
+        let list = plugin.completion_list(&doc, Position::new(1, 11), None);
+        let labels: Vec<&str> = list.items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels.len(), 100, "TC-1100 to TC-1199: {}", labels.len());
+        assert!(labels.iter().all(|l| l.starts_with("TC-11")));
+        // With nothing typed: the first of them, and the IDE is told there are more.
+        let empty = Document { text: text.replace("TC-11", ""), ..doc.clone() };
+        let list = plugin.completion_list(&empty, Position::new(1, 6), None);
+        assert!(list.incomplete && list.items.len() <= 500, "{}", list.items.len());
+
+        let gauge = &*plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
+        assert_eq!(gauge.usage_count("Sign in as {}"), 1200);
+        assert_eq!(gauge.usage_count("Sign in as {}"), gauge.files_using("Sign in as {}").len());
+        let one = run::catalog(gauge, &["specs/module-1/TC_00001.spec:4".to_owned()]);
+        assert_eq!(one.specs.len(), 1);
+        assert_eq!(run::catalog(gauge, &["specs/module-1".to_owned()]).specs.len(), 300);
+        assert_eq!(run::catalog(gauge, &[]).specs.len(), 1202);
+        // 4 folders and specs/, then specifications up to the limit.
+        let targets = run::targets(gauge);
+        assert_eq!(targets.len(), 400);
+        assert_eq!(targets[0].0, "specs");
+        assert!(targets.iter().any(|(rel, _)| rel == "specs/module-3"), "every folder");
+        assert!(targets.iter().any(|(rel, _)| rel == "specs/module-0/TC_00000.spec"));
+    }
+
     #[test]
     fn shows_a_large_project_folder_by_folder() {
         let (host, mut plugin) = project();
@@ -2316,6 +2361,55 @@ mod tests {
         plugin.handle(SPECS_VIEW, ViewEvent::Collapse(module.key.clone()), &host.invocation()).unwrap();
         let (items, _) = tree(&mut plugin);
         assert!(items.len() < 20);
+    }
+
+    /// What drawing the tool window takes in a large project:
+    /// `cargo test --release --lib time_of_the_tree -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn time_of_the_tree() {
+        let (host, mut plugin) = project();
+        for n in 0..20_000 {
+            let mut text = format!("# Bill {n}\ntags: team-{}\n\n", n % 40);
+            for s in 0..10 {
+                text.push_str(&format!("## Case {s} of bill {n}\ntags: TC-{}\n* Open the shop\n\n", n * 10 + s));
+            }
+            host.add_file(&format!("specs/module-{:02}/TC_{n:05}.spec", n % 50), &text);
+        }
+        let seventh = {
+            let mut text = "# Bill 7\ntags: team-7\n\n".to_owned();
+            for s in 0..10 {
+                text.push_str(&format!("## Case {s} of bill 7\ntags: TC-{}\n* Open the shop\n\n", 70 + s));
+            }
+            text
+        };
+        plugin.workspace = Workspace::default();
+        loop {
+            let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+            if !view.status.as_deref().unwrap_or_default().contains("reading") {
+                break;
+            }
+        }
+        let clock = Instant::now();
+        for _ in 0..10 {
+            plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        }
+        println!("tree of 20000, folders closed: {:?} each", clock.elapsed() / 10);
+        let doc = Document {
+            path: "/project/specs/module-07/TC_00007.spec".into(),
+            text: seventh,
+            language: "gauge".into(),
+            version: 1,
+        };
+        for (name, run) in [
+            ("diagnostics", &(|p: &mut Gauge, d: &Document| drop(p.diagnostics(d))) as &dyn Fn(&mut Gauge, &Document)),
+            ("code lenses", &|p, d| drop(p.code_lenses(d))),
+            ("completion", &|p, d| drop(p.completion_list(d, Position { line: 6, character: 3 }, None))),
+        ] {
+            let clock = Instant::now();
+            run(&mut plugin, &doc);
+            println!("{name} in a specification: {:?}", clock.elapsed());
+        }
     }
 
     #[test]

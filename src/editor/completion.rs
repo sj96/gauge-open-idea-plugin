@@ -219,10 +219,20 @@ fn parameters(ctx: &Ctx, line: usize, inner: &str, replace: Range, close: &str) 
 fn tags(ctx: &Ctx, typed: &str, replace: Range) -> Vec<CompletionItem> {
     let Some(gauge) = ctx.gauge else { return Vec::new() };
     let present: BTreeSet<&str> = typed.split(',').map(str::trim).collect();
-    let tags = gauge.tags();
+    // Every tag of a project of ordinary size; of one with a tag for each scenario (they
+    // are a million then), those that start with what is typed.
+    let partial = typed.rsplit(',').next().unwrap_or_default().trim();
+    let tags = if gauge.tag_names().nth(TAGS_OFFERED).is_none() {
+        gauge.tags()
+    } else {
+        gauge.tags_starting(partial, TAGS_OFFERED)
+    };
     let offered = tags.iter().filter(|tag| !present.contains(tag.as_str()));
     offered.enumerate().map(|(order, tag)| item(tag, CompletionKind::Constant, replace, order)).collect()
 }
+
+/// How many tags one list offers.
+const TAGS_OFFERED: usize = 500;
 
 /// What can be written at `at`.
 pub fn complete(ctx: &Ctx, at: Position) -> CompletionList {
@@ -239,11 +249,13 @@ pub fn complete(ctx: &Ctx, at: Position) -> CompletionList {
     let lower = trimmed.to_lowercase();
     if let Some(rest) = lower.strip_prefix("tags:").map(|_| &trimmed[5..]) {
         let partial = rest.rsplit(',').next().unwrap_or_default().trim_start();
-        return CompletionList { items: tags(ctx, rest, to(caret - partial.len())), incomplete: false };
+        let items = tags(ctx, rest, to(caret - partial.len()));
+        return CompletionList { incomplete: items.len() >= TAGS_OFFERED, items };
     }
     if matches!(role, Some((first, Role::Tags)) if first < line) {
         let partial = trimmed.rsplit(',').next().unwrap_or_default().trim_start();
-        return CompletionList { items: tags(ctx, trimmed, to(caret - partial.len())), incomplete: false };
+        let items = tags(ctx, trimmed, to(caret - partial.len()));
+        return CompletionList { incomplete: items.len() >= TAGS_OFFERED, items };
     }
     if lower.starts_with("table:") {
         let partial = trimmed[6..].trim_start();

@@ -1406,6 +1406,24 @@ impl GaugeProject {
         self.tally.tags.keys().cloned().collect()
     }
 
+    pub fn tag_names(&self) -> impl Iterator<Item = &String> {
+        self.tally.tags.keys()
+    }
+
+    /// At most `limit` tags that start with `prefix` (as written), in order.
+    pub fn tags_starting(&self, prefix: &str, limit: usize) -> Vec<String> {
+        let from = self.tally.tags.range::<str, _>((std::ops::Bound::Included(prefix), std::ops::Bound::Unbounded));
+        from.take_while(|(tag, _)| tag.starts_with(prefix)).take(limit).map(|(tag, _)| tag.clone()).collect()
+    }
+
+    /// How many specification and concept files use the step with this value.
+    pub fn usage_count(&self, value: &str) -> usize {
+        let specs = self.tally.used.get(value).map_or(0, |(_, count)| *count as usize);
+        let uses = |concepts: &[ConceptFact]| concepts.iter().any(|c| c.steps.iter().any(|s| s.value == value));
+        let concepts = self.files.values().filter(|entry| matches!(&entry.facts, Facts::Concepts(c) if uses(c)));
+        specs + concepts.count()
+    }
+
     /// The specifications, by path relative to the Gauge project.
     pub fn specs(&self) -> impl Iterator<Item = (&str, &SpecFacts)> {
         self.files.iter().filter_map(|(file, entry)| match &entry.facts {
@@ -2045,6 +2063,32 @@ mod tests {
             }
         }
         println!("listed again in {calls} calls, {:?}, longest {longest:?}", clock.elapsed());
+        // What the calls that go through the whole catalog take (20,000 specifications
+        // here; a hundred thousand take five times as long, the plugin's wasm two to three
+        // times more). The IDE gives a question of the editor 50 ms, and stops at 500 ms.
+        let time = |name: &str, run: &dyn Fn()| {
+            let clock = Instant::now();
+            run();
+            println!("  {name}: {:?}", clock.elapsed());
+        };
+        time("files_using (one concept's lens)", &|| {
+            drop(gauge.files_using("Step number {} of the shop with {} and {}"))
+        });
+        time("usage_count", &|| drop(gauge.usage_count("Step number {} of the shop with {} and {}")));
+        time("tags (completion)", &|| drop(gauge.tags()));
+        time("tags_starting", &|| drop(gauge.tags_starting("TC-12", 40)));
+        time("undefined_steps (completion)", &|| drop(gauge.undefined_steps()));
+        time("defined_steps (completion)", &|| drop(gauge.defined_steps()));
+        time("concepts scan (diagnostics)", &|| drop(gauge.concepts().count()));
+        time("run::targets", &|| drop(crate::run::targets(gauge)));
+        time("run::catalog", &|| drop(crate::run::catalog(gauge, &[])));
+        time("specs search", &|| drop(gauge.specs().filter(|(f, _)| f.to_lowercase().contains("tc_001")).count()));
+        gauge.dirty = 1;
+        let clock = Instant::now();
+        gauge.flush(Instant::now());
+        println!("  flush of one part: {:?}", clock.elapsed());
+        gauge.index.replace(None);
+        time("index again", &|| drop(gauge.is_defined("x")));
         let all = IN_USE.load(Ordering::Relaxed) - before;
         let peak = PEAK.load(Ordering::Relaxed) - before;
         let per = |bytes: usize| bytes / count;

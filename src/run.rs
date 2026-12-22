@@ -428,15 +428,24 @@ pub fn target_id(prefix: &str, rel: &str) -> String {
 /// The files and folders of a Gauge project that have a configuration of their own, with the
 /// name of each: folders first (outermost first), then specifications.
 pub fn targets(gauge: &GaugeProject) -> Vec<(String, String)> {
-    let files: Vec<&str> = gauge.specs().map(|(rel, _)| rel).collect();
+    // (A project may hold a hundred thousand specifications and this is asked often: the
+    // folders are taken where the folder changes, and only the files that get a
+    // configuration are kept.)
+    let mut files: Vec<&str> = Vec::new();
     let mut folders = std::collections::BTreeSet::new();
     let mut names: HashMap<&str, usize> = HashMap::new();
-    for rel in &files {
+    let mut last = "";
+    for (rel, _) in gauge.specs() {
         *names.entry(paths::name(rel)).or_default() += 1;
         let mut dir = paths::parent(rel);
-        while !dir.is_empty() {
-            folders.insert(dir.to_owned());
-            dir = paths::parent(dir);
+        if dir != last {
+            last = dir;
+            while !dir.is_empty() && folders.insert(dir.to_owned()) {
+                dir = paths::parent(dir);
+            }
+        }
+        if files.len() < MAX_TARGETS {
+            files.push(rel);
         }
     }
     let mut out: Vec<(String, String)> =
@@ -584,9 +593,22 @@ pub fn configurations(workspace: &mut Workspace, root: &str) -> Vec<PluginExecut
     out
 }
 
-/// The specifications of a Gauge project, for reading the log of a run in it.
-pub fn catalog(gauge: &GaugeProject) -> Catalog {
-    let specs = gauge.specs().map(|(rel, spec)| SpecEntry {
+/// The specifications of a Gauge project, for reading the log of a run in it: those in the
+/// files and folders `under` (relative, a line after a colon is left out), all of them when
+/// there are none. A run of one file in a project of a hundred thousand needs one.
+pub fn catalog(gauge: &GaugeProject, under: &[String]) -> Catalog {
+    let places: Vec<&str> = under
+        .iter()
+        .map(|place| match place.rsplit_once(':') {
+            Some((file, line)) if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) => file,
+            _ => place.as_str(),
+        })
+        .collect();
+    let within = |rel: &str| {
+        places.is_empty()
+            || places.iter().any(|p| rel == *p || rel.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
+    };
+    let specs = gauge.specs().filter(|(rel, _)| within(rel)).map(|(rel, spec)| SpecEntry {
         file: gauge.absolute(rel),
         rel: rel.to_owned(),
         heading: spec.heading.clone(),

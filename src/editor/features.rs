@@ -425,7 +425,7 @@ pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
         }
     }
     for concept in ctx.doc.concepts.iter().filter(|c| c.is_valid()) {
-        let files = gauge.files_using(&concept.text.value).len();
+        let files = gauge.usage_count(&concept.text.value);
         let title = match files {
             0 => tr("No usages", "Chưa được dùng").to_owned(),
             1 => tr("Used in 1 file", "Dùng trong 1 file").to_owned(),
