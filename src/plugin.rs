@@ -96,6 +96,8 @@ pub struct Gauge {
     /// The Gauge projects whose libraries were read since they last changed.
     libraries_read: HashSet<String>,
     asking: HashMap<String, Job>,
+    /// The call the plugin asked for: see `call_again`.
+    again: Again,
     /// The daemons that answered and were told to stop, with when.
     leaving: Vec<(host::Child, Instant)>,
     /// Gauge projects whose runner is to be asked again: an implementation or the build changed.
@@ -302,6 +304,7 @@ impl Gauge {
             drop(located);
             self.runner_said(root, outcome, jars, problem);
         }
+        self.call_again();
     }
 
     /// Takes what came of asking the runner of the project at `root`: its answer, or why
@@ -444,6 +447,48 @@ impl Gauge {
     /// is not asked; its steps are read from the source files, as with the setting off.
     fn asks_runner(enabled: bool, files: usize, runner: &str) -> bool {
         enabled && files <= ASK_FILES && runner::answers(runner)
+    }
+
+    /// Whether something waits for a call that nothing the user does may bring: the answer
+    /// of a runner, or the second list of files without which a runner is not asked.
+    fn waits(&self) -> bool {
+        let unsure = |g: &GaugeProject| !g.is_paused() && g.is_listing() && !g.is_stable();
+        !self.asking.is_empty() || self.workspace.known().any(unsure)
+    }
+
+    /// Asks for one more call. The IDE calls a plugin when the user or the project does
+    /// something, and has no timer for one that is running: the answer of a runner that
+    /// comes while the user reads was taken with their next key, and the problems that
+    /// waited for it were not shown until then. So while something waits, the plugin writes
+    /// a file in its own folder, which it watches: the IDE tells it of the change, a moment
+    /// later, and that is the call. Nothing is written once nothing waits.
+    fn call_again(&mut self) {
+        if self.offline || cfg!(test) {
+            return;
+        }
+        if !self.waits() {
+            self.again.calls = 0;
+            return;
+        }
+        // One at a time; a call that did not come is asked for again after a while.
+        let out = self.again.asked.is_some_and(|at| at.elapsed() < Again::LOST);
+        if out || self.again.calls >= Again::MOST {
+            return;
+        }
+        let Ok(dir) = host::fs::plugin_dir() else { return };
+        let file = format!("{dir}/again");
+        if !self.again.watched {
+            // The file has to be there to be watched, and the call has to be one for a
+            // window (an event, a command): another call tries again.
+            let _ = host::fs::write_file(&file, "");
+            self.again.watched = host::watch_paths(&[&file]).is_ok();
+        }
+        if self.again.watched {
+            self.again.calls += 1;
+            if host::fs::write_file(&file, &self.again.calls.to_string()).is_ok() {
+                self.again.asked = Some(Instant::now());
+            }
+        }
     }
 
     /// Notes a change that can change what the runner has: the build file, an implementation.
@@ -1277,6 +1322,26 @@ impl libs::Tree for ProjectTree<'_> {
     }
 }
 
+/// The call the plugin asked the IDE for, by changing a file it watches.
+#[derive(Default)]
+struct Again {
+    /// The file is watched.
+    watched: bool,
+    /// When the file was last changed, until the call came.
+    asked: Option<Instant>,
+    /// How many calls were asked for in a row.
+    calls: u32,
+}
+
+impl Again {
+    /// A call asked for and not come after this long is asked for again.
+    const LOST: Duration = Duration::from_secs(3);
+    /// What such a call waits for the answer of a runner, in milliseconds.
+    const PAUSE: u32 = 120;
+    /// No more calls than this in a row: asking a runner ends by itself long before.
+    const MOST: u32 = 4000;
+}
+
 impl Plugin for Gauge {
     fn activate(&mut self, _ctx: &Context) -> Result<(), Error> {
         for kind in [
@@ -1490,6 +1555,7 @@ impl Plugin for Gauge {
     fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
         let mut refresh = false;
         let mut follow = false;
+        let mut waited = false;
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
@@ -1519,7 +1585,16 @@ impl Plugin for Gauge {
                         refresh = true;
                     }
                 }
-                Event::ProjectClosed(root) => self.workspace.project_closed(root),
+                // The watch of the file that brings a call was the window's.
+                Event::ProjectClosed(root) => {
+                    self.workspace.project_closed(root);
+                    self.again = Again::default();
+                }
+                // The call the plugin asked for.
+                Event::WatchedFilesChanged(_) => {
+                    self.again.asked = None;
+                    waited = true;
+                }
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
                 other => {
                     if other.run_exited().is_some() {
@@ -1534,7 +1609,10 @@ impl Plugin for Gauge {
         if !follow {
             self.read_backlog();
         }
-        self.ask_runners(0);
+        // A call that came only to look for the answer of a runner waits a moment for it:
+        // that is the pace of these calls.
+        self.ask_runners(if waited && events.len() == 1 { Again::PAUSE } else { 0 });
+        self.call_again();
         if refresh {
             views_changed();
         } else if follow {

@@ -569,3 +569,11 @@ Viết test cho lỗi cũ tìm ra ba chỗ bản sửa chưa kín:
 - Thông báo "Reopen the project" chỉ hiện khi lỗi của IDE có đúng một cụm chữ; nay nhận cả loại lỗi "not found".
 
 Còn thiếu: lỗi preview phủ 91 % cửa sổ ở zoom 110 % (ảnh người dùng gửi) chưa tái hiện được nên chưa có test.
+
+Lỗi thứ tư, tìm thấy khi chạy lại cảnh 2.500 spec sau các sửa đổi trên — và là nguyên nhân gốc của lỗi ở mục 29: **IDE không có timer cho plugin**. Plugin chỉ được gọi khi người dùng hoặc dự án làm gì đó. Runner của dự án vài nghìn spec trả lời sau 10–20 s; nếu lúc đó người dùng chỉ đang đọc thì không có lần gọi nào để nhận câu trả lời, và gạch chân chỉ hiện ở phím bấm kế tiếp (đo: chờ 75 s không hiện, hai lần liên tiếp; lần ở mục 29 đạt là nhờ câu trả lời tình cờ đến lúc còn sự kiện). Ở lần mở sau còn tệ hơn: danh sách file không được hỏi lại nên runner không được hỏi.
+
+Các cách đã xem và loại: `on-schedule` của IDE chỉ gọi plugin đang *không* chạy; plugin không tự gọi lại lệnh của mình được; không được theo dõi file trong dự án bằng `watch_paths`; chờ trong một lần gọi thì chặn màu và gợi ý của editor.
+
+Cách làm: trong lúc có việc đang chờ (runner đang được hỏi, hoặc danh sách file chưa được xác nhận lần hai), plugin ghi một file trong thư mục riêng của nó và theo dõi chính file đó; IDE báo thay đổi một lát sau, và đó là lần gọi cần có. Đo ở 3.500 spec: 3–4 lần gọi mỗi giây, chuỗi dài 6 s và 18 s (25 và 61 lần gọi), rồi dừng hẳn. Không có việc chờ thì không ghi gì. Sau khi sửa, gạch chân hiện cùng lúc với màu của file ở 2.500 và 3.500 spec.
+
+Cảnh mới D24 (2.500 spec, chờ không thao tác) chạy trong mỗi lần báo cáo, vì cảnh D22 mặc định (20.500 spec) không hỏi runner nên không thấy được lỗi này.

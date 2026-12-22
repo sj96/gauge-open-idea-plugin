@@ -1003,16 +1003,25 @@ async function reformat(s) {
 }
 
 /** A project as large as a team's largest: 20,500 specifications. */
-async function hugeProject(s) {
+async function hugeProject(s, mid = false) {
   const PER = Number(process.env.HUGE_SCENARIOS ?? 4);
   const MORE = Number(process.env.HUGE_STEPS ?? 0);
-  heading(
+  // The same scene at 2,500 specifications: a size whose runner is asked (it is not above
+  // 10,000 files) and answers late, after the user stopped doing anything.
+  if (mid)
+    heading(
+      "D24",
+      "A project of 2,500 specifications",
+      "Between small and very large: the runner of such a project is asked for its steps, and Gauge's daemon takes a while to answer for thousands of specifications. A file opened meanwhile has its step problems held back for that answer. The IDE has no timer for a plugin, so the answer that came while the user only read was not taken until their next key: the step nobody wrote stayed without its underline. The plugin now asks for the call it needs.",
+    );
+  else heading(
     "D22",
     "A project of 20,000 specifications",
     "A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.",
   );
   const root = path.join(WORK, "huge-shop");
-  const COUNT = Number(process.env.HUGE ?? 20500);
+  const COUNT = mid ? 2500 : Number(process.env.HUGE ?? 20500);
+  const shot = (name) => (mid ? name.replace("huge-project", "mid-project") : name);
   fs.rmSync(root, { recursive: true, force: true });
   fs.cpSync(path.join(REPO, "integration", "gauge", "colours"), root, { recursive: true });
   for (let i = 0; i < COUNT; i++) {
@@ -1062,9 +1071,9 @@ async function hugeProject(s) {
     `open a project of ${total} specifications in 50 folders (names \`TC_00000.spec\` to \`TC_${String(COUNT - 1).padStart(5, "0")}.spec\`) and open the **Gauge** tool window; wait for the plugin to read the project (${took} s here)`,
     [
       ["the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled", bad === "", bad],
-      [`the tool window counts all ${total} specifications, which is more than the 10,000 files the IDE gives for one pattern`, status.startsWith(`${total} specifications, ${COUNT * PER}`.split(",")[0]) && !/reading|not read/i.test(status), status || "no count"],
+      [`the tool window counts all ${total} specifications${COUNT > 10000 ? ", which is more than the 10,000 files the IDE gives for one pattern" : ""}`, status.startsWith(`${total} specifications, ${COUNT * PER}`.split(",")[0]) && !/reading|not read/i.test(status), status || "no count"],
     ],
-    "huge-project",
+    shot("huge-project"),
   );
   // The tree of a large project: folders first, and what is in one when it is opened.
   const rows = () => s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].map((e) => e.innerText.trim().split('\\n')[0]);", pane("specs"));
@@ -1087,13 +1096,13 @@ async function hugeProject(s) {
       ["before, the tree shows the folders and no specification: a project this large is sent folder by folder", closed.some((r) => r === "module-07") && !closed.some((r) => /^Trường hợp|^Thanh toán/.test(r)) && closed.length < 80, `${closed.length} rows: ${closed.slice(0, 6).join(", ")}`],
       ["the folder then shows its specifications (the tree draws the rows in view), within 5 s", inFolder >= 20 && openTook <= 5000, `${inFolder} specifications, ${folder.length} rows, ${openTook} ms`],
     ],
-    "huge-project-folder",
+    shot("huge-project-folder"),
   );
   await openRow("Thanh toán hoá đơn");
   await until("the scenarios", async () => (await rows()).some((r) => /^Trường hợp \d/.test(r)), 15000).catch(() => {});
   const scenarios = (await rows()).filter((r) => /^Trường hợp \d/.test(r)).length;
   const still = await trouble();
-  await step(s, "open the first specification of the folder (double click)", [[`its ${PER} scenarios are shown under it, and the plugin is still running`, scenarios === PER && still === "", `${scenarios} scenarios; ${still}`]], "huge-project-spec");
+  await step(s, "open the first specification of the folder (double click)", [[`its ${PER} scenarios are shown under it, and the plugin is still running`, scenarios === PER && still === "", `${scenarios} scenarios; ${still}`]], shot("huge-project-spec"));
   await openFile(s, ["specs", "module-07"], "TC_00007.spec").catch(() => {});
   await until("the colours", async () => (await count(s, ".cm-content .cm-line span[class]")) > 8, 20000).catch(() => {});
   const coloured = await count(s, ".cm-content .cm-line span[class]");
@@ -1110,9 +1119,9 @@ async function hugeProject(s) {
     "open one of the specifications",
     [
       ["it has its colours, and the plugin is still running", coloured > 8 && after === "", `${coloured} coloured pieces; ${after}`],
-      ["its step that nobody wrote is underlined, and the steps the project implements are not", waves.some((l) => l.includes("bước chưa ai viết")) && !waves.some((l) => /^\* (chờ|bấm)/.test(l)), JSON.stringify(waves).slice(0, 200)],
+      ["its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not", waves.some((l) => l.includes("bước chưa ai viết")) && !waves.some((l) => /^\* (chờ|bấm)/.test(l)), JSON.stringify(waves).slice(0, 200)],
     ],
-    "huge-project-file",
+    shot("huge-project-file"),
   );
   // Gauge's own daemon reads every specification into memory (over 10 GB for 100,000, and
   // the machine stopped it): above 10,000 files the plugin does not start it.
@@ -1135,7 +1144,7 @@ async function hugeProject(s) {
     s,
     "open the **Gauge Mind Map** tool window",
     [["the map is drawn within a minute, by folder, and the plugin is still running", map.nodes >= 2 && /\d/.test(map.counts) && mapTrouble === "" && mapTook <= 60000, `${map.nodes} nodes; ${map.counts}; ${mapTook} ms; ${mapTrouble}`]],
-    "huge-project-map",
+    shot("huge-project-map"),
   );
   // The next session starts from what this one read: the plugin keeps it in its own folder.
   await sleep(4000);
@@ -1158,7 +1167,7 @@ async function hugeProject(s) {
     s,
     `close the IDE, start it again on the same project and open the Gauge tool window (${secondTook} s here until the count is whole)`,
     [[`all ${total} specifications are there within a minute, from the cache of the session before, and the plugin runs`, second.startsWith(`${total} `) && secondTook <= 60 && late === "", `${secondTook} s: ${second}; ${late}`]],
-    "huge-project-again",
+    shot("huge-project-again"),
   );
   return s;
 }
@@ -2143,6 +2152,7 @@ async function main() {
     // (The large project is the last scene: it leaves the IDE on a project of its own.)
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge") s = await hugeProject(s);
+    if (!ONLY || ONLY === "mid") s = await hugeProject(s, true);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });
