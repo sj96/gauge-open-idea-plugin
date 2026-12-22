@@ -1,0 +1,100 @@
+# Lỗi đã xảy ra và test của từng lỗi
+
+Quy tắc: mỗi lỗi đã xảy ra được sửa kèm một test hỏng nếu lỗi quay lại. Bảng này liệt kê từng lỗi và test tương ứng. Khi sửa một lỗi mới: thêm test, thử bỏ bản sửa để thấy test hỏng, rồi thêm một dòng vào đây.
+
+Nơi đặt test:
+
+- **unit** — `#[test]` trong `src/` (`cargo test --lib`)
+- **integration** — `integration/tests/*.rs`, plugin đã đóng gói trong backend thật của OpenIDEA, Gauge thật
+- **desktop** — `integration/desktop/run.js`, cửa sổ OpenIDEA thật (cảnh D1…D23); tên là câu chữ của kiểm tra
+- **pages** — `tools/visual/run.js`, trang preview và mind map trong trình duyệt
+
+Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sửa và thấy test hỏng. Để trống nghĩa là test nhắm đúng điều kiện gây lỗi nhưng chưa được thử theo cách đó.
+
+## Chạy và cấu hình chạy
+
+| Lỗi | Phiên bản | Test | Đã thử bỏ bản sửa |
+| --- | --- | --- | --- |
+| Chạy khi IDE chưa nạp cấu hình chạy: hiện lỗi nội bộ, bấm ở gutter thì không hiện gì | 0.4.2 | unit `a_run_the_ide_has_no_configuration_for_says_what_to_do`; desktop "The plugin explains: reopen the project, then run again" | có (0.9.2: bản sửa chỉ nhận ra câu chữ của IDE, nay nhận cả loại lỗi "not found") |
+| File tạo sau khi IDE đọc cấu hình (hoặc dự án chưa đọc xong) không chạy được: "not found" | 0.9.2 | unit `a_file_without_a_run_configuration_of_its_own_is_run_by_the_shared_one` | |
+| Tiêu đề trong log không tìm ra file vì dự án chưa được đọc trước khi chạy | 0.5.0 | integration `the_test_tree_of_a_real_run_agrees_with_gauges_reports` | |
+| Form cấu hình đo thiếu chiều cao, "More options" bị cắt | 0.6.0 | desktop "After typing … "More options" is still in view, not cut off" | |
+| Console của một test có dòng trống, thụt lề, tab | 0.6.0 | unit `reads_the_log_gauge_prints` | |
+| Các dòng sau một dòng bảng dữ liệu bị hỏng bị nuốt vào nội dung lỗi | 0.9.1 | unit `the_rows_after_a_row_that_failed_are_tests_too`; integration `tests/gauge.rs` | |
+| Chạy từ IDE hỏng: runner Java không có class path của Maven | 0.7.0 | unit `the_class_path_of_a_maven_project_is_short`; integration `tests/maven.rs` | |
+| Chạy một file chép tiêu đề của mọi spec | 0.9.2 | unit `a_large_project_answers_with_a_part_of_what_it_knows` (catalog của một file có 1 spec) | |
+| Hộp "Run with tags" ghép mọi tag của dự án | 0.9.2 | unit, cùng test (30 tag trong dòng nhắc) | |
+
+## Step của thư viện và runner
+
+| Lỗi | Phiên bản | Test | Đã thử bỏ bản sửa |
+| --- | --- | --- | --- |
+| Step của dependency bị báo chưa có implementation | 0.7.0 | integration `steps_of_a_maven_dependency_are_known_from_gauges_runner`; unit `a_step_only_the_runner_has_is_a_step_of_a_library` | |
+| Runner đang nạp trả lời thiếu, step bị báo thiếu nhầm | 0.7.0 | unit `asks_gauge_for_its_steps_and_for_the_steps_without_implementation` | |
+| Step của thư viện mang giá trị của nơi dùng (`<An>`) thay vì `<user>` | 0.8.0 | unit `a_step_read_from_a_jar_reads_as_its_author_wrote_it_and_opens_its_source` | |
+| Không mở được mã nguồn của step thư viện | 0.8.0 | integration `tests/maven.rs`; desktop "The caret is on the implementation" | |
+| Thư viện chỉ được đọc khi mở một spec | 0.8.0 | integration `the_libraries_are_asked_for_when_the_ide_starts_and_there_with_the_first_questions_of_the_editor` | |
+| Step trong file chỉ được require/import bị coi là đã có | 0.9.0 | unit `the_files_the_runner_reads_are_libraries_and_what_a_step_file_requires_is_not`; integration `tests/languages.rs` | |
+| Lỗi step hiện trước khi runner trả lời (báo thiếu nhầm) | 0.9.0 | integration `the_runner_is_asked_in_the_background_when_a_specification_is_opened` | |
+| Decorator TypeScript đã biên dịch sang JavaScript không được đọc | 0.9.0 | unit `typescript_decorators_compiled_to_javascript` | |
+| File thư viện đang mở trong editor định nghĩa step hai lần | 0.9.0 | unit `a_library_file_opened_in_an_editor_does_not_define_its_steps_twice` | |
+| Step chưa có implementation không được gạch chân trong file mở lúc runner còn đang được hỏi, khi runner không thêm step nào | 0.9.2 (có từ 0.7.0) | unit `shows_the_problems_held_back_once_the_runner_answers_nothing_new`; desktop D22 "its step that nobody wrote is underlined…" | có |
+| Runner của dự án nhỏ không còn được hỏi (điều kiện "danh sách đứng yên" áp cho mọi cỡ) | 0.9.2 | unit `lists_again_while_the_ide_fills_its_index`; integration `tests/maven.rs`, `tests/languages.rs` | |
+| Daemon của Gauge được khởi động cho dự án rất lớn và dùng hết bộ nhớ máy | 0.9.2 | unit `the_runner_of_a_very_large_project_is_not_asked`; desktop D22 "no daemon of Gauge runs for this project" | |
+| Runner có thể được hỏi khi danh sách file của dự án lớn chưa đứng yên (phần đầu đã đọc xong) | 0.9.2 | unit `lists_again_while_the_ide_fills_its_index` | có (test tìm ra lỗi) |
+
+## Trình soạn thảo
+
+| Lỗi | Phiên bản | Test | Đã thử bỏ bản sửa |
+| --- | --- | --- | --- |
+| Loại token mà scheme mặc định không tô màu | 0.3.3 | integration `code_is_coloured_with_kinds_the_default_schemes_colour` | |
+| Hover hiện đường dẫn tuyệt đối | 0.3.3 | integration `hover_definition_markers_and_links` | |
+| Giữ Ctrl: chỉ phần chữ giữa hai tham số là link | 0.9.1 | unit `describes_and_marks` | |
+| Ctrl+click vào tham số của step không mở implementation | 0.9.1 | desktop "the implementation of the step opens, at its line" | |
+| Ghi chú khi giữ Ctrl hiện markdown thô | 0.9.1 | không thể quay lại: link không còn mang ghi chú (kiểu `DocumentLink` không có trường đó) | |
+| Concept không được dùng bị làm mờ giữa các tiêu đề khác | 0.9.1 | unit `a_concept_nothing_uses_is_not_faded`; desktop "every concept heading has the same colour, the unused ones too" | |
+| Hai lens trái ngược trên một concept | 0.9.1 | unit `every_concept_has_one_lens_also_one_nothing_uses`; desktop "one lens per concept…" | |
+| `=====` dưới tiêu đề `#` có màu của comment | 0.9.1 | unit `a_rule_under_a_heading_has_the_colour_of_the_heading_and_a_concept_is_named_from_its_mark` | |
+| Tên spec và tên scenario gần như cùng màu | 0.9.2 | unit `colours_a_specification`; integration `tests/editor.rs` | |
+| Popup hover của ô trong bảng của step nằm ở chữ của step | 0.9.2 | unit `a_hover_in_the_table_of_a_step_is_at_the_cell` | |
+| Format không làm gì qua Reformat Code, không có phím riêng | 0.9.2 | desktop D21; integration `tests/editor.rs` | |
+| File mở sau khi IDE nghỉ (plugin khởi động lại, dự án lớn) không có màu | 0.9.1 | desktop D14 "the file has its colours" (1.286 spec, nghỉ 330 s) | |
+| Preview chậm hơn lúc gõ 520–950 ms | 0.9.2 | desktop D17 "at most 450 ms after its last key" | |
+
+## Preview, mind map, cây
+
+| Lỗi | Phiên bản | Test | Đã thử bỏ bản sửa |
+| --- | --- | --- | --- |
+| Cây, preview, mind map không theo file đã lưu | 0.4.1 | integration `a_saved_specification_updates_the_tree_and_the_pages`; unit `follows_file_changes` | |
+| Nút Preview không có icon | 0.4.2 | desktop D4 "The button of the preview shows its icon" | |
+| Ctrl+click vào `<file:…>` trong preview không mở file | 0.6.0 | pages "Giữ Ctrl và bấm `<file:invoice_note.txt>`…" | |
+| Mind map 1.284 spec là một dải đường nối dày đặc | 0.9.1 | pages "43 thư mục → 43 đường nối…" | |
+| Tên tiếng Việt dạng NFD bị rời dấu | 0.9.1 | unit `src/shown.rs`; pages; desktop | |
+| Thanh tag nhiều tag vẽ lại và nhảy | 0.9.1 | pages "× bỏ tag đó khỏi bộ lọc, các tag khác đứng yên" | |
+| Mở hàng nghìn nút thì vẽ tất cả | 0.9.1 | pages (chỉ vẽ phần trong tầm nhìn) | |
+| Tear down đọc như một phần của scenario cuối | 0.9.2 | pages; unit `teardown` | |
+| Các lỗi thiết kế của preview (thanh dòng trôi mất, nhãn sai nguyên nhân, bảng bị cắt, hai nút All, mũi tên giống nút chạy, bộ lọc lệch với mũi tên, bảng không 5 dòng) | 0.2.0–0.9.2 | pages, mỗi lỗi một kiểm tra (xem `docs/ux/README.md` mục 2, 6, 18, 19) | |
+
+## Dự án lớn và hiệu năng
+
+| Lỗi | Phiên bản | Test | Đã thử bỏ bản sửa |
+| --- | --- | --- | --- |
+| "exceeded its CPU budget": một lần đọc chỉ bị giới hạn bởi đồng hồ | 0.9.2 | unit `one_call_reads_a_bounded_amount_whatever_the_clock_says` | |
+| Chỉ thấy 10.000 spec (IDE cắt câu trả lời) | 0.9.2 | unit `lists_more_files_than_the_ide_gives_for_one_pattern`, `lists_a_hundred_thousand_files_with_few_questions`; desktop D22 | |
+| Đứng ở khoảng 2.000 spec khi IDE còn điền index (không hỏi lại danh sách) | 0.9.2 | unit `lists_again_while_the_ide_fills_its_index`; desktop D22 | |
+| Plugin bị dừng lúc khởi động / trong một câu hỏi của editor vì đọc hay lập chỉ mục cả dự án | 0.9.2 | unit `a_question_of_the_editor_reads_a_piece_and_the_text_once`; desktop D22 "the IDE did not stop the plugin…" | |
+| Vượt 256 MiB: văn bản của step giữ riêng cho từng spec | 0.9.2 | unit `keeps_the_text_of_a_step_once` | |
+| Vượt 256 MiB: gửi cả cây | 0.9.2 | unit `shows_a_large_project_folder_by_folder` | |
+| Gần giới hạn bộ nhớ thì plugin bị IDE dừng thay vì ngừng đọc | 0.9.2 | unit `stops_reading_when_memory_is_short` | |
+| Cả plugin bị chặn trong một task dài nhiều phút; không có giới hạn 5 phút | 0.9.2 | unit `stops_reading_by_itself_after_the_limit` | |
+| Mỗi lần mở đọc lại cả dự án | 0.9.2 | unit `a_large_project_starts_from_the_cache_of_the_last_session`; desktop D22 (lần mở sau) | |
+| Mỗi câu hỏi của editor ghi một phần cache ra đĩa | 0.9.2 | unit `writes_the_cache_only_in_calls_with_time` | |
+| Văn bản không đổi vẫn bị phân tích lại ở mỗi câu hỏi | 0.9.2 | unit `a_question_of_the_editor_reads_a_piece_and_the_text_once` | có (test tìm ra: việc đọc các file khác của dự án làm văn bản bị phân tích lại) |
+| Kiểm tra tham chiếu vòng dựng lại đồ thị cho từng concept | 0.9.2 | unit `makes_the_graph_of_the_concepts_once_for_a_file` | |
+| Lens của concept duyệt cả danh mục; gợi ý tag gửi mọi tag; danh sách cấu hình giữ mọi spec | 0.9.2 | unit `a_large_project_answers_with_a_part_of_what_it_knows` | |
+| Kết quả khác nhau theo cỡ dự án (hai bên các ngưỡng 1.000, 2.000, 3.000) | 0.9.2 | unit `answers_the_same_in_a_small_project`, `…_around_a_thousand_files`, `…_around_two_thousand_specifications`, `…_around_three_thousand_specifications`; desktop D22 | |
+
+## Không phải lỗi của plugin, vẫn có kiểm tra giữ nguyên hiện trạng
+
+- Backspace dưới bảng thụt lề nối dòng (giới hạn của IDE): desktop D16.
+- Preview phủ 91 % cửa sổ ở zoom 110 % (ảnh người dùng gửi): chưa tái hiện được trên Linux; desktop D23 chỉ giữ hành vi trên Linux. **Chưa có test nào tái hiện lỗi này.**

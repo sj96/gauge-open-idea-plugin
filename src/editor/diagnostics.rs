@@ -72,6 +72,8 @@ struct Graph<'a> {
 
 impl<'a> Graph<'a> {
     fn of(gauge: &'a GaugeProject) -> Self {
+        #[cfg(test)]
+        GRAPHS.set(GRAPHS.get() + 1);
         let mut graph = Graph { steps: BTreeMap::new(), names: BTreeMap::new() };
         for (_, concept) in gauge.concepts() {
             graph.steps.entry(&concept.value).or_default().extend(concept.steps.iter().map(|s| s.value.as_str()));
@@ -187,6 +189,12 @@ pub fn semantic(ctx: &Ctx) -> Vec<Diagnostic> {
 }
 
 #[cfg(test)]
+thread_local! {
+    /// In a test: how often the graph of the concepts was made.
+    static GRAPHS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::project::Workspace;
@@ -251,6 +259,40 @@ mod tests {
         let got = check(&[("specs/a.cpt", a), ("specs/b.cpt", b)], "specs/a.cpt");
         let codes: Vec<&str> = got.iter().map(|(code, _)| code.as_str()).collect();
         assert_eq!(codes, [CIRCULAR, DUPLICATE_CONCEPT, UNUSED_CONCEPT], "{got:?}");
+    }
+
+    /// The check for concepts that lead back to themselves made the graph of all concepts
+    /// again for every concept of the file: 107 to 124 ms for 300 of them, more than the
+    /// IDE waits for an answer. It is made once for a file.
+    #[test]
+    fn makes_the_graph_of_the_concepts_once_for_a_file() {
+        let mut text = String::new();
+        for n in 0..300 {
+            text.push_str(&format!("# Concept {n}\n* Concept {}\n\n", n + 1));
+        }
+        text.push_str("# Concept 300\n* Concept 0\n");
+        GRAPHS.set(0);
+        let got = check(&[("specs/a.cpt", &text)], "specs/a.cpt");
+        assert_eq!(got.iter().filter(|(code, _)| code == CIRCULAR).count(), 301, "all of them lead back");
+        assert_eq!(GRAPHS.get(), 1);
+    }
+
+    /// A concept nothing uses was faded as unused code is: among the other headings it read
+    /// as a mistake of the colouring. It is a hint, and not marked as code that does nothing.
+    #[test]
+    fn a_concept_nothing_uses_is_not_faded() {
+        let host = MockHost::install();
+        host.add_file("manifest.json", "{\"Language\": \"java\"}");
+        let text = "# Nobody calls this\n* Do it\n";
+        host.add_file("specs/a.cpt", text);
+        let mut workspace = Workspace::default();
+        let mut cache = None;
+        let ctx = Ctx::open(&mut workspace, &mut cache, "/project/specs/a.cpt", Some(1), text, Duration::from_secs(5))
+            .unwrap();
+        let unused: Vec<Diagnostic> =
+            semantic(&ctx).into_iter().filter(|d| d.code.as_deref() == Some(UNUSED_CONCEPT)).collect();
+        assert_eq!(unused.len(), 1);
+        assert!(!unused[0].unnecessary && unused[0].severity == Severity::Hint);
     }
 
     #[test]

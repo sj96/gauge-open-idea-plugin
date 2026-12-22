@@ -497,6 +497,17 @@ mod tests {
         check(&ctx.unwrap())
     }
 
+    /// A concept had two lenses that disagreed (`1 usage` and `No usages`), and one that
+    /// nothing uses had none of its own: every concept has one, with what is known.
+    #[test]
+    fn every_concept_has_one_lens_also_one_nothing_uses() {
+        let text = format!("{CPT}\n# Nobody calls this\n* Open \"x\" page\n");
+        with("specs/c.cpt", &text, |ctx| {
+            let got: Vec<(u32, String)> = lenses(ctx).into_iter().map(|l| (l.range.start.line, l.title)).collect();
+            assert_eq!(got, [(0, "Used in 1 file".to_owned()), (3, "No usages".to_owned())]);
+        });
+    }
+
     #[test]
     fn goes_to_implementations_concepts_columns_and_files() {
         with("specs/a.spec", SPEC, |ctx| {

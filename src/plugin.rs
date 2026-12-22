@@ -61,6 +61,8 @@ const TASK_SLICE: Duration = Duration::from_millis(1500);
 const INDEX_SLICE: Duration = Duration::from_millis(20);
 /// The runner of a project of more files than this is not asked for its steps.
 const ASK_FILES: usize = 10_000;
+/// Tags named in the box for a tag expression.
+const TAGS_PROMPTED: usize = 30;
 /// How many specifications the mind map draws.
 const MINDMAP_SPECS: usize = 3000;
 /// With more specifications than this the tool window sends a folder's content when opened.
@@ -70,6 +72,9 @@ const FOLDER_SHOWN: usize = 5000;
 
 #[derive(Default)]
 pub struct Gauge {
+    /// In a test: the runner is being asked and has not answered.
+    #[cfg(test)]
+    runner_pending: bool,
     workspace: Workspace,
     cache: Option<Cached>,
     results: Results,
@@ -231,11 +236,15 @@ impl Gauge {
     /// Asks Gauge's runner of each project for the steps it has, where that is due, and takes
     /// the answers that arrived. Never waits unless `wait_ms` says so.
     fn ask_runners(&mut self, wait_ms: u32) {
+        #[cfg(test)]
+        if self.runner_pending {
+            return;
+        }
         self.read_libraries();
         let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
         // Not before the list of files held still once: of a large project the IDE first
         // shows a small part, and Gauge's daemon must not be started for a large one.
-        let ready = |g: &&GaugeProject| g.knows_definitions() || (cfg!(test) && g.is_complete());
+        let ready = |g: &&GaugeProject| g.may_ask_runner() || (cfg!(test) && g.is_complete());
         let roots: Vec<String> = self.workspace.known().filter(ready).map(|g| g.root()).collect();
         // A daemon that was told to stop is let go once it did, or after a few seconds.
         self.leaving.retain(|(child, since)| {
@@ -249,8 +258,7 @@ impl Gauge {
                 // them it took 3.4 GB here, for 100,000 more than 10 GB, and the machine
                 // stopped it. A project that large is not asked; its steps are read from the
                 // source files, as with the setting off.
-                let large = located.gauge.size() > ASK_FILES;
-                if !enabled || large || !runner::answers(&located.gauge.config.runner) {
+                if !Self::asks_runner(enabled, located.gauge.size(), &located.gauge.config.runner) {
                     located.gauge.runner_asked = true;
                     continue;
                 }
@@ -290,48 +298,62 @@ impl Gauge {
             }
             // The jars as Maven left them; without Maven, what was known of them stays.
             let jars = job.as_mut().and_then(|job| job.jars.take());
-            let mut problem = job.and_then(|job| job.build_problem);
-            // Problems were held back for this answer: they are shown now, also when the
-            // runner has nothing the sources do not have.
-            let waited = !located.gauge.runner_asked;
-            let changed = match outcome {
-                Outcome::Answered(answer, classpath) => {
-                    let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
-                    // The files the runner reads come first: the steps read from them are
-                    // known as their author wrote them.
-                    let known = located.gauge.runner().clone();
-                    let files = answer.files.clone().unwrap_or_else(|| known.files.clone());
-                    let mut read = false;
-                    if files != known.files {
-                        located.gauge.set_runner(RunnerFacts { files, ..known });
-                        read = Self::read_libraries_of(&mut located);
-                    }
-                    let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath, jars);
-                    located.gauge.set_runner(facts) || read || waited
+            let problem = job.and_then(|job| job.build_problem);
+            drop(located);
+            self.runner_said(root, outcome, jars, problem);
+        }
+    }
+
+    /// Takes what came of asking the runner of the project at `root`: its answer, or why
+    /// there is none.
+    fn runner_said(
+        &mut self,
+        root: String,
+        outcome: Outcome,
+        jars: Option<Vec<JarFacts>>,
+        mut problem: Option<String>,
+    ) {
+        let Some(mut located) = self.workspace.locate(&paths::join(&root, "manifest.json")) else { return };
+        // Problems were held back for this answer: they are shown now, also when the
+        // runner has nothing the sources do not have.
+        let waited = !located.gauge.runner_asked;
+        let changed = match outcome {
+            Outcome::Answered(answer, classpath) => {
+                let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
+                // The files the runner reads come first: the steps read from them are
+                // known as their author wrote them.
+                let known = located.gauge.runner().clone();
+                let files = answer.files.clone().unwrap_or_else(|| known.files.clone());
+                let mut read = false;
+                if files != known.files {
+                    located.gauge.set_runner(RunnerFacts { files, ..known });
+                    read = Self::read_libraries_of(&mut located);
                 }
-                other => {
-                    if let Outcome::Failed(why) = other {
-                        problem = Some(problem.map_or(why.clone(), |build| format!("{build} {why}")));
-                    }
-                    // What was known stays; problems are no longer held back for an answer.
-                    let read = match jars {
-                        // The jars were read even though the runner did not answer.
-                        Some(jars) => {
-                            let facts = RunnerFacts { jars, ..located.gauge.runner().clone() };
-                            located.gauge.set_runner(facts)
-                        }
-                        None => false,
-                    };
-                    located.gauge.runner_asked = true;
-                    waited || read
-                }
-            };
-            self.asked.insert(root, (Instant::now(), problem));
-            if changed {
-                self.cache = None;
-                self.publish_stale();
-                views_changed();
+                let facts = Self::runner_facts(&located.host, located.gauge, &answer, classpath, jars);
+                located.gauge.set_runner(facts) || read || waited
             }
+            other => {
+                if let Outcome::Failed(why) = other {
+                    problem = Some(problem.map_or(why.clone(), |build| format!("{build} {why}")));
+                }
+                // What was known stays; problems are no longer held back for an answer.
+                let read = match jars {
+                    // The jars were read even though the runner did not answer.
+                    Some(jars) => {
+                        let facts = RunnerFacts { jars, ..located.gauge.runner().clone() };
+                        located.gauge.set_runner(facts)
+                    }
+                    None => false,
+                };
+                located.gauge.runner_asked = true;
+                waited || read
+            }
+        };
+        self.asked.insert(root, (Instant::now(), problem));
+        if changed {
+            self.cache = None;
+            self.publish_stale();
+            views_changed();
         }
     }
 
@@ -407,6 +429,21 @@ impl Gauge {
                 self.published.insert(path);
             }
         }
+    }
+
+    /// What the box for a tag expression says: an example, and the first tags of the project.
+    fn tags_prompt(gauge: &GaugeProject) -> String {
+        let known = gauge.tags_starting("", TAGS_PROMPTED);
+        let ask = tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)");
+        if known.is_empty() { ask.to_owned() } else { format!("{ask} — {}", known.join(", ")) }
+    }
+
+    /// Whether the runner of a project of this many files is asked for its steps. Gauge's
+    /// own daemon reads every specification into memory: for 20,000 of them it took 3.4 GB
+    /// here, for 100,000 more than 10 GB, and the machine stopped it. A project that large
+    /// is not asked; its steps are read from the source files, as with the setting off.
+    fn asks_runner(enabled: bool, files: usize, runner: &str) -> bool {
+        enabled && files <= ASK_FILES && runner::answers(runner)
     }
 
     /// Notes a change that can change what the runner has: the build file, an implementation.
@@ -768,7 +805,7 @@ impl Gauge {
             // ("no owned run configuration with this id") tell the user nothing, and a
             // gutter click shows no error at all.
             let text = error.to_string();
-            if !text.contains("run configuration") {
+            if !matches!(error, Error::NotFound(_)) && !text.contains("run configuration") {
                 return Err(error);
             }
             let body = tr(
@@ -1299,16 +1336,7 @@ impl Plugin for Gauge {
             "run-tags" => {
                 let path = Self::anywhere(ctx, arg)?;
                 self.settle(&path);
-                let known = self.workspace.locate(&path).map(|l| l.gauge.tags_starting("", 30)).unwrap_or_default();
-                let prompt = if known.is_empty() {
-                    tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)").to_owned()
-                } else {
-                    format!(
-                        "{} — {}",
-                        tr("Tag expression (e.g. smoke & !slow)", "Biểu thức tag (ví dụ smoke & !slow)"),
-                        known.join(", ")
-                    )
-                };
+                let prompt = self.workspace.locate(&path).map(|l| Self::tags_prompt(l.gauge)).unwrap_or_default();
                 let tags = host::input(&prompt, None)?.ok_or(Error::Cancelled)?;
                 if tags.trim().is_empty() {
                     return Err(Error::Cancelled);
@@ -2373,6 +2401,9 @@ mod tests {
         let gauge = &*plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
         assert_eq!(gauge.usage_count("Sign in as {}"), 1200);
         assert_eq!(gauge.usage_count("Sign in as {}"), gauge.files_using("Sign in as {}").len());
+        // The box for a tag expression names a few tags, not the thousand of the project.
+        let prompt = Gauge::tags_prompt(gauge);
+        assert_eq!(prompt.split(", ").count(), TAGS_PROMPTED, "{prompt}");
         let one = run::catalog(gauge, &["specs/module-1/TC_00001.spec:4".to_owned()]);
         assert_eq!(one.specs.len(), 1);
         assert_eq!(run::catalog(gauge, &["specs/module-1".to_owned()]).specs.len(), 300);
@@ -2514,6 +2545,105 @@ mod tests {
         for specs in [2995, 3004, 3600] {
             answers_at_size(specs);
         }
+    }
+
+    /// A file opened while the runner is asked has its step problems held back: a step not
+    /// in the sources may be one of a library. They are shown when the runner answers,
+    /// also when it has nothing the sources lack (they stayed hidden until the file was
+    /// edited: seen in projects of 2,500 and 3,500 specifications, whose runner answers late).
+    #[test]
+    fn shows_the_problems_held_back_once_the_runner_answers_nothing_new() {
+        for outcome in [Outcome::Answered(runner::Answer::default(), None), Outcome::Failed("no gauge".into())] {
+            let (host, mut plugin) = project();
+            plugin.runner_pending = true;
+            let doc = document("/project/specs/login.spec", SPEC);
+            plugin.settle(&doc.path);
+            assert!(!plugin.workspace.locate(&doc.path).unwrap().gauge.runner_asked);
+            assert_eq!(plugin.diagnostics(&doc), [], "held back while the runner is asked");
+            assert!(host.diagnostics().get(&doc.path).is_none_or(|shown| shown.is_empty()));
+            plugin.runner_said("/project".into(), outcome.clone(), None, None);
+            let shown = host.diagnostics();
+            let shown = shown.get(&doc.path).unwrap_or_else(|| panic!("{outcome:?}: nothing shown"));
+            assert_eq!(shown.len(), 1, "{outcome:?}");
+            assert_eq!(shown[0].range.start.line, 7, "* Missing step");
+            // And the editor's own question has it from now on.
+            plugin.runner_pending = false;
+            assert_eq!(plugin.diagnostics(&doc).len(), 1);
+        }
+    }
+
+    /// Gauge's daemon was started for a project of 100,000 specifications and took all
+    /// the memory of the machine: above 10,000 files the runner is not asked.
+    #[test]
+    fn the_runner_of_a_very_large_project_is_not_asked() {
+        assert!(Gauge::asks_runner(true, 4, "java"));
+        assert!(Gauge::asks_runner(true, ASK_FILES, "java"));
+        assert!(!Gauge::asks_runner(true, ASK_FILES + 1, "java"));
+        assert!(!Gauge::asks_runner(true, 100_000, "python"));
+        assert!(!Gauge::asks_runner(false, 4, "java"), "the setting is off");
+    }
+
+    /// A file made after the IDE read the run configurations (or a project not read to its
+    /// end then) has none of its own: running it failed with the IDE's "not found". The
+    /// shared configuration runs it.
+    #[test]
+    fn a_file_without_a_run_configuration_of_its_own_is_run_by_the_shared_one() {
+        let (host, mut plugin) = project();
+        host.add_file("specs/new.spec", "# New\n\n## One\n* Open \"home\" page\n");
+        plugin.workspace = Workspace::default();
+        plugin.run_command("run-file", &host.invocation(), Some("/project/specs/new.spec")).unwrap();
+        let runs = host.configuration_runs();
+        let last = runs.last().unwrap();
+        assert_eq!((last.1.as_str(), last.2.clone()), ("gauge.run", vec!["specs/new.spec".to_owned()]));
+    }
+
+    /// Right after installing into an open project the IDE has none of Gauge's run
+    /// configurations: a run showed the IDE's internal error. It says what to do.
+    #[test]
+    fn a_run_the_ide_has_no_configuration_for_says_what_to_do() {
+        let (host, mut plugin) = project();
+        host.set_execution_configurations(Vec::new());
+        let argument = features::place_argument("/project/specs/login.spec", 3);
+        let error = plugin.run_command("run-at", &host.invocation(), Some(&argument)).unwrap_err().to_string();
+        assert!(error.contains("Reopen the project") && !error.contains("gauge.run"), "{error}");
+        let told = host.notifications();
+        assert!(told.iter().any(|n| format!("{n:?}").contains("Reopen the project")), "{told:?}");
+    }
+
+    /// The first question of the editor in a large project does a bounded piece of reading
+    /// (the IDE stopped the plugin at start and in a question that read or indexed it all),
+    /// and the text of an editor is read for the catalog once, not with every question.
+    #[test]
+    fn a_question_of_the_editor_reads_a_piece_and_the_text_once() {
+        let (host, mut plugin) = project();
+        for n in 0..3600 {
+            let text = format!("# Bill {n}\n\n## Pay {n}\n* Open \"home\" page\n");
+            host.add_file(&format!("specs/module-{}/TC_{n:05}.spec", n % 4), &text);
+        }
+        plugin.workspace = Workspace::default();
+        let doc = document("/project/specs/login.spec", SPEC);
+        let clock = Instant::now();
+        plugin.diagnostics(&doc);
+        plugin.code_lenses(&doc);
+        assert!(clock.elapsed() < Duration::from_millis(400), "{:?}", clock.elapsed());
+        {
+            let gauge = plugin.workspace.locate(&doc.path).unwrap().gauge;
+            assert!(gauge.file_count() < 3600, "{} files read in the first question", gauge.file_count());
+        }
+        crate::project::NOTES.set(0);
+        for _ in 0..5 {
+            plugin.diagnostics(&doc);
+            plugin.code_lenses(&doc);
+            plugin.document_symbols(&doc);
+        }
+        assert!(crate::project::NOTES.get() <= 1, "read {} times", crate::project::NOTES.get());
+        let changed = document(&doc.path, &format!("{SPEC}\n## More\n* Open \"x\" page\n"));
+        plugin.diagnostics(&changed);
+        plugin.diagnostics(&changed);
+        assert!(crate::project::NOTES.get() <= 2);
+        // Read to the end where there is time for it, the whole project is there.
+        plugin.settle(&doc.path);
+        assert!(plugin.workspace.locate(&doc.path).unwrap().gauge.file_count() > 3600);
     }
 
     #[test]

@@ -1114,6 +1114,12 @@ async function hugeProject(s) {
     ],
     "huge-project-file",
   );
+  // Gauge's own daemon reads every specification into memory (over 10 GB for 100,000, and
+  // the machine stopped it): above 10,000 files the plugin does not start it.
+  if (COUNT > 10000) {
+    const daemons = spawnSync("pgrep", ["-fa", `gauge daemon.*${root}`], { encoding: "utf8" }).stdout.trim();
+    await step(s, "look at the processes of the machine", [["no daemon of Gauge runs for this project: its steps are read from the source files", daemons === "", daemons.slice(0, 200)]]);
+  }
   // The mind map of such a project: its first specifications by folder; their scenarios are
   // read from the files when the map is asked for, not kept for the whole project.
   await openPane(s, "mindmap").catch(() => {});
@@ -1425,6 +1431,8 @@ async function main() {
 
     // ------------------------------------------------------------ D4
     heading("D4", "Preview mode", "The same file as its reader sees it: values of the data table filled in, a row to choose. Beside the code, or in a tab of its own with a switch back to the code.");
+    // (The button once had no icon: an empty square at the top of the editor.)
+    const previewIcon = await s.run("const b = document.querySelector('button[aria-label=\"Gauge: Preview Specification\"]'); const i = b && b.querySelector('img, svg'); if (!i) return false; const r = i.getBoundingClientRect(); return r.width >= 12 && (i.tagName === 'IMG' ? i.naturalWidth > 0 : i.querySelectorAll('path, circle, rect').length > 0);");
     await s.click('button[aria-label="Gauge: Preview Specification"]');
     await s.wait(pane("preview-panel"));
     const preview = await inPage(s, "preview", async () => {
@@ -1436,6 +1444,7 @@ async function main() {
       s,
       "Press **Gauge: Preview Specification** at the top right of the editor.",
       [
+        ["The button of the preview shows its icon", previewIcon, "no icon, or one without a size or shapes"],
         ["The preview opens beside the code, on the same file", preview.title.includes("checkout.spec") && (await count(s, ".cm-content")) === 1, preview.title],
         ["It shows the 2 scenarios of the file", preview.scenarios === 2, preview.scenarios],
         ["Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)", preview.all.includes("An") && preview.all.includes("gold") && preview.all.includes("1200"), preview.all.slice(0, 300)],

@@ -574,10 +574,22 @@ fn memory_is_short() -> bool {
     {
         core::arch::wasm32::memory_size(0) > MEMORY_PAGES
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), test))]
+    {
+        MEMORY_SHORT.get()
+    }
+    #[cfg(all(not(target_arch = "wasm32"), not(test)))]
     {
         false
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// In a test: how often the text of an editor was read for the catalog.
+    pub static NOTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// In a test: the plugin is close to its memory limit.
+    static MEMORY_SHORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// What the catalog keeps about a file with this text.
@@ -1399,6 +1411,14 @@ impl GaugeProject {
             || (self.listed && self.is_stable() && self.loading.is_empty() && self.queue.last().is_none_or(spec))
     }
 
+    /// Whether the runner of the project may be asked: its definitions are read and the
+    /// list of files held still. What was read to its end before that may be the small
+    /// part of a large project the IDE showed first, and Gauge's daemon must not be
+    /// started for a large one.
+    pub fn may_ask_runner(&self) -> bool {
+        self.is_stable() && self.knows_definitions()
+    }
+
     /// Whether the list of files was the same twice: before that, the IDE may have shown a
     /// small part of a large project.
     pub fn is_stable(&self) -> bool {
@@ -1458,6 +1478,8 @@ impl GaugeProject {
         if self.noted.as_ref().is_some_and(|(file, of)| file == rel && *of == noted) {
             return;
         }
+        #[cfg(test)]
+        NOTES.set(NOTES.get() + 1);
         self.note(rel, kind, text);
         self.noted = Some((rel.to_owned(), noted));
     }
@@ -1476,7 +1498,9 @@ impl GaugeProject {
 
     /// Puts a file in the catalog, in place of what was known of it.
     fn put(&mut self, rel: &str, mut entry: Entry) {
-        self.noted = None;
+        // (Of this file only: reading the other files of a project does not make the text
+        // of the editor be read again with every question.)
+        self.noted.take_if(|(file, _)| file == rel);
         self.details.borrow_mut().remove(rel);
         self.tally.adopt(&mut entry.facts);
         self.tally.count(&entry.facts, true);
@@ -1496,7 +1520,7 @@ impl GaugeProject {
 
     /// Takes a file out of the catalog.
     fn take(&mut self, rel: &str) -> bool {
-        self.noted = None;
+        self.noted.take_if(|(file, _)| file == rel);
         let Some(old) = self.files.remove(rel) else { return false };
         self.details.borrow_mut().remove(rel);
         self.dirty |= 1 << shard_of(rel);
@@ -2798,6 +2822,133 @@ mod tests {
         // known ones is not read again: the test host has no times, the desktop suite shows it).
         while !gauge.pump(&host, far()) {}
         assert_eq!(gauge.file_count(), count);
+    }
+
+    /// The IDE lists files from an index it fills for a while after a project is opened:
+    /// the plugin stood at the 2,000 specifications of the first answer. The list is asked
+    /// for again until it is the same twice, only in calls with time; and until then a
+    /// large project is not taken for known (a runner would be started for a part of it),
+    /// while a small one is at once (its runner was no longer asked: 29 checks failed).
+    #[test]
+    fn lists_again_while_the_ide_fills_its_index() {
+        let mock = MockHost::install();
+        project(&mock);
+        let spec = |n: usize| format!("# Bill {n}\n\n## Pay {n}\n* Open \"https://example.org\"\n");
+        for n in 0..300 {
+            mock.add_file(&format!("specs/m{}/TC_{n:05}.spec", n % 9), &spec(n));
+        }
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        while !gauge.pump(&host, far()) {}
+        let first = gauge.file_count();
+        // A small project is known with its first list.
+        assert!(gauge.may_ask_runner() && gauge.is_listing());
+        // The IDE's index has more now.
+        for n in 300..1500 {
+            mock.add_file(&format!("specs/m{}/TC_{n:05}.spec", n % 9), &spec(n));
+        }
+        let due = |gauge: &mut GaugeProject| gauge.relist = gauge.relist.map(|(_, still)| (Instant::now(), still));
+        // A call that has to answer the editor at once does not list a project again.
+        due(gauge);
+        assert!(gauge.wants_time());
+        gauge.pump(&host, Instant::now());
+        assert_eq!(gauge.file_count(), first);
+        // A call with time does, and reads what is new.
+        while !gauge.pump(&host, far()) || gauge.file_count() == first {}
+        assert_eq!(gauge.file_count(), first + 1200);
+        // The list grew: it may grow again, and a project this large is not known yet.
+        assert!(gauge.is_complete() && !gauge.may_ask_runner());
+        due(gauge);
+        while gauge.wants_time() {
+            gauge.pump(&host, far());
+        }
+        assert_eq!(gauge.file_count(), first + 1200);
+        assert!(gauge.may_ask_runner());
+    }
+
+    /// Every question of the editor wrote a part of the cache of a large project (3 to
+    /// 4 ms each, while typing): it is written only by calls with time to spare.
+    #[test]
+    fn writes_the_cache_only_in_calls_with_time() {
+        let mock = MockHost::install();
+        project(&mock);
+        for n in 0..STORED_FILES + 50 {
+            mock.add_file(
+                &format!("specs/m{}/TC_{n:05}.spec", n % 9),
+                &format!("# Bill {n}\n\n## Pay {n}\n* Open \"x\"\n"),
+            );
+        }
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        while !gauge.pump(&host, far()) {}
+        while gauge.dirty != 0 {
+            gauge.pump(&host, far());
+        }
+        // A file changes, as with every key typed.
+        mock.add_file(
+            "specs/m0/TC_00000.spec",
+            "# Bill 0 again\n\n## Pay 0\n* Open \"y\"\n\n## Refund\n* Open \"z\"\n",
+        );
+        gauge.refresh(&host, "specs/m0/TC_00000.spec", true);
+        let dirty = gauge.dirty;
+        assert_ne!(dirty, 0);
+        for _ in 0..5 {
+            gauge.pump(&host, Instant::now() + Duration::from_millis(12));
+        }
+        assert_eq!(gauge.dirty, dirty, "a question of the editor writes nothing");
+        gauge.pump(&host, far());
+        assert_eq!(gauge.dirty, 0);
+    }
+
+    /// The text of a step was kept once for every specification that uses it: a hundred
+    /// thousand specifications went over the memory the IDE gives a plugin.
+    #[test]
+    fn keeps_the_text_of_a_step_once() {
+        let mock = MockHost::install();
+        project(&mock);
+        for n in 0..200 {
+            mock.add_file(
+                &format!("specs/TC_{n:03}.spec"),
+                &format!("# Bill {n}\n\n## Pay {n}\n* Wait \"{n}\" seconds\n"),
+            );
+        }
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        while !gauge.pump(&host, far()) {}
+        let steps: Vec<&Used> =
+            gauge.specs().filter(|(file, _)| file.starts_with("specs/TC_")).map(|(_, spec)| &spec.steps[0]).collect();
+        assert_eq!(steps.len(), 200);
+        assert!(steps.iter().all(|step| std::sync::Arc::ptr_eq(&step.0, &steps[0].0)), "one text for all");
+    }
+
+    /// Close to the memory the IDE gives a plugin (it stops one that asks for more),
+    /// reading stops and says so; what is known stays usable.
+    #[test]
+    fn stops_reading_when_memory_is_short() {
+        let mock = MockHost::install();
+        project(&mock);
+        for n in 0..400 {
+            mock.add_file(&format!("specs/TC_{n:03}.spec"), &format!("# Bill {n}\n\n## Pay {n}\n* Open \"x\"\n"));
+        }
+        let mut workspace = Workspace::default();
+        let located = workspace.locate("/project/specs/search.spec").unwrap();
+        let (host, gauge) = (located.host, located.gauge);
+        while gauge.file_count() < 50 {
+            gauge.pump(&host, Instant::now());
+        }
+        let known = gauge.file_count();
+        assert!(gauge.pending() > 0 && !gauge.is_full());
+        MEMORY_SHORT.set(true);
+        for _ in 0..3 {
+            assert!(!gauge.pump(&host, far()));
+        }
+        MEMORY_SHORT.set(false);
+        assert!(gauge.is_full() && !gauge.is_complete());
+        assert_eq!(gauge.file_count(), known, "nothing more is taken in");
+        assert!(gauge.is_defined("Open {}"), "what is known is still there");
     }
 
     #[test]

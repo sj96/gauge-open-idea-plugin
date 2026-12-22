@@ -555,3 +555,17 @@ Lỗi tìm thấy nhờ việc này: ở 2.500 và 3.500 spec, step chưa có im
 Hai sửa đổi của bộ test: bấm lại trong cây Project tính lại vị trí dòng (runner giờ được hỏi sớm hơn và tạo `logs`, `gauge_bin` làm các dòng dịch đi); dòng log `SLF4J: Failed to load class` của runner không còn bị coi là test hỏng.
 
 Giới hạn: chưa có máy Windows/macOS để chạy các cảnh này; cỡ giữa 3.600 và 12.000 spec chỉ được kiểm ở 3.500 và 12.000.
+
+## 30. Mỗi lỗi đã xảy ra có một test
+
+Yêu cầu: bất kỳ lỗi nào đã xảy ra đều phải có test scenario tương ứng.
+
+Rà lại mọi lỗi được ghi trong tài liệu này, trong change-notes và lịch sử commit (58 lỗi), đối chiếu với test: 15 lỗi chưa có test nhắm đúng điều kiện gây lỗi, hầu hết ở phần dự án lớn, thời gian và runner. Đã viết test cho từng lỗi đó; bảng đầy đủ ở `docs/REGRESSIONS.md`, và quy tắc được ghi trong `CLAUDE.md`.
+
+Viết test cho lỗi cũ tìm ra ba chỗ bản sửa chưa kín:
+
+- "Văn bản không đổi không bị phân tích lại": đúng khi dự án đã đọc xong, nhưng trong lúc dự án lớn còn đang được đọc thì mỗi file khác được đọc lại làm văn bản của editor bị phân tích lại (7 lần trong 15 câu hỏi). Đã sửa.
+- Runner có thể được hỏi khi phần đầu của một dự án lớn đã đọc xong mà danh sách file chưa đứng yên. Đã sửa (`may_ask_runner`).
+- Thông báo "Reopen the project" chỉ hiện khi lỗi của IDE có đúng một cụm chữ; nay nhận cả loại lỗi "not found".
+
+Còn thiếu: lỗi preview phủ 91 % cửa sổ ở zoom 110 % (ảnh người dùng gửi) chưa tái hiện được nên chưa có test.
