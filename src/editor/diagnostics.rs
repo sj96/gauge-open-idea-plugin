@@ -13,6 +13,30 @@ pub const DUPLICATE_CONCEPT: &str = "gauge.concept.duplicate";
 pub const CIRCULAR: &str = "gauge.concept.circular";
 pub const UNUSED_CONCEPT: &str = "gauge.concept.unused";
 pub const PARSE: &str = "gauge.parse";
+pub const DASHES: &str = "gauge.teardown.dashes";
+
+/// A line of dashes where a tear down was meant: `---` for `___`. Gauge reads such a line as
+/// a comment, so the steps after it are steps of the scenario above and run once, with it,
+/// not after every scenario. It is taken for a mistake when nothing but steps follows it to
+/// the end of a specification that has no tear down. The line.
+pub fn dashes_for_teardown(ctx: &Ctx) -> Option<usize> {
+    use crate::gauge::parse::{Role, TokenKind};
+    let doc = &ctx.doc;
+    if ctx.kind != FileKind::Spec || doc.spec.teardown_line.is_some() {
+        return None;
+    }
+    let dashes = |text: &str| text.len() >= 3 && text.chars().all(|c| c == '-');
+    let at = doc.tokens.iter().zip(&doc.roles).rposition(|(token, role)| {
+        *role == Role::Comment
+            && token.line == token.end_line
+            && dashes(ctx.text[ctx.index.line_span(token.line)].trim())
+    })?;
+    let line = doc.tokens[at].line;
+    let after = &doc.tokens[at + 1..];
+    let steps = after.iter().any(|t| t.kind == TokenKind::Step);
+    let only_steps = !doc.spec.scenarios.iter().any(|s| s.heading.line > line);
+    (steps && only_steps).then_some(line)
+}
 
 /// What the file's own text shows to be wrong.
 pub fn syntax(ctx: &Ctx) -> Vec<Diagnostic> {
@@ -24,7 +48,19 @@ pub fn syntax(ctx: &Ctx) -> Vec<Diagnostic> {
         let severity = if issue.severity == Level::Error { Severity::Error } else { Severity::Warning };
         Diagnostic::new(range, severity, issue.message.clone()).code(PARSE)
     });
-    issues.collect()
+    let mut out: Vec<Diagnostic> = issues.collect();
+    if let Some(line) = dashes_for_teardown(ctx) {
+        let message = tr(
+            "A tear down starts with three or more underscores (___). This line of dashes is a comment: the steps after it belong to the scenario above.",
+            "Tear down bắt đầu bằng ba dấu gạch dưới trở lên (___). Dòng gạch ngang này là chú thích: các step phía sau thuộc về scenario ở trên.",
+        );
+        let span = ctx.index.line_span(line);
+        let text = &ctx.text[span.clone()];
+        let start = span.start + (text.len() - text.trim_start().len());
+        let range = ctx.range(start..start + text.trim().len());
+        out.push(Diagnostic::new(range, Severity::Warning, message.to_owned()).code(DASHES));
+    }
+    out
 }
 
 /// The concepts a concept leads back to itself through, if any.
@@ -160,6 +196,29 @@ mod tests {
             (d.code.unwrap_or_default(), ctx.text[ctx.offset(d.range.start)..ctx.offset(d.range.end)].to_owned())
         })
         .collect()
+    }
+
+    #[test]
+    fn takes_dashes_before_the_last_steps_for_a_tear_down() {
+        let steps = "public class S { @Step(\"Open\") public void a() {} @Step(\"Close\") public void b() {} }";
+        let java = ("src/test/java/S.java", steps);
+        let dashes = |spec: &'static str| {
+            check(&[java, ("specs/a.spec", spec)], "specs/a.spec")
+                .into_iter()
+                .filter(|(code, _)| code == DASHES)
+                .map(|(_, text)| text)
+                .collect::<Vec<_>>()
+        };
+        // As a user writes it: right under the last step, or after an empty line, indented or long.
+        assert_eq!(dashes("# S\n\n## A\n* Open\n---\n* Close\n"), ["---"]);
+        assert_eq!(dashes("# S\n\n## A\n* Open\n\n   -----\n\n* Close\n"), ["-----"]);
+        // Not a mistake: a real tear down, a rule between scenarios, a rule with nothing after it,
+        // the underline of a heading, the rule of a table.
+        assert!(dashes("# S\n\n## A\n* Open\n___\n* Close\n").is_empty());
+        assert!(dashes("# S\n\n## A\n* Open\n---\n\n## B\n* Close\n").is_empty());
+        assert!(dashes("# S\n\n## A\n* Open\n---\n").is_empty());
+        assert!(dashes("# S\n\nA\n---\n* Open\n* Close\n").is_empty());
+        assert!(dashes("# S\n\n## A\n* Open\n   |a|\n   |-|\n   |1|\n* Close\n").is_empty());
     }
 
     #[test]

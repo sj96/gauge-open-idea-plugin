@@ -22,7 +22,7 @@ A Gauge project is any folder with a `manifest.json`. Open that folder in the ID
 - **Diagnostics** that match `gauge validate`: syntax errors, unimplemented and duplicate steps, concept cycles, missing data files.
 - **Navigation**: go to a step's implementation or concept, find usages, gutter markers, hover with the implementation or the first rows of a data file.
 - **Refactoring**: rename a step everywhere it is used and defined, extract a concept from selected steps.
-- **Quick fixes**: create a step implementation (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) or a concept.
+- **Quick fixes**: create a step implementation (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) or a concept; turn a line of dashes (`---`) written where a tear down (`___`) was meant into the tear down. Gauge reads such a line as a comment without a word, so the editor warns on it.
 - **Formatting** as `gauge format`.
 - Structure view, folding and snippets.
 

@@ -65,6 +65,10 @@ pub struct Gauge {
     stale: BTreeSet<String>,
     /// A file was answered for while its project was still being read.
     reading: bool,
+    /// The preview beside the code is open and follows the typing: the plugin listens to the
+    /// caret too, because the IDE hands over what was typed after 120 ms with a caret event in
+    /// the batch and after 500 ms without.
+    following: bool,
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
     /// Gauge's runner being asked for its steps, by root of the Gauge project.
@@ -1007,7 +1011,12 @@ impl Gauge {
             "load" => {
                 let mut reply = match view {
                     RUN_VIEW => self.run_form_model(&message, ctx)?,
-                    PREVIEW_VIEW | PANEL_VIEW => self.preview_model(view == PANEL_VIEW, ctx)?,
+                    PREVIEW_VIEW | PANEL_VIEW => {
+                        if view == PANEL_VIEW && !self.following {
+                            self.following = host::subscribe(EventKind::CaretMoved).is_ok();
+                        }
+                        self.preview_model(view == PANEL_VIEW, ctx)?
+                    }
                     _ => {
                         let mut model = self.mindmap_model(ctx)?;
                         // The theme of the map, as the user left it: a page keeps nothing itself.
@@ -1366,8 +1375,12 @@ impl Plugin for Gauge {
         if refresh {
             views_changed();
         } else if follow {
-            // Not an error when the tool window is not open.
-            let _ = host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#);
+            // Not an error when the tool window is not open: nothing follows the typing then,
+            // and the caret is no longer listened to.
+            if host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#).is_err() && self.following {
+                host::unsubscribe(EventKind::CaretMoved);
+                self.following = false;
+            }
         }
     }
 }

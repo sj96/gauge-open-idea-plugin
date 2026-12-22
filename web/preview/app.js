@@ -78,7 +78,8 @@
     } catch {
       return;
     }
-    if (message.op === "changed") return loadSoon(300);
+    // At once: the IDE has already gathered what was typed into one message.
+    if (message.op === "changed") return loadSoon(0);
     if (message.op !== "data" || message.id !== `${session}:${request}`) return;
     // Beside the code, another kind of file has the focus: what is shown stays.
     if (message.idle && state.model && !state.model.idle) return;
@@ -708,6 +709,16 @@
         ),
       );
     });
+    if (model.dashes != null) {
+      // Where the tear down would be: what the line of dashes is, and what was probably meant.
+      content.push(
+        h(
+          "div",
+          { class: "notice warn goto", title: t("Go to line {0}", model.dashes + 1), onclick: () => open(model.dashes) },
+          t("Line {0} is a line of dashes (---), a comment to Gauge: the steps after it are steps of the scenario above. A tear down starts with underscores (___).", model.dashes + 1),
+        ),
+      );
+    }
     if (model.teardown.length) {
       content.push(
         frame("teardown", t("Tear down — after every scenario"), model.teardownLine ?? model.teardown[0].line, stepsEl(model.teardown, specScope, "td")),

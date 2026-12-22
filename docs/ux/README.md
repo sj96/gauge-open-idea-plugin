@@ -335,3 +335,29 @@ Người dùng báo: phần teardown ở preview bị gộp với khối của s
 | Đọc spec và biết ngay step nào thuộc scenario cuối, step nào là tear down chạy sau **mọi** scenario. | Mở preview, cuộn xuống cuối. | Tear down chỉ có một dòng tiêu đề nhỏ màu xám ngay dưới khung của scenario cuối, step của nó không có khung: đọc lướt thì như phần nối dài của scenario đó (`teardown/before.png`). | Tear down là một khối có khung và thanh tiêu đề riêng, cách scenario cuối một khoảng; khung nét đứt và không có nút ▶ để phân biệt với scenario. Bấm tiêu đề tới dòng `___` trong file. Phần *Before every scenario* được trình bày cùng kiểu (`teardown/after.png`). |
 
 Về dữ liệu, preview vẫn tách đúng tear down từ trước (đã thử chín cách viết dòng `___`: sát step cuối, có dòng trống, thụt lề, CRLF, có chú thích ở giữa…); thay đổi lần này là ở cách trình bày. Kiểm ở cảnh P9 của `tools/visual/run.js`.
+
+## 15. Preview theo kịp khi gõ
+
+Người dùng báo: cửa sổ preview có độ trễ cao so với màn hình soạn thảo.
+
+Đo trong cửa sổ OpenIDEA thật (cảnh D17): gõ một từ vào cuối step, tính từ phím cuối tới lúc từ đó hiện trong preview. Trước: 520–950 ms (sáu lần đo). Sau: khoảng 170 ms ở lần đo đầu; con số của lần chạy đầy đủ ghi trong `docs/desktop-ide/README.md`.
+
+Thời gian mất ở hai chỗ:
+
+- Trang preview chờ thêm 300 ms sau mỗi thông báo thay đổi rồi mới hỏi lại nội dung. Đã bỏ: IDE vốn đã gom các phím thành một thông báo.
+- IDE chuyển cho plugin những gì vừa gõ theo lô: 500 ms sau phím đầu, hoặc 120 ms nếu trong lô có sự kiện con trỏ, rồi tối đa 250 ms nữa. Plugin nay nghe cả sự kiện con trỏ **trong lúc preview đang mở** (thôi nghe khi preview đóng), nên lô được chuyển sớm.
+
+Phần còn lại (120 ms + tối đa 250 ms) là nhịp của IDE, plugin không rút ngắn được.
+
+## 16. Gõ nhầm `---` cho tear down
+
+Người dùng yêu cầu: hỗ trợ xử lý khi tạo tear down mà viết `___` thành `---`. Đây cũng là lý do hợp lý nhất của báo cáo ở mục 14: với `---`, Gauge coi dòng đó là chú thích, không báo gì, và các step phía sau thành step của scenario cuối — preview hiện đúng như Gauge hiểu, tức là "gộp" vào scenario.
+
+| Người dùng muốn | Thao tác thật | Giao diện |
+| --- | --- | --- |
+| Biết ngay là viết sai. | Gõ `---` rồi các step tear down. | Dòng `---` bị gạch chân cảnh báo: *A tear down starts with three or more underscores (___)…* |
+| Sửa bằng một thao tác. | Alt+Enter trên dòng đó. | *Make this line the tear down (___)*: dòng thành gạch dưới, cùng độ dài, giữ thụt lề. |
+| Hiểu vì sao preview "gộp". | Mở preview. | Ở chỗ lẽ ra là tear down có ghi chú viền vàng nói dòng nào là gạch ngang và các step sau nó đang thuộc scenario trên; bấm vào tới dòng đó (`teardown/dashes-preview.png`). |
+
+Chỉ coi là nhầm khi: file là spec, chưa có tear down thật, sau dòng gạch ngang tới cuối file có step và không có scenario nào nữa. Dòng `---` giữa hai scenario, dưới tên scenario (kiểu gạch chân tiêu đề), trong bảng, hoặc không có step phía sau thì không cảnh báo. Kiểm ở cảnh D18 và các bài `takes_dashes_before_the_last_steps_for_a_tear_down`, `turns_dashes_into_a_tear_down`, `says_where_dashes_stand_for_a_tear_down`.
+

@@ -398,6 +398,8 @@ pub fn model(ctx: &Ctx) -> Value {
         "scenarios": scenarios,
         "teardown": teardown,
         "teardownLine": spec.teardown_line,
+        // A line of dashes where the tear down was meant (`---` for `___`).
+        "dashes": crate::editor::diagnostics::dashes_for_teardown(ctx),
         "files": builder.files,
         "project": ctx.gauge.is_some(),
         "truncated": builder.steps >= MAX_STEPS,
@@ -465,6 +467,14 @@ mod tests {
         assert_eq!(step["table"]["rows"], json!([["n", "<name>"]]));
         assert_eq!(text_of(&model["teardown"][0]), "Close");
         assert_eq!(model["teardownLine"], 16);
+    }
+
+    #[test]
+    fn says_where_dashes_stand_for_a_tear_down() {
+        let model = preview("# S\n\n## A\n* Open\n---\n* Close\n", &[]);
+        assert_eq!(model["dashes"], 4);
+        assert_eq!(model["scenarios"][0]["steps"].as_array().unwrap().len(), 2);
+        assert!(preview("# S\n\n## A\n* Open\n___\n* Close\n", &[])["dashes"].is_null());
     }
 
     #[test]

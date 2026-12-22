@@ -141,6 +141,11 @@ button {
   background: var(--bg-elevated);
   color: var(--fg-muted);
 }
+.notice.warn {
+  border-color: var(--warning, #b7791f);
+  color: var(--fg);
+  margin-top: 12px;
+}
 .notice.error {
   border-color: var(--danger);
   color: var(--danger);

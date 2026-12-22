@@ -191,9 +191,26 @@ fn action(title: String, kind: &str, preferred: bool, data: &Data) -> CodeAction
 
 /// What can be done about the selected lines.
 pub fn offer(ctx: &Ctx, selection: Range) -> Vec<CodeAction> {
-    let Some(gauge) = ctx.gauge else { return Vec::new() };
-    let steps = step_lines(ctx, selection);
     let mut out = Vec::new();
+    // Dashes where a tear down was meant: the line becomes underscores, as many as there were dashes.
+    if let Some(line) = super::diagnostics::dashes_for_teardown(ctx)
+        && (selection.start.line as usize..=selection.end.line as usize).contains(&line)
+    {
+        let span = ctx.index.line_span(line);
+        let text = &ctx.text[span.clone()];
+        let start = span.start + (text.len() - text.trim_start().len());
+        let dashes = text.trim().len();
+        let edit = TextEdit { range: ctx.range(start..start + dashes), text: "_".repeat(dashes) };
+        out.push(CodeAction {
+            title: tr("Make this line the tear down (___)", "Đổi dòng này thành tear down (___)").to_owned(),
+            kind: Some("quickfix".to_owned()),
+            preferred: true,
+            edits: vec![(ctx.path.clone(), vec![edit])],
+            data: None,
+        });
+    }
+    let Some(gauge) = ctx.gauge else { return out };
+    let steps = step_lines(ctx, selection);
     if gauge.is_complete() {
         for step in steps.iter().filter(|s| s.is_valid() && !gauge.is_defined(&s.value())).take(3) {
             let data = |kind: &str| Data { kind: kind.to_owned(), line: step.line, end: step.end_line };
@@ -384,6 +401,29 @@ mod tests {
         assert_eq!(insertion(Lang::Java, JAVA), (JAVA.len() - 2, "    "));
         let cs = "namespace N\n{\n    class A\n    {\n    }\n}\n";
         assert_eq!(insertion(Lang::CSharp, cs), (cs.find("    }").unwrap(), "        "));
+    }
+
+    #[test]
+    fn turns_dashes_into_a_tear_down() {
+        let host = MockHost::install();
+        host.add_file("manifest.json", "{\"Language\": \"java\", \"Plugins\": []}");
+        let text = "# S\n\n## A\n* Open\n   ----\n* Close\n";
+        host.add_file("specs/a.spec", text);
+        let mut workspace = Workspace::default();
+        let mut cache = None;
+        let ctx = Ctx::open(&mut workspace, &mut cache, "/project/specs/a.spec", Some(1), text, Duration::from_secs(5))
+            .unwrap();
+        let on = |line: u32| Range { start: Position::new(line, 0), end: Position::new(line, 0) };
+        let offered = offer(&ctx, on(4));
+        let fix = offered.iter().find(|a| a.title.contains("tear down")).expect("the quick fix on the line of dashes");
+        assert!(fix.preferred);
+        let (path, edits) = &fix.edits[0];
+        assert_eq!(path, "/project/specs/a.spec");
+        assert_eq!(
+            (edits[0].range.start, edits[0].range.end, edits[0].text.as_str()),
+            (Position::new(4, 3), Position::new(4, 7), "____")
+        );
+        assert!(offer(&ctx, on(3)).iter().all(|a| !a.title.contains("tear down")));
     }
 
     #[test]

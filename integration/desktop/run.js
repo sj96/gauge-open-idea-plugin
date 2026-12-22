@@ -24,7 +24,7 @@ const OPENIDEA = process.env.OPENIDEA_SRC ?? "/home/user/l0ng-ai/openidea-v0.1.5
 const APP = path.join(REPO, "integration", "target", "debug", "openidea");
 // Outside the repository: inside it the IDE would show this repository's git state on the project.
 const WORK = path.join(require("os").tmpdir(), "gauge-desktop");
-// ONLY=colours, ONLY=table or ONLY=typing: install the plugin, then only that scene (D14, D15, D16), with its pictures outside the repository.
+// ONLY=colours, table, typing, latency or dashes: install the plugin, then only that scene (D14 to D18), with its pictures outside the repository.
 const ONLY = process.env.ONLY ?? "";
 const OUT = ONLY ? path.join(require("os").tmpdir(), "gauge-desktop-only") : path.join(REPO, "docs", "desktop-ide");
 const PROJECT = path.join(WORK, "shop");
@@ -627,6 +627,137 @@ async function typing(s) {
     fs.writeFileSync(settings, kept);
     s = await launch();
   }
+  return s;
+}
+
+/** How long the preview beside the code takes to show what was typed. */
+async function previewLatency(s) {
+  heading(
+    "D17",
+    "The preview follows the typing",
+    "A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).",
+  );
+  const lastStep = () => s.run("const all = [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.textContent.startsWith('* ')); const r = all.at(-1).getBoundingClientRect(); return [Math.round(r.left + 40), Math.round(r.top + r.height / 2)];");
+  const file = path.join(PROJECT, "specs", "account", "login.spec");
+  const original = fs.readFileSync(path.join(REPO, "integration", "gauge", "project", "specs", "account", "login.spec"), "utf8");
+  const times = [];
+  // A window for each word: after the questions to the page of the preview, WebDriver's keys
+  // no longer reach the editor of that window.
+  for (const word of ["alpha", "bravo", "charlie"]) {
+    if (times.length) {
+      await s.end();
+      fs.writeFileSync(file, original);
+      s = await launch();
+      await s.clickText("Trust Project").catch(() => {});
+      await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+    }
+    await openFile(s, ["specs", "account"], "login.spec");
+    await sleep(1500);
+    if (await onScreen(s, pane("preview-panel"))) {
+      await closePane(s, "preview-panel");
+      await sleep(800);
+    }
+    await s.click('button[aria-label="Gauge: Preview Specification"]');
+    await s.wait(pane("preview-panel"));
+    await inPage(s, "preview", async () => {
+      await s.wait(".scenario", null, 20000);
+      await sleep(1500);
+    });
+    const at = await lastStep();
+    await s.clickAt(at[0] + 520, at[1]);
+    await sleep(300);
+    await s.keys(`${KEY.end} ${word}`);
+    const typed = Date.now();
+    // Asked without a pause: the time of the answer that first has the word, and of the one before it.
+    let seen = null;
+    let before = typed;
+    await inPage(s, "preview", async () => {
+      while (Date.now() - typed < 15000) {
+        if (await s.run("return document.body.textContent.includes(arguments[0]);", word)) {
+          seen = Date.now();
+          break;
+        }
+        before = Date.now();
+      }
+    });
+    times.push(seen == null ? null : [before - typed, seen - typed]);
+  }
+  const shown = times.filter(Boolean);
+  const worst = Math.max(...shown.map((t) => t[1]), 0);
+  await step(
+    s,
+    `open \`login.spec\` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: ${shown.map((t) => t[1]).join(", ") || "nothing shown"}`,
+    [
+      ["every word reaches the preview", shown.length === times.length, JSON.stringify(times)],
+      ["at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)", shown.length > 0 && worst <= 450, `ms after the last key, [not yet, shown]: ${JSON.stringify(times)}`],
+    ],
+    "preview-follows-typing",
+  );
+  return s;
+}
+
+/** `---` where a tear down was meant: the warning, the quick fix, the preview. */
+async function teardownDashes(s) {
+  heading(
+    "D18",
+    "Dashes where a tear down was meant",
+    "A tear down starts with a line of underscores (`___`). A user who writes Markdown every day types `---` instead. Gauge reads that line as a comment, says nothing, and runs the steps after it as steps of the last scenario, once, not after every scenario. The user has to be told on that line, and one action has to put it right.",
+  );
+  const root = path.join(WORK, "dashes-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, "specs", "account", "dashes.spec"), ["# Dashes", "", "## A customer signs in", "", '* Sign in as "Binh"', '* The greeting reads "Hello, Binh"', "---", "* Sign out", ""].join("\n"));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "dashes-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "dashes.spec");
+  const lines = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange-warning')]);");
+  await until("the warning on the line of dashes", async () => (await lines()).some(([text, warned]) => text === "---" && warned), 30000).catch(() => {});
+  // The lenses above the headings arrive a moment after the text and move the lines down.
+  await sleep(3000);
+  const before = await lines();
+  const dashesAt = () => s.run("const l = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent === '---'); const r = l.getBoundingClientRect(); return [Math.round(r.left + 12), Math.round(r.top + r.height / 2)];");
+  let at = await dashesAt();
+  await step(
+    s,
+    "open `dashes.spec`, whose last scenario ends with `---` and one more step",
+    [
+      ["the line of dashes is underlined as a warning", before.some(([line, warned]) => line === "---" && warned), JSON.stringify(before)],
+      ["no other line is", before.filter(([, warned]) => warned).length === 1, JSON.stringify(before.filter(([, warned]) => warned))],
+    ],
+    "dashes-warning",
+  );
+  at = await dashesAt();
+  await s.clickAt(at[0], at[1]);
+  await sleep(400);
+  await s.chord(KEY.alt, KEY.enter);
+  await s.wait("body", "Make this line the tear down", 8000).catch(() => {});
+  const menu = (await body(s)).includes("Make this line the tear down (___)");
+  await step(s, "put the caret on the line and press **Alt+Enter**", [["the IDE offers *Make this line the tear down (___)*", menu, (await body(s)).slice(-300)]], "dashes-quick-fix");
+  await s.clickText("Make this line the tear down (___)", "*").catch(() => s.keys(KEY.enter));
+  await until("the line of underscores", async () => (await lines()).some(([line]) => line === "___"), 8000).catch(() => {});
+  await sleep(2500);
+  const after = await lines();
+  await s.click('button[aria-label="Gauge: Preview Specification"]');
+  await s.wait(pane("preview-panel"));
+  const preview = await inPage(s, "preview", async () => {
+    await s.wait(".scenario", null, 20000);
+    await sleep(800);
+    return s.run("return [document.querySelector('.scenario').innerText, document.querySelector('.frame.teardown')?.innerText ?? '', !!document.querySelector('.notice.warn')];");
+  });
+  await step(
+    s,
+    "choose it, then open the preview",
+    [
+      ["the line is `___`, as long as the dashes were", after.some(([line]) => line === "___") && !after.some(([line]) => line === "---"), JSON.stringify(after.map(([line]) => line))],
+      ["nothing is underlined any more", after.every(([, warned]) => !warned), JSON.stringify(after.filter(([, warned]) => warned))],
+      ["the preview shows *Sign out* in the tear down, not in the scenario", preview[1].includes("Sign out") && !preview[0].includes("Sign out") && !preview[2], JSON.stringify(preview)],
+    ],
+    "dashes-fixed",
+  );
   return s;
 }
 
@@ -1538,6 +1669,10 @@ async function main() {
     if (!ONLY || ONLY === "table") s = await scenarioTable(s);
     // ------------------------------------------------------------ D16
     if (!ONLY || ONLY === "typing") s = await typing(s);
+    // ------------------------------------------------------------ D17
+    if (!ONLY || ONLY === "latency") s = await previewLatency(s);
+    // ------------------------------------------------------------ D18
+    if (!ONLY || ONLY === "dashes") s = await teardownDashes(s);
   } catch (error) {
     console.log(`  ✗ ${scene?.id ?? "start"}: the scene stopped — got: ${String(error.message ?? error).slice(0, 300)}`);
     scene?.steps.push({ did: "The scene stopped before its end.", checks: [{ name: "The scene runs to its end", ok: false, got: String(error.message ?? error) }], picture: null });

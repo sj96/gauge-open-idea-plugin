@@ -22,7 +22,7 @@ Dự án Gauge là thư mục có `manifest.json`. Mở thư mục đó trong ID
 - **Báo lỗi** khớp với `gauge validate`: lỗi cú pháp, step chưa có hoặc trùng cài đặt, concept tham chiếu vòng, thiếu file dữ liệu.
 - **Điều hướng**: tới cài đặt của step hoặc concept, tìm nơi sử dụng, dấu ở lề, hover xem cài đặt hoặc các dòng đầu của file dữ liệu.
 - **Tái cấu trúc**: đổi tên step ở mọi nơi dùng và nơi định nghĩa, tách concept từ các step đang chọn.
-- **Sửa nhanh**: tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) hoặc concept.
+- **Sửa nhanh**: tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) hoặc concept; đổi dòng gạch ngang (`---`) viết nhầm ở chỗ tear down (`___`) thành tear down. Gauge coi dòng đó là chú thích mà không báo gì, nên trình soạn thảo cảnh báo ngay trên dòng.
 - **Định dạng** như `gauge format`.
 - Structure view, gập mã và snippet.
 
