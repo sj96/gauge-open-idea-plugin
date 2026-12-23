@@ -1,13 +1,16 @@
-// The colours of a specification in the editor, chosen part by part. Two columns: the parts
-// with the colours to choose from, and a specification drawn with the choices as they are.
-// The plugin's code (src/plugin.rs) sends the parts, the choices and the example, and keeps
-// what is chosen; this page draws them.
+// The colours of a specification in the editor, laid out as the colour scheme page of
+// IntelliJ: the scheme on top, the elements on the left, the colour of the chosen element
+// on the right, a preview below. An element inherits the colour of the IDE's editor scheme
+// until it is given a colour of its own, for the light scheme or for the dark one.
+// The plugin's code (src/plugin.rs) sends the elements and the example and keeps the
+// colours; this page draws them.
 (() => {
   "use strict";
 
   const api = window.openidea;
   const root = document.getElementById("root");
-  const state = { model: null, part: null };
+  const ideScheme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  const state = { model: null, part: null, scheme: ideScheme() };
 
   const h = (tag, props, ...children) => {
     const el = document.createElement(tag);
@@ -24,18 +27,12 @@
     return el;
   };
   const send = (message) => api?.postMessage(JSON.stringify(message));
+  const colourOf = (part) => part.own[state.scheme] ?? part.ide[state.scheme];
 
-  /** A dot in the colour a kind of the editor scheme has. */
-  const dot = (kind) => h("span", { class: `dot k-${kind}` });
-
-  const choose = (part, choice) => {
+  const give = (part, colour) => {
     // Shown at once; the plugin answers with what it kept.
-    const own = state.model.parts.find((p) => p.id === part);
-    const picked = state.model.choices.find((c) => c.name === choice);
-    own.choice = choice;
-    own.kind = choice === "Auto" ? own.autoKind : picked.kind;
-    render();
-    send({ op: "set", part, choice });
+    part.own[state.scheme] = colour;
+    send({ op: "set", part: part.id, scheme: state.scheme, colour });
   };
 
   const render = () => {
@@ -46,96 +43,147 @@
     }
     const chosen = model.parts.find((p) => p.id === state.part) ?? model.parts[0];
     state.part = chosen.id;
-    const changed = model.parts.filter((p) => p.choice !== "Auto").length;
+    const inherited = chosen.own[state.scheme] == null;
+    const changed = model.parts.filter((p) => p.own.light != null || p.own.dark != null).length;
 
-    const rows = model.parts.map((part) => {
-      const on = part.id === chosen.id;
-      const row = h(
-        "button",
-        { class: `part${on ? " on" : ""}`, "data-part": part.id, "aria-pressed": on ? "true" : "false", onclick: () => ((state.part = part.id), render()) },
-        dot(part.kind),
-        h("span", { class: "name" }, part.title, h("code", null, part.example)),
-        h("span", { class: `now${part.choice === "Auto" ? "" : " own"}` }, part.choice === "Auto" ? `Auto · ${part.auto}` : part.choice),
-      );
-      if (!on) return row;
-      const chips = [{ name: "Auto", kind: part.autoKind, note: `Auto (${part.auto})` }, ...model.choices].map((choice) =>
+    const scheme = h(
+      "div",
+      { class: "scheme" },
+      h("span", { class: "label" }, "Scheme:"),
+      ["light", "dark"].map((name) =>
         h(
           "button",
-          { class: `chip${part.choice === choice.name ? " on" : ""}`, "data-choice": choice.name, "aria-pressed": part.choice === choice.name ? "true" : "false", onclick: () => choose(part.id, choice.name) },
-          dot(choice.kind),
-          choice.note ?? choice.name,
+          { class: `seg${state.scheme === name ? " on" : ""}`, "data-scheme": name, "aria-pressed": String(state.scheme === name), onclick: () => ((state.scheme = name), render()) },
+          name === "light" ? "Light" : "Dark",
+          name === ideScheme() ? " (in use)" : "",
         ),
-      );
-      return [row, h("div", { class: "chips", role: "group", "aria-label": `Colour of ${part.title}` }, chips)];
-    });
+      ),
+      h("span", { class: "hint" }, "Colours are kept for each scheme; the editor uses the one that matches the IDE's theme."),
+    );
 
-    const kindOf = Object.fromEntries(model.parts.map((p) => [p.id, p.kind]));
-    const lines = model.sample.map((line, at) =>
+    const list = h(
+      "div",
+      { class: "list", role: "listbox", "aria-label": "Elements" },
+      model.parts.map((part) =>
+        h(
+          "button",
+          { class: `part${part.id === chosen.id ? " on" : ""}`, role: "option", "data-part": part.id, "aria-selected": String(part.id === chosen.id), onclick: () => ((state.part = part.id), render()) },
+          h("span", { class: "dot", style: `background:${colourOf(part)}` }),
+          h("span", { class: "name" }, part.title),
+          part.own[state.scheme] != null && h("span", { class: "own", title: "Has a colour of its own in this scheme" }, "●"),
+        ),
+      ),
+    );
+
+    const picker = h("input", {
+      type: "color",
+      id: "colour",
+      value: colourOf(chosen),
+      disabled: inherited,
+      "aria-label": "Foreground",
+      oninput: (e) => {
+        chosen.own[state.scheme] = e.target.value;
+        paint();
+      },
+      onchange: (e) => (give(chosen, e.target.value), render()),
+    });
+    const hex = h("input", {
+      type: "text",
+      id: "hex",
+      value: colourOf(chosen),
+      disabled: inherited,
+      maxlength: "7",
+      spellcheck: "false",
+      "aria-label": "Foreground as #rrggbb",
+      onchange: (e) => {
+        const value = e.target.value.trim().toLowerCase();
+        if (/^#[0-9a-f]{6}$/.test(value)) give(chosen, value);
+        render();
+      },
+    });
+    const props = h(
+      "div",
+      { class: "props" },
+      h("h2", null, chosen.title),
       h(
-        "div",
-        { class: "line" },
-        h("span", { class: "no" }, String(at + 1)),
-        line.length
-          ? line.map(([text, part]) =>
-              part
-                ? h("span", { class: `tok k-${kindOf[part]}${part === chosen.id ? " hit" : ""}`, "data-part": part, title: model.parts.find((p) => p.id === part).title, onclick: () => ((state.part = part), render()) }, text)
-                : text,
-            )
-          : "\u200b",
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "inherit",
+          checked: inherited,
+          onchange: (e) => (give(chosen, e.target.checked ? null : chosen.ide[state.scheme]), render()),
+        }),
+        h("span", null, "Inherit from the IDE's colour scheme: ", h("b", null, chosen.inherits)),
+      ),
+      h("div", { class: `row${inherited ? " off" : ""}` }, h("span", { class: "label" }, "Foreground"), picker, hex),
+      h(
+        "p",
+        { class: "note" },
+        inherited
+          ? "This element has the colour the IDE's editor scheme gives it. Untick to give it a colour of its own."
+          : `Its own colour in the ${state.scheme} scheme. Tick Inherit to go back to the IDE's.`,
+      ),
+    );
+
+    const code = h(
+      "div",
+      { class: `code ${state.scheme}`, "aria-label": "Preview" },
+      model.sample.map((line, at) =>
+        h(
+          "div",
+          { class: "line" },
+          h("span", { class: "no" }, String(at + 1)),
+          line.map(([text, part]) =>
+            part ? h("span", { class: `tok${part === chosen.id ? " hit" : ""}`, "data-part": part, onclick: () => ((state.part = part), render()) }, text) : text,
+          ),
+        ),
       ),
     );
 
     root.replaceChildren(
+      scheme,
+      h("div", { class: "top" }, list, props),
+      h("div", { class: "previewhead" }, h("b", null, "Preview"), " — click a part of the text to choose its element."),
+      code,
       h(
         "div",
-        { class: "page" },
-        h(
-          "section",
-          { class: "left" },
-          h("div", { class: "head" }, h("b", null, "1. Choose a part"), h("span", null, " — here or in the preview. "), h("b", null, "2. Choose its colour.")),
-          h("div", { class: "list" }, rows),
-          h(
-            "div",
-            { class: "foot" },
-            h("button", { class: "btn", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to Auto"),
-            h("span", { class: "muted" }, changed === 0 ? "Everything is on Auto." : `${changed} changed.`),
-          ),
-        ),
-        h(
-          "section",
-          { class: "right" },
-          h("div", { class: "head" }, h("b", null, "Preview"), h("span", null, " — a specification with the colours as chosen now.")),
-          h("div", { class: "code", "aria-label": "Preview" }, lines),
-          h(
-            "div",
-            { class: "note" },
-            "Saved as you choose. The colours are those of the IDE's editor scheme (Settings › Editor › Color Scheme): this preview draws the default light or dark scheme, the editor draws the scheme in use. An open file shows a change from its next edit.",
-          ),
-        ),
+        { class: "foot" },
+        h("button", { class: "reset", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to the IDE's colours"),
+        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a change from its next edit. Inherited colours are drawn here as in the IDE's default schemes."),
       ),
     );
-    root.querySelector(".part.on")?.scrollIntoView({ block: "nearest" });
+    paint();
   };
 
-  const receive = (raw) => {
+  /** The colours of the preview and of the dots, as they are now. */
+  const paint = () => {
+    for (const part of state.model.parts) {
+      for (const el of root.querySelectorAll(`.tok[data-part="${part.id}"]`)) el.style.color = colourOf(part);
+      const dot = root.querySelector(`.part[data-part="${part.id}"] .dot`);
+      if (dot) dot.style.background = colourOf(part);
+    }
+  };
+
+  api?.onMessage((raw) => {
     let message;
     try {
       message = typeof raw === "string" ? JSON.parse(raw) : raw;
     } catch {
       return;
     }
-    if (message?.op === "data" && Array.isArray(message.parts)) {
-      state.model = message;
-      render();
-    }
-  };
-
+    if (!message?.parts) return;
+    state.model = message;
+    render();
+  });
+  // The IDE does not tell a plugin its theme: the page does, now and when it changes.
+  const tell = () => send({ op: "theme", theme: ideScheme() });
+  new MutationObserver(() => {
+    tell();
+    state.scheme = ideScheme();
+    render();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   render();
-  if (!api) {
-    root.replaceChildren(h("div", { class: "empty" }, "This page is shown inside OpenIDEA."));
-    return;
-  }
-  api.onMessage(receive);
-  send({ op: "load" });
-  setTimeout(() => state.model || send({ op: "load" }), 1500);
+  tell();
+  send({ op: "load", id: "colours" });
 })();

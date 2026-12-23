@@ -52,101 +52,99 @@ impl Default for Colours {
     }
 }
 
-/// The parts of a file a colour is chosen for: the name it is kept under, what the user
-/// reads, an example, and the name of the plugin's own choice (Auto).
-pub const PARTS: [(&str, &str, &str, &str); 10] = [
-    ("specHeading", "Specification heading", "# Checkout", "Annotation"),
-    ("scenarioHeading", "Scenario and concept headings", "## Pay with a card", "Function"),
-    ("stepMark", "Step bullet and keywords", "*  tags:  table:", "Keyword"),
-    ("textParameter", "Text parameter", "\"1200\"", "String"),
-    ("dynamicParameter", "Dynamic parameter", "<user>", "Property"),
-    ("fileParameter", "File and table parameter", "<file:card.txt>", "Built-in"),
-    ("tag", "Tags", "smoke, payment", "Tag"),
-    ("tableHeader", "Table header", "| user | total |", "Annotation"),
-    ("tableBorder", "Table borders", "|---|", "Plain text"),
-    ("comment", "Comments", "free text", "Comment"),
+/// The parts of a file that have a colour of their own: the name it is kept under, what
+/// the user reads, the colour of the IDE's editor scheme it has (its name there, and what the
+/// default light and dark schemes of the IDE draw it with: the page of the colours shows
+/// those, the editor draws the scheme in use).
+pub const PARTS: [(&str, &str, &str, &str, &str); 10] = [
+    ("specHeading", "Specification heading", "Annotation", "#9e880d", "#b3ae60"),
+    ("scenarioHeading", "Scenario and concept heading", "Function declaration", "#00627a", "#56a8f5"),
+    ("stepMark", "Step bullet and keywords", "Keyword", "#0033b3", "#cf8e6d"),
+    ("textParameter", "Text parameter", "String", "#067d17", "#6aab73"),
+    ("dynamicParameter", "Dynamic parameter", "Property", "#871094", "#c77dbb"),
+    ("fileParameter", "File and table parameter", "Built-in", "#000080", "#8888c6"),
+    ("tag", "Tag", "Tag", "#0033b3", "#d5b778"),
+    ("tableHeader", "Table header", "Annotation", "#9e880d", "#b3ae60"),
+    ("tableBorder", "Table border", "Punctuation", "#080808", "#bcbec4"),
+    ("comment", "Comment", "Comment", "#8c8c8c", "#7a7e85"),
 ];
 
-/// The colours to choose from, by the names of the IDE's editor scheme, with the kind the
-/// editor is given and the name the page of the colours draws it by.
-pub const CHOICES: [(&str, Highlight, &str); 11] = [
-    ("Keyword", Highlight::Keyword, "keyword"),
-    ("Function", Highlight::Function, "function"),
-    ("Annotation", Highlight::Macro, "annotation"),
-    ("String", Highlight::String, "string"),
-    ("Number", Highlight::Number, "number"),
-    ("Constant", Highlight::Constant, "constant"),
-    ("Property", Highlight::Property, "property"),
-    ("Tag", Highlight::Tag, "tag"),
-    ("Built-in", Highlight::Builtin, "builtin"),
-    ("Comment", Highlight::Comment, "comment"),
-    ("Plain text", Highlight::Variable, "plain"),
-];
-
-/// Where the choices are kept (the plugin's storage): a JSON object, part to choice.
+/// Where the colours of the user are kept (the plugin's storage): a JSON object, part to
+/// `{ "light": "#rrggbb", "dark": "#rrggbb" }`, either one or both.
 const STORED: &str = "syntax.colours";
 
-/// The choices as kept: only parts and colours that exist, nothing for Auto.
-pub fn choices() -> std::collections::BTreeMap<String, String> {
-    let kept = openidea_plugin::host::storage::get(STORED).ok().flatten().unwrap_or_default();
-    let kept: std::collections::BTreeMap<String, String> = serde_json::from_str(&kept).unwrap_or_default();
-    kept.into_iter()
-        .filter(|(part, choice)| PARTS.iter().any(|p| p.0 == part) && CHOICES.iter().any(|c| c.0 == choice))
-        .collect()
+/// The colours of the user for a part: for the light themes, for the dark ones.
+pub type Own = (Option<String>, Option<String>);
+
+thread_local! {
+    /// Read once: the editor asks with every change.
+    static OWN: std::cell::RefCell<Option<std::collections::BTreeMap<String, Own>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Keeps a choice for a part; Auto (or an unknown colour) forgets it. Nothing for all parts.
-pub fn choose(part: Option<&str>, choice: &str) -> Result<(), openidea_plugin::Error> {
-    let mut kept = choices();
-    match part {
-        None => kept.clear(),
-        Some(part) if !PARTS.iter().any(|p| p.0 == part) => return Ok(()),
-        Some(part) if CHOICES.iter().any(|c| c.0 == choice) => drop(kept.insert(part.to_owned(), choice.to_owned())),
-        Some(part) => drop(kept.remove(part)),
+fn is_colour(text: &str) -> bool {
+    text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The colours the user gave: only parts that exist and colours written `#rrggbb`. A part
+/// that is not here inherits the colour of the IDE's scheme.
+pub fn own_colours() -> std::collections::BTreeMap<String, Own> {
+    if let Some(known) = OWN.with_borrow(Clone::clone) {
+        return known;
     }
-    forget_colours();
+    let kept = openidea_plugin::host::storage::get(STORED).ok().flatten().unwrap_or_default();
+    let kept: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> =
+        serde_json::from_str(&kept).unwrap_or_default();
+    let mut own = std::collections::BTreeMap::new();
+    for (part, colours) in kept {
+        let of = |scheme: &str| colours.get(scheme).filter(|c| is_colour(c)).map(|c| c.to_lowercase());
+        let pair = (of("light"), of("dark"));
+        if PARTS.iter().any(|p| p.0 == part) && (pair.0.is_some() || pair.1.is_some()) {
+            own.insert(part, pair);
+        }
+    }
+    OWN.set(Some(own.clone()));
+    own
+}
+
+/// Gives a part a colour of its own in the light or the dark scheme; no colour (or one that
+/// is not `#rrggbb`) makes it inherit the IDE's again. No part: everything inherits.
+pub fn set_own_colour(part: Option<&str>, dark: bool, colour: Option<&str>) -> Result<(), openidea_plugin::Error> {
+    let mut own = own_colours();
+    match part {
+        None => own.clear(),
+        Some(part) if !PARTS.iter().any(|p| p.0 == part) => return Ok(()),
+        Some(part) => {
+            let pair = own.entry(part.to_owned()).or_default();
+            let colour = colour.filter(|c| is_colour(c)).map(str::to_lowercase);
+            if dark {
+                pair.1 = colour
+            } else {
+                pair.0 = colour
+            }
+            if *pair == (None, None) {
+                own.remove(part);
+            }
+        }
+    }
+    let kept: std::collections::BTreeMap<&String, std::collections::BTreeMap<&str, &String>> = own
+        .iter()
+        .map(|(part, (light, dark))| {
+            (part, light.iter().map(|c| ("light", c)).chain(dark.iter().map(|c| ("dark", c))).collect())
+        })
+        .collect();
+    OWN.set(Some(own.clone()));
     openidea_plugin::host::storage::set(STORED, &serde_json::to_string(&kept).unwrap_or_default())
 }
 
-thread_local! {
-    /// Read once: the editor asks for colours with every change, and has 50 ms for it.
-    static COLOURS: std::cell::Cell<Option<Colours>> = const { std::cell::Cell::new(None) };
-}
-
-/// The choices changed: the colours are read again.
+/// Forgets what was read of the colours (for another host, in tests).
 pub fn forget_colours() {
-    COLOURS.set(None);
+    OWN.set(None);
+    DARK.set(None);
 }
 
-fn colours() -> Colours {
-    if let Some(known) = COLOURS.get() {
-        return known;
-    }
-    let kept = choices();
-    let chosen = |part: &str| CHOICES.iter().find(|c| Some(c.0) == kept.get(part).map(String::as_str)).map(|c| c.1);
-    let auto = Colours::default();
-    let read = Colours {
-        spec: chosen("specHeading").unwrap_or(auto.spec),
-        scenario: chosen("scenarioHeading").unwrap_or(auto.scenario),
-        mark: chosen("stepMark").unwrap_or(auto.mark),
-        text: chosen("textParameter").unwrap_or(auto.text),
-        dynamic: chosen("dynamicParameter").unwrap_or(auto.dynamic),
-        file: chosen("fileParameter").map_or(auto.file, |one| (one, one)),
-        tag: chosen("tag").unwrap_or(auto.tag),
-        table_header: chosen("tableHeader").unwrap_or(auto.table_header),
-        table_border: chosen("tableBorder").unwrap_or(auto.table_border),
-        comment: chosen("comment").unwrap_or(auto.comment),
-    };
-    COLOURS.set(Some(read));
-    read
-}
-
-/// The specification the page of the colours draws.
-pub const SAMPLE: &str = "# Checkout\ntags: smoke, payment\n\nA customer pays for what is in the cart.\n\n   | user | total |\n   |------|-------|\n   | An   | 1200  |\n\n## Pay with a card\n\n* Sign in as <user>\n* Pay \"1200\" with the card in <file:card.txt>\n";
-
-/// [`SAMPLE`] line by line, in pieces: the text, and the part it is coloured as (nothing
-/// for plain text). Found with the highlighter itself, every part given a kind of its own.
-pub fn sample() -> Vec<Vec<(String, Option<&'static str>)>> {
+/// Where the parts of a file are: found with the highlighter itself, every part given a
+/// kind of its own.
+pub fn parts(doc: &Document, text: &str) -> Vec<(Range<usize>, &'static str)> {
     use Highlight as H;
     let probe = Colours {
         spec: H::Macro,
@@ -172,20 +170,80 @@ pub fn sample() -> Vec<Vec<(String, Option<&'static str>)>> {
         H::Punctuation,
         H::Comment,
     ];
+    paint(doc, text, probe)
+        .into_iter()
+        .filter_map(|t| Some((t.range, PARTS[kinds.iter().position(|k| *k == t.kind)?].0)))
+        .collect()
+}
+
+/// Where the theme of the IDE is kept: `light` or `dark`. The IDE does not tell a plugin
+/// its theme; the pages of the plugin see it and say so.
+const THEME: &str = "syntax.theme";
+
+thread_local! {
+    /// Read once: the editor asks with every change.
+    static DARK: std::cell::Cell<Option<Option<bool>>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the IDE has a dark theme, as a page of the plugin last saw it; nothing when no
+/// page has said yet.
+pub fn dark_theme() -> Option<bool> {
+    if let Some(known) = DARK.get() {
+        return known;
+    }
+    let dark = match openidea_plugin::host::storage::get(THEME).ok().flatten().as_deref() {
+        Some("dark") => Some(true),
+        Some("light") => Some(false),
+        _ => None,
+    };
+    DARK.set(Some(dark));
+    dark
+}
+
+/// Keeps the theme a page saw; says whether it is another one than before.
+pub fn set_theme(dark: bool) -> bool {
+    if dark_theme() == Some(dark) {
+        return false;
+    }
+    DARK.set(Some(Some(dark)));
+    let _ = openidea_plugin::host::storage::set(THEME, if dark { "dark" } else { "light" });
+    true
+}
+
+/// The ranges of a file that have a colour of the user in the theme of the IDE, with that
+/// colour. A part without one in this theme is left to the IDE's scheme.
+pub fn own_marks(doc: &Document, text: &str, dark: bool) -> Vec<(Range<usize>, String)> {
+    let own = own_colours();
+    if own.is_empty() {
+        return Vec::new();
+    }
+    parts(doc, text)
+        .into_iter()
+        .filter_map(|(range, part)| {
+            let (light, in_dark) = own.get(part)?;
+            Some((range, if dark { in_dark.clone()? } else { light.clone()? }))
+        })
+        .collect()
+}
+
+/// The specification the page of the colours draws.
+pub const SAMPLE: &str = "# Checkout\ntags: smoke, payment\n\nA customer pays for what is in the cart.\n\n   | user | total |\n   |------|-------|\n   | An   | 1200  |\n\n## Pay with a card\n\n* Sign in as <user>\n* Pay \"1200\" with the card in <file:card.txt>\n";
+
+/// [`SAMPLE`] line by line, in pieces: the text, and the part it is (nothing for plain text).
+pub fn sample() -> Vec<Vec<(String, Option<&'static str>)>> {
     let doc = parse("gauge", SAMPLE, Options::default());
-    let tokens = paint(&doc, SAMPLE, probe);
+    let tokens = parts(&doc, SAMPLE);
     let index = LineIndex::new(SAMPLE);
     let mut lines = Vec::new();
     for line in 0..SAMPLE.lines().count() {
         let span = index.line_span(line);
         let (mut at, mut pieces) = (span.start, Vec::new());
-        for token in tokens.iter().filter(|t| t.range.start >= span.start && t.range.end <= span.end) {
-            if token.range.start > at {
-                pieces.push((SAMPLE[at..token.range.start].to_owned(), None));
+        for (range, part) in tokens.iter().filter(|t| t.0.start >= span.start && t.0.end <= span.end) {
+            if range.start > at {
+                pieces.push((SAMPLE[at..range.start].to_owned(), None));
             }
-            let part = kinds.iter().position(|k| *k == token.kind).map(|i| PARTS[i].0);
-            pieces.push((SAMPLE[token.range.clone()].to_owned(), part));
-            at = token.range.end;
+            pieces.push((SAMPLE[range.clone()].to_owned(), Some(*part)));
+            at = range.end;
         }
         let rest = SAMPLE[at..span.end].trim_end_matches(['\n', '\r']);
         if !rest.is_empty() {
@@ -258,7 +316,20 @@ fn heading_colour(colours: &Colours, role: Role) -> Highlight {
 }
 
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
-    paint(doc, text, colours())
+    let tokens = paint(doc, text, Colours::default());
+    // A part with a colour of the user in the theme of the IDE gets no kind of the scheme:
+    // the IDE draws the colour of the scheme inside a decoration, so it would hide the
+    // user's (see `own_marks`).
+    let own = own_colours();
+    let Some(dark) = dark_theme().filter(|_| !own.is_empty()) else { return tokens };
+    let taken: std::collections::HashSet<(usize, usize)> = parts(doc, text)
+        .into_iter()
+        .filter(|(_, part)| {
+            own.get(*part).is_some_and(|(light, in_dark)| if dark { in_dark.is_some() } else { light.is_some() })
+        })
+        .map(|(range, _)| (range.start, range.end))
+        .collect();
+    tokens.into_iter().filter(|t| !taken.contains(&(t.range.start, t.range.end))).collect()
 }
 
 fn paint(doc: &Document, text: &str, colours: Colours) -> Vec<Colored> {
@@ -492,29 +563,50 @@ mod tests {
         assert_eq!(outline(&doc, text)[0].name_range, 0..9);
     }
 
-    /// Gauge Syntax Colours: a part of a file gets the kind of the editor scheme the user
-    /// chose for it; Auto and what is not chosen keep the plugin's. The choices are kept.
+    /// Gauge Syntax Colours: a part inherits the IDE's colour until the user gives it one,
+    /// for the light or the dark scheme; then its ranges are marked with that colour in
+    /// that theme only. The kinds given to the editor stay as they are.
     #[test]
-    fn the_chosen_colours_are_used() {
+    fn a_colour_of_the_user_marks_the_part() {
         let _host = openidea_plugin::mock::MockHost::install();
         forget_colours();
+        let doc = parse("gauge", SPEC, Options::default());
         let auto = coloured("gauge", SPEC);
-        choose(Some("specHeading"), "Number").unwrap();
-        choose(Some("textParameter"), "Comment").unwrap();
-        choose(Some("fileParameter"), "Tag").unwrap();
-        choose(Some("nothing"), "Number").unwrap();
-        choose(Some("tag"), "No such colour").unwrap();
-        assert_eq!(choices().len(), 3);
-        let got = coloured("gauge", SPEC);
-        let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
-        assert!(has("Login", Highlight::Number) && has("\"home\"", Highlight::Comment), "{got:?}");
-        assert!(has("<file:", Highlight::Tag) && has("a.txt", Highlight::Tag), "{got:?}");
-        assert!(has("smoke", Highlight::Tag) && has("Signs in", Highlight::Function), "{got:?}");
-        choose(Some("specHeading"), "Auto").unwrap();
-        assert_eq!(choices().len(), 2);
-        choose(None, "").unwrap();
-        assert!(choices().is_empty());
+        assert!(own_marks(&doc, SPEC, false).is_empty());
+        set_own_colour(Some("specHeading"), false, Some("#AA0000")).unwrap();
+        set_own_colour(Some("tag"), true, Some("#00bb00")).unwrap();
+        set_own_colour(Some("tag"), false, Some("#0000cc")).unwrap();
+        set_own_colour(Some("nothing"), false, Some("#111111")).unwrap();
+        set_own_colour(Some("comment"), false, Some("red")).unwrap();
+        assert_eq!(own_colours().len(), 2);
+        let marks = |dark: bool| -> Vec<(&str, String)> {
+            own_marks(&doc, SPEC, dark).into_iter().map(|(r, c)| (&SPEC[r], c)).collect()
+        };
+        let has =
+            |marks: &[(&str, String)], text: &str, colour: &str| marks.iter().any(|m| *m == (text, colour.to_owned()));
+        let (light, dark) = (marks(false), marks(true));
+        assert!(has(&light, "Login", "#aa0000") && has(&light, "smoke", "#0000cc"), "{light:?}");
+        assert!(has(&dark, "smoke", "#00bb00") && dark.iter().all(|m| m.0 != "Login"), "{dark:?}");
+        assert!(light.iter().all(|m| !m.0.contains("Signs in")), "{light:?}");
+        // No theme known yet: the kinds given to the editor are as before. With the theme,
+        // the parts that have a colour in it are left to the decoration.
         assert_eq!(coloured("gauge", SPEC), auto);
+        assert!(set_theme(false));
+        let left = coloured("gauge", SPEC);
+        assert!(left.len() < auto.len() && left.iter().all(|t| t.0 != "Login" && t.0 != "smoke"), "{left:?}");
+        assert!(left.iter().any(|t| t.0 == "\"home\""), "{left:?}");
+        // Kept: read again from the storage.
+        forget_colours();
+        assert_eq!(own_colours().get("tag"), Some(&(Some("#0000cc".to_owned()), Some("#00bb00".to_owned()))));
+        set_own_colour(Some("tag"), true, None).unwrap();
+        set_own_colour(Some("tag"), false, None).unwrap();
+        assert_eq!(own_colours().len(), 1);
+        set_own_colour(None, false, None).unwrap();
+        assert!(own_marks(&doc, SPEC, false).is_empty());
+        // The theme, as a page saw it: kept.
+        assert!(set_theme(true) && !set_theme(true));
+        forget_colours();
+        assert_eq!(dark_theme(), Some(true));
     }
 
     /// The example of the page: every part is in it, and its pieces make the text again.

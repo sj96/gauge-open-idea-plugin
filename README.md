@@ -91,7 +91,7 @@ openidea-plugin link .
 
 **Settings › Plugins › Gauge** has two pages: General (Gauge home, the mind map, asking the runner for its steps, lenses, formatting) and Run Defaults (with parallel runs and retries).
 
-**Syntax colours** are chosen in a dialog of their own: right-click in a specification or concept › **Gauge › Syntax Colours…** (or Find Action). Left, the parts of a file (headings, step bullet, parameters, tags, tables, comments); choose a part there or by clicking it in the preview on the right, then one of the colours of the IDE's editor scheme (Keyword, String, Comment…). Auto, the default, is the plugin's choice. The preview follows at once and choices are saved as they are made; an open file shows a change from its next edit. The colours are the scheme's own, so they follow the light or dark theme; the preview draws the default light or dark scheme. The run defaults are what Gauge's run configurations start with; a configuration edited in Run › Edit Configurations… keeps its own options.
+**Syntax colours** are managed as in IntelliJ's colour scheme page, in a dialog of their own: right-click in a specification or concept › **Gauge › Syntax Colours…** (or Find Action). On top the scheme the colours are for (Light or Dark; the one the IDE uses is chosen); left, the elements of a file (headings, step bullet, parameters, tags, tables, comments); right, the colour of the chosen element; below, a preview where a click chooses an element. By default every element **inherits the colour of the IDE's editor scheme**; untick Inherit to give it a foreground of its own (`#rrggbb`) for that scheme. Choices are saved as they are made, Reset goes back to the IDE's colours. Limits of the IDE: an open file shows a change from its next edit; the plugin learns the IDE's theme from its own pages (this dialog, the preview), so after a change of theme open one of them once; inherited colours are drawn in the preview as in the IDE's default light and dark schemes.
 
 - **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. Not used when the IDE was itself started with `GAUGE_HOME` (it allows no second one): that one counts. A run configuration changed in Run › Edit Configurations… keeps its own environment: add `GAUGE_HOME` there.
 - **Enable mind map**: off as installed. (The tool window of the map has a button that opens this page.) Tick it to use the Gauge Mind Map: the map is drawn at once, no restart, and the Gauge tool window gets its Mind Map button. Off, the map is not made; its tool window says where to turn it on. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
@@ -103,13 +103,13 @@ openidea-plugin link .
 Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
 
 <!-- tests:start -->
-Last full run: plugin 0.9.2, 2026-12-23 — **614/614 checks passed**.
+Last full run: plugin 0.9.2, 2026-12-23 — **626/628 checks passed**.
 
 | Suite | Checks | Result |
 | --- | --- | --- |
-| Unit tests | 161 | ✅ passed |
+| Unit tests | 164 | ✅ passed |
 | Integration tests | 40 | ✅ passed |
-| Desktop: the plugin in OpenIDEA's window | 217 | ✅ passed |
+| Desktop: the plugin in OpenIDEA's window | 228 | ❌ 2 failed |
 | Pages: preview and mind map | 183 | ✅ passed |
 | Pages: run configuration form | 13 | ✅ passed |
 <!-- tests:end -->

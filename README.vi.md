@@ -91,7 +91,7 @@ openidea-plugin link .
 
 **Settings › Plugins › Gauge** có hai trang: General (Gauge home, mind map, hỏi runner danh sách step, lens, định dạng) và Run Defaults (kèm chạy song song và thử lại).
 
-**Màu syntax** chọn trong một hộp thoại riêng: chuột phải trong specification hoặc concept › **Gauge › Syntax Colours…** (hoặc Find Action). Bên trái là các phần của file (heading, dấu step, tham số, tag, bảng, comment); chọn một phần ở đó hoặc bấm vào nó trong preview bên phải, rồi chọn một màu trong bảng màu editor của IDE (Keyword, String, Comment…). Auto (mặc định) là lựa chọn của plugin. Preview đổi ngay và lựa chọn được lưu ngay; file đang mở nhận thay đổi từ lần sửa kế tiếp. Màu là màu của bảng màu IDE nên theo theme sáng/tối; preview vẽ bảng màu sáng/tối mặc định. Run defaults là giá trị ban đầu của các run configuration của Gauge; cấu hình đã sửa trong Run › Edit Configurations… giữ tuỳ chọn riêng.
+**Màu syntax** được quản lý theo theme như trang Color Scheme của IntelliJ, trong một hộp thoại riêng: chuột phải trong specification hoặc concept › **Gauge › Syntax Colours…** (hoặc Find Action). Trên cùng là scheme đang chỉnh (Light hoặc Dark; scheme IDE đang dùng được chọn sẵn); bên trái là các thành phần của file (heading, dấu step, tham số, tag, bảng, comment); bên phải là màu của thành phần đang chọn; bên dưới là preview, bấm vào chữ để chọn thành phần. Mặc định mọi thành phần **kế thừa màu của bảng màu editor của IDE**; bỏ chọn Inherit để đặt màu chữ riêng (`#rrggbb`) cho scheme đó. Lựa chọn được lưu ngay, Reset đưa về màu của IDE. Giới hạn của IDE: file đang mở nhận thay đổi từ lần sửa kế tiếp; plugin chỉ biết theme của IDE qua các trang của chính nó (hộp thoại này, preview), nên sau khi đổi theme hãy mở một trang đó một lần; màu kế thừa trong preview vẽ theo bảng màu sáng/tối mặc định của IDE.
 
 - **Gauge home (GAUGE_HOME)**: thư mục Gauge để plugin và cấu hình của nó, được đưa cho mọi lệnh `gauge` plugin khởi động (run, debug, validate, format, terminal, runner được hỏi step). Để trống: mặc định của Gauge. Không có tác dụng khi IDE được khởi động sẵn với `GAUGE_HOME` (IDE không cho biến thứ hai): giá trị của IDE được dùng. Run configuration đã sửa trong Run › Edit Configurations… giữ môi trường riêng: thêm `GAUGE_HOME` ở đó.
 - **Enable mind map**: mặc định tắt. (Tool window của map có nút mở thẳng trang này.) Bật lên để dùng Gauge Mind Map: map được vẽ ngay, không cần khởi động lại, và tool window Gauge có nút Mind Map. Khi tắt, plugin không dựng map; tool window của nó chỉ chỗ bật. (IDE vẫn giữ nút tool window ở thanh bên: plugin không gỡ được.)
@@ -103,13 +103,13 @@ openidea-plugin link .
 Mỗi thay đổi được merge vào nhánh chính sẽ chạy unit test, build component, kiểm tra gói bằng công cụ của IDE và các bộ test trang web trên GitHub Actions. Bộ tích hợp và bộ desktop cần OpenIDEA build từ mã nguồn và Gauge thật cùng các runner, nên được chạy trước mỗi lần phát hành.
 
 <!-- tests:start -->
-Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 614/614 kiểm tra**.
+Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 626/628 kiểm tra**.
 
 | Bộ test | Số kiểm tra | Kết quả |
 | --- | --- | --- |
-| Unit tests | 161 | ✅ đạt |
+| Unit tests | 164 | ✅ đạt |
 | Integration tests | 40 | ✅ đạt |
-| Desktop: the plugin in OpenIDEA's window | 217 | ✅ đạt |
+| Desktop: the plugin in OpenIDEA's window | 228 | ❌ 2 không đạt |
 | Pages: preview and mind map | 183 | ✅ đạt |
 | Pages: run configuration form | 13 | ✅ đạt |
 <!-- tests:end -->

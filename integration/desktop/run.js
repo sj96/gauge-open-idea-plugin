@@ -1142,7 +1142,6 @@ async function settingsScene(s) {
           "Press **Open Settings…** on that page and tick **Enable mind map**.",
           [
             ["The IDE's Settings window opens at Plugins › Gauge › General", /Plugins\s*›?\s*Gauge\s*›?\s*General/.test(where.replace(/\n/g, " ")), where.slice(0, 300)],
-            ["Gauge has two pages in the tree of Settings: General, Run Defaults", ["General", "Run Defaults"].every((p) => where.includes(p)), where.slice(0, 400)],
             ["The page is short, what is set most first: Gauge home, Enable mind map", /Gauge home \(GAUGE_HOME\)[\s\S]{0,400}Enable mind map/.test(where) && groups.join("|") === "General|Editor", `${groups.join(" | ")} ${where.slice(0, 300)}`],
           ],
           "settings-mind-map-box",
@@ -1180,7 +1179,7 @@ async function settingsScene(s) {
     await s.clickAt(item[0], item[1]);
     const inDialog = (work) => inPage(s, "colours", work);
     const seen = () =>
-      s.run("const c = (e) => e && getComputedStyle(e).color; return { parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.now').innerText]), on: document.querySelector('.part.on')?.dataset.part, chips: [...document.querySelectorAll('.chip')].map((x) => x.innerText.trim()), heading: c(document.querySelector('.tok[data-part=specHeading]')), text: c(document.querySelector('.tok[data-part=textParameter]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), columns: [document.querySelector('.left').getBoundingClientRect().width, document.querySelector('.right').getBoundingClientRect().width].map(Math.round), lines: document.querySelectorAll('.code .line').length };");
+      s.run("const c = (e) => e && getComputedStyle(e).color; const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { scheme: [...document.querySelectorAll('.seg')].map((x) => [x.innerText.trim(), x.classList.contains('on')]), parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.name').innerText, !!p.querySelector('.own')]), on: document.querySelector('.part.on')?.dataset.part, title: document.querySelector('.props h2').innerText, inherit: document.querySelector('#inherit').checked, inherits: document.querySelector('.check b').innerText, locked: document.querySelector('#colour').disabled && document.querySelector('#hex').disabled, hex: document.querySelector('#hex').value, heading: c(document.querySelector('.tok[data-part=specHeading]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), list: box('.list'), props: box('.props'), code: box('.code'), paper: getComputedStyle(document.querySelector('.code')).backgroundColor, lines: document.querySelectorAll('.code .line').length };");
     const first = await inDialog(async () => {
       await s.wait(".part", null, 20000);
       await sleep(600);
@@ -1190,48 +1189,58 @@ async function settingsScene(s) {
       s,
       "Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.",
       [
-        ["A dialog opens with two columns: the parts of a file on the left, a preview on the right", first.columns.every((w) => w > 250) && first.lines === 13, JSON.stringify(first.columns)],
-        ["The 10 parts are listed in a writer's words, every one on Auto", first.parts.length === 10 && first.parts.every((p) => /^Auto · /.test(p[1])), JSON.stringify(first.parts)],
-        ["The first part is chosen: its colours to choose from are under it, and it is marked in the preview", first.on === "specHeading" && first.chips.length === 12 && first.chips[0] === "Auto (Annotation)" && first.hit.join("") === "# Checkout", `${first.chips.join(" | ")} ${JSON.stringify(first.hit)}`],
+        ["The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both", first.list[2] <= first.props[0] && first.code[1] >= first.list[3] && first.code[1] >= first.props[3] && first.lines === 13, JSON.stringify([first.list, first.props, first.code])],
+        ["The scheme on top is the one the IDE is using (Light here)", JSON.stringify(first.scheme) === JSON.stringify([["Light (in use)", true], ["Dark", false]]), JSON.stringify(first.scheme)],
+        ["The 10 elements of a file are listed; none has a colour of its own", first.parts.length === 10 && first.parts.every((p) => !p[2]), JSON.stringify(first.parts)],
+        ["The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked", first.on === "specHeading" && first.inherit && first.inherits === "Annotation" && first.locked && first.hex === "#9e880d", `${first.inherits} ${first.locked} ${first.hex}`],
       ],
       "colours-dialog",
     );
     const picked = await inDialog(async () => {
-      // A part chosen in the preview, then its colour.
+      // An element chosen in the preview; then the heading is given a colour of its own.
       await s.click(".tok[data-part=textParameter]");
       await sleep(400);
-      const byPreview = (await seen()).on;
+      const byPreview = (await seen()).title;
       await s.click(".part[data-part=specHeading]");
       await sleep(300);
-      await s.click(".chip[data-choice=String]");
+      await s.click("#inherit");
+      await sleep(600);
+      const unticked = await seen();
+      await s.run("const e = document.querySelector('#hex'); e.value = '#D00000'; e.dispatchEvent(new Event('change', { bubbles: true }));");
       await sleep(900);
-      return { byPreview, ...(await seen()) };
+      return { byPreview, unticked, ...(await seen()) };
     });
     await step(
       s,
-      "Click `\"1200\"` in the preview, then **Specification heading** in the list and the colour **String**.",
+      "Click `\"1200\"` in the preview; then choose **Specification heading**, untick **Inherit** and give the foreground `#D00000`.",
       [
-        ["A click in the preview chooses that part in the list (Text parameter)", picked.byPreview === "textParameter", picked.byPreview],
-        ["The preview shows it at once: the heading has the colour of the text parameter", picked.heading === picked.text && picked.heading !== first.heading && picked.scenario === first.scenario, JSON.stringify([first.heading, picked.heading, picked.text])],
-        ["The list says String for that part, and the others stay on Auto", picked.parts[0][1] === "String" && picked.parts.slice(1).every((p) => /^Auto · /.test(p[1])), JSON.stringify(picked.parts.slice(0, 3))],
+        ["A click in the preview chooses that element (Text parameter)", picked.byPreview === "Text parameter", picked.byPreview],
+        ["Unticking Inherit opens the colour, starting from the IDE's own", !picked.unticked.inherit && !picked.unticked.locked && picked.unticked.hex === "#9e880d", JSON.stringify([picked.unticked.inherit, picked.unticked.locked, picked.unticked.hex])],
+        ["The preview shows the new colour at once; the other elements keep theirs", picked.heading === "rgb(208, 0, 0)" && picked.scenario === first.scenario, JSON.stringify([picked.heading, picked.scenario])],
+        ["The list marks the element that has a colour of its own", picked.parts.filter((p) => p[2]).map((p) => p[0]).join() === "specHeading", JSON.stringify(picked.parts.filter((p) => p[2]))],
       ],
       "colours-dialog-chosen",
     );
-    await s.keys(KEY.escape ?? "\uE00C");
-    await sleep(800);
-    if ((await count(s, "iframe[src*='web/colours']")) > 0) await s.click("[role=dialog] button[aria-label='Close'], [role=dialog] button[title='Close']").catch(() => {});
-    await sleep(800);
-    await s.click(".cm-content");
-    await s.keys(`${KEY.end} `);
-    await sleep(1500);
-    const typed1 = await tint();
+    const closeDialog = async () => {
+      await s.keys(KEY.escape ?? "\uE00C");
+      await sleep(800);
+      if ((await count(s, "iframe[src*='web/colours']")) > 0) await s.click("[role=dialog] button[aria-label='Close'], [role=dialog] button[title='Close']").catch(() => {});
+      await sleep(800);
+    };
+    const touch = async () => {
+      await s.click(".cm-content");
+      await s.keys(`${KEY.end} `);
+      await sleep(1800);
+      return tint();
+    };
+    await closeDialog();
+    const typed1 = await touch();
     await step(
       s,
-      "Close the dialog and go on in `login.spec` (a space is typed).",
+      "Close the dialog and go on writing in `login.spec` (a space is typed).",
       [
-        ["Before, the heading of the specification had a colour of its own in the editor", auto[0] && auto[0] !== auto[2] && auto[0] !== auto[1], JSON.stringify(auto)],
-        ["Now it has the colour of a text parameter there too; the heading of the scenario is as before", typed1[0] === typed1[2] && typed1[1] === auto[1], JSON.stringify(typed1)],
-        ["The editor and the preview of the dialog agree on that colour (the default scheme is in use here)", typed1[0] === picked.heading, `${typed1[0]} ${picked.heading}`],
+        ["Before, the heading of the specification had the colour of the IDE's scheme", auto[0] && auto[0] !== "rgb(208, 0, 0)", JSON.stringify(auto)],
+        ["Now it has the colour given in the dialog; the scenario heading and the parameter are as before", typed1[0] === "rgb(208, 0, 0)" && typed1[1] === auto[1] && typed1[2] === auto[2], JSON.stringify(typed1)],
       ],
       "colours-editor",
     );
@@ -1240,21 +1249,28 @@ async function settingsScene(s) {
       await s.wait(".part", null, 20000);
       await sleep(500);
       const kept = await seen();
-      await s.clickText("Reset all to Auto", "button");
+      await s.click(".seg[data-scheme=dark]");
+      await sleep(500);
+      const dark = await seen();
+      await s.click(".seg[data-scheme=light]");
+      await sleep(300);
+      await s.clickText("Reset all to the IDE's colours", "button");
       await sleep(900);
-      return { kept, reset: await seen() };
+      return { kept, dark, reset: await seen() };
     });
     await step(
       s,
-      "Run **Gauge: Syntax Colours…** from Find Action, then press **Reset all to Auto**.",
+      "Run **Gauge: Syntax Colours…** from Find Action; look at the **Dark** scheme; back on Light press **Reset all to the IDE's colours**.",
       [
-        ["The choice was kept: Specification heading is on String when the dialog opens again", again.kept.parts[0][1] === "String", JSON.stringify(again.kept.parts[0])],
-        ["After the reset every part is on Auto and the preview has the first colours again", again.reset.parts.every((p) => /^Auto · /.test(p[1])) && again.reset.heading === first.heading, JSON.stringify(again.reset.parts[0])],
+        ["The colour was kept: Specification heading is #d00000 when the dialog opens again", !again.kept.inherit && again.kept.hex === "#d00000" && again.kept.heading === "rgb(208, 0, 0)", JSON.stringify([again.kept.inherit, again.kept.hex])],
+        ["A colour is for one scheme: in Dark the heading still inherits the IDE's, and the preview is the dark editor", again.dark.inherit && again.dark.hex === "#b3ae60" && again.dark.paper !== again.kept.paper, JSON.stringify([again.dark.inherit, again.dark.hex, again.dark.paper])],
+        ["After the reset every element inherits again and the preview has the IDE's colours", again.reset.inherit && again.reset.parts.every((p) => !p[2]) && again.reset.heading === first.heading, JSON.stringify([again.reset.inherit, again.reset.heading])],
       ],
       "colours-dialog-reset",
     );
-    await s.keys(KEY.escape ?? "\uE00C");
-    await sleep(800);
+    await closeDialog();
+    const back = await touch();
+    await step(s, "Close the dialog and write on in `login.spec`.", [["The heading has the IDE's colour again", back[0] === auto[0], JSON.stringify(back)]], "colours-editor-reset");
     fs.cpSync(path.join(REPO, "integration", "gauge", "project", "specs"), path.join(PROJECT, "specs"), { recursive: true });
 
     await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);

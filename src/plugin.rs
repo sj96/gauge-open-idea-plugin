@@ -1305,10 +1305,19 @@ impl Gauge {
                 }
                 Ok(())
             }
-            // Gauge Syntax Colours: a colour chosen for a part, or all of them back to Auto.
+            // The theme of the IDE, as a page sees it (the IDE does not tell the plugin).
+            "theme" => {
+                if syntax::set_theme(message["theme"] == "dark") {
+                    self.paint_open_editors();
+                }
+                Ok(())
+            }
+            // Gauge Syntax Colours: a colour of the user for a part in the light or the dark
+            // scheme (none: the IDE's again), or every part back to the IDE's.
             "set" | "reset" if view == COLOURS_VIEW => {
                 let part = message["part"].as_str().filter(|_| op == "set");
-                syntax::choose(part, message["choice"].as_str().unwrap_or_default())?;
+                syntax::set_own_colour(part, message["scheme"] == "dark", message["colour"].as_str())?;
+                self.paint_open_editors();
                 let mut reply = colours_model();
                 reply["op"] = json!("data");
                 host::post_view_message(view, &reply.to_string())
@@ -1391,23 +1400,23 @@ impl libs::Tree for ProjectTree<'_> {
 }
 
 /// Whether the mind map is on in the settings.
-/// What the page Gauge Syntax Colours shows: the parts with what is chosen for each, the
-/// colours to choose from, and the example in pieces.
+/// What the page Gauge Syntax Colours shows: the parts, each with the colour of the IDE it
+/// inherits (by name, and as the default light and dark schemes draw it) and the colours
+/// the user gave it, and the example in pieces.
 fn colours_model() -> Value {
-    let kept = syntax::choices();
-    let name_of = |choice: &str| syntax::CHOICES.iter().find(|c| c.0 == choice).map_or("plain", |c| c.2);
+    let own = syntax::own_colours();
     let parts: Vec<Value> = syntax::PARTS
         .iter()
-        .map(|(id, title, example, auto)| {
-            let choice = kept.get(*id).map_or("Auto", String::as_str);
+        .map(|(id, title, inherits, light, dark)| {
+            let (own_light, own_dark) = own.get(*id).cloned().unwrap_or_default();
             json!({
-                "id": id, "title": title, "example": example, "auto": auto, "autoKind": name_of(auto),
-                "choice": choice, "kind": name_of(if choice == "Auto" { auto } else { choice }),
+                "id": id, "title": title, "inherits": inherits,
+                "ide": { "light": light, "dark": dark },
+                "own": { "light": own_light, "dark": own_dark },
             })
         })
         .collect();
-    let choices: Vec<Value> = syntax::CHOICES.iter().map(|c| json!({ "name": c.0, "kind": c.2 })).collect();
-    json!({ "parts": parts, "choices": choices, "sample": syntax::sample() })
+    json!({ "parts": parts, "sample": syntax::sample() })
 }
 
 fn mind_map_on() -> bool {
@@ -1695,6 +1704,7 @@ impl Plugin for Gauge {
                     refresh = true;
                 }
                 Event::FileOpened(path) => {
+                    self.paint_open_editors();
                     let path = paths::normalize(path);
                     if self.workspace.knows(&path) != Some(false) {
                         self.advance(&path, EVENT_SLICE);
@@ -1762,6 +1772,69 @@ impl Plugin for Gauge {
             if host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#).is_err() && self.following {
                 host::unsubscribe(EventKind::CaretMoved);
                 self.following = false;
+            }
+        }
+    }
+}
+
+/// The set of editor decorations that carries the colours of the user.
+const OWN_COLOURS: &str = "syntax-colours";
+
+thread_local! {
+    /// Whether colours of the user were painted: they are taken away once when none is left.
+    static PAINTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl Gauge {
+    /// Paints the colours the user gave parts of a file (Gauge Syntax Colours) over the
+    /// colours of the scheme, as decorations of the editor. Nothing is parsed while every
+    /// part inherits.
+    fn paint_own_colours(&self, path: &str, language: &str, text: &str) {
+        if !matches!(language, "gauge" | "gauge-concept") {
+            return;
+        }
+        let marks = match syntax::dark_theme() {
+            Some(dark) if !syntax::own_colours().is_empty() => {
+                let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
+                syntax::own_marks(&doc, text, dark)
+            }
+            _ => Vec::new(),
+        };
+        if marks.is_empty() {
+            if PAINTED.replace(false) {
+                let _ = host::clear_decorations(OWN_COLOURS);
+            }
+            return;
+        }
+        let index = LineIndex::new(text);
+        let items: Vec<openidea_plugin::StyledDecoration> = marks
+            .into_iter()
+            .take(5000)
+            .map(|(range, colour)| openidea_plugin::StyledDecoration {
+                range: Range::new(index.position(range.start), index.position(range.end)),
+                style: String::new(),
+                hover: None,
+                after: None,
+                markdown_hover: None,
+                colors: Some(openidea_plugin::DecorationColors { foreground: Some(colour), background: None }),
+            })
+            .collect();
+        PAINTED.set(host::set_styled_decorations(path, OWN_COLOURS, &items).is_ok() || PAINTED.get());
+    }
+
+    /// The same for every Gauge file open in the window: after a colour was given, the
+    /// theme changed, or a file was opened.
+    fn paint_open_editors(&self) {
+        if syntax::own_colours().is_empty() && !PAINTED.get() {
+            return;
+        }
+        let projects = host::projects().unwrap_or_default();
+        for editor in host::open_editors().unwrap_or_default() {
+            if !matches!(editor.language.as_str(), "gauge" | "gauge-concept") {
+                continue;
+            }
+            if let Some(text) = projects.iter().find_map(|project| project.read_file(&editor.path).ok()) {
+                self.paint_own_colours(&editor.path, &editor.language, &text);
             }
         }
     }
@@ -1850,6 +1923,8 @@ impl DiagnosticsProvider for Gauge {
         if self.published.remove(&path) {
             let _ = host::publish_diagnostics(&path, &[]);
         }
+        // Asked with every change of the text: the colours of the user follow it.
+        self.paint_own_colours(&doc.path, &doc.language, &doc.text);
         let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
         let mut out = diagnostics::syntax(&ctx);
         // A step is checked against the concepts and the implementations: they are read
@@ -3369,40 +3444,60 @@ mod tests {
         assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
     }
 
-    /// Gauge Syntax Colours: the page gets the parts, the colours and the example; a colour
-    /// chosen there is kept and comes back with the next answer; Reset forgets them all.
+    /// Gauge Syntax Colours: the page gets the parts and the example and says the theme of
+    /// the IDE; a colour given there for a scheme is kept, comes back with the next answer
+    /// and is painted in the open editor when that scheme is the IDE's; Reset makes every
+    /// part inherit again and takes the paint away.
     #[test]
-    fn the_page_of_the_colours_chooses_and_resets() {
+    fn the_page_of_the_colours_gives_a_part_a_colour_and_resets() {
         let (host, mut plugin) = project();
         syntax::forget_colours();
+        PAINTED.set(false);
+        let file = "/project/specs/login.spec";
+        host.open_editor(file, "gauge", SPEC, &[]);
         plugin.run_command("colours", &host.invocation(), None).unwrap();
         assert_eq!(host.revealed_views(), [COLOURS_VIEW]);
         let say = |plugin: &mut Gauge, text: &str| {
             plugin.handle(COLOURS_VIEW, ViewEvent::Message(text.to_owned()), &host.invocation()).unwrap();
             posted(&host, COLOURS_VIEW)
         };
+        plugin
+            .handle(COLOURS_VIEW, ViewEvent::Message(r#"{"op":"theme","theme":"dark"}"#.into()), &host.invocation())
+            .unwrap();
         let first = say(&mut plugin, r#"{"op":"load","id":"c"}"#);
+        assert_eq!(first["parts"].as_array().map(Vec::len), Some(10));
         assert_eq!(
-            (first["parts"].as_array().map(Vec::len), first["choices"].as_array().map(Vec::len)),
-            (Some(10), Some(11))
+            first["parts"][0],
+            json!({ "id": "specHeading", "title": "Specification heading", "inherits": "Annotation", "ide": { "light": "#9e880d", "dark": "#b3ae60" }, "own": { "light": null, "dark": null } })
         );
-        assert_eq!(first["parts"][0]["choice"], "Auto");
-        assert_eq!(
-            (&first["parts"][0]["kind"], &first["sample"][0][1][1]),
-            (&json!("annotation"), &json!("specHeading"))
-        );
-        let chosen = say(&mut plugin, r#"{"op":"set","part":"specHeading","choice":"String"}"#);
-        assert_eq!((&chosen["parts"][0]["choice"], &chosen["parts"][0]["kind"]), (&json!("String"), &json!("string")));
-        assert_eq!(
-            plugin.highlights("gauge", "# Login\n").first().map(|t| t.kind),
-            Some(openidea_plugin::syntax::Highlight::String)
-        );
+        assert_eq!(first["sample"][0][1][1], "specHeading");
+        let painted =
+            || host.styled_decorations().get(&(OWN_COLOURS.to_owned(), file.to_owned())).cloned().unwrap_or_default();
+        assert!(painted().is_empty());
+
+        // A colour for the light scheme: kept, not painted while the IDE is dark.
+        let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"light","colour":"#0000aa"}"##);
+        assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": null }));
+        assert!(painted().is_empty());
+        let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"dark","colour":"#ff8800"}"##);
+        assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": "#ff8800" }));
+        let marks = painted();
+        assert_eq!(marks.len(), 2, "{marks:?}");
+        assert_eq!(marks[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#ff8800"));
+        assert_eq!((marks[1].range.start.line, marks[1].range.start.character), (0, 2));
+        // The IDE goes light: the colour of the light scheme is painted.
+        plugin
+            .handle(COLOURS_VIEW, ViewEvent::Message(r#"{"op":"theme","theme":"light"}"#.into()), &host.invocation())
+            .unwrap();
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#0000aa"));
+        // A change of the text is followed (the diagnostics are asked with every change).
+        let doc = Document { path: file.into(), language: "gauge".into(), version: 2, text: format!("\n{SPEC}") };
+        plugin.diagnostics(&doc);
+        assert_eq!(painted()[0].range.start.line, 1);
+
         let reset = say(&mut plugin, r#"{"op":"reset"}"#);
-        assert_eq!(reset["parts"][0]["choice"], "Auto");
-        assert_eq!(
-            plugin.highlights("gauge", "# Login\n").first().map(|t| t.kind),
-            Some(openidea_plugin::syntax::Highlight::Macro)
-        );
+        assert_eq!(reset["parts"][0]["own"], json!({ "light": null, "dark": null }));
+        assert!(painted().is_empty());
     }
 
     /// The mind map is a setting, off until the user turns it on: off, the map is not made —

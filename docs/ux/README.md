@@ -624,22 +624,26 @@ Giới hạn: bố cục (một cột, ô nhập rộng) là của IDE; plugin c
 
 Bằng chứng: desktop D25, ảnh `settings-mind-map-box`.
 
-## 34. Gauge Syntax Colours: hai cột, danh sách và preview
+## 34. Gauge Syntax Colours: quản lý màu theo scheme như IntelliJ
 
-Yêu cầu của chủ dự án, hai lượt: (1) thêm chỗ cấu hình màu syntax, mặc định auto theo theme, mã màu theo màu editor của IDE; (2) bản đầu (một trang Settings gồm 10 ô chọn) "thiếu trực quan": chia hai cột, một cột preview màu hiện tại, cột kia duyệt danh sách và chỉnh từng loại. Kèm rule: UI xuất phát từ sự thuận tiện của người dùng — hiểu ngay, dễ thao tác, rõ các bước.
+Yêu cầu của chủ dự án, ba lượt: (1) thêm chỗ cấu hình màu syntax, mặc định theo hệ thống, mã màu theo editor của IDE; (2) bản một trang Settings gồm 10 ô chọn "thiếu trực quan" — cần preview và danh sách; (3) bản hai cột với các viên màu: "cách bố trí quá tệ; màu quản lý theo theme giống cách IntelliJ quản lý màu syntax; mặc định dùng màu hệ thống". Kèm rule: UI xuất phát từ sự thuận tiện của người dùng — hiểu ngay, dễ thao tác, rõ các bước.
 
-Người dùng làm gì: nhìn file, thấy một phần khó đọc ("heading lẫn với scenario", "tham số nhạt"), muốn đổi **phần đó** và thấy ngay kết quả. Thiết kế:
+Người dùng đã quen trang Editor › Color Scheme của IntelliJ: chọn scheme, chọn thành phần trong danh sách (hoặc bấm vào preview), bên phải là "Inherit values from" và ô Foreground, bên dưới là preview. Bản này theo đúng bố cục đó:
 
-- Hộp thoại **Gauge Syntax Colours**, hai cột. Trái: 10 phần của file bằng lời người viết spec, mỗi phần có ví dụ, chấm màu hiện tại và lựa chọn hiện tại. Phải: một specification mẫu vẽ bằng chính bộ tô màu của plugin.
-- Hai bước ghi ngay đầu cột trái: **1. Choose a part** (trong danh sách hoặc bấm thẳng vào preview) — **2. Choose its colour** (các viên màu hiện ra dưới phần đang chọn). Phần đang chọn được tô nền trong preview.
-- Đổi là thấy ngay và lưu ngay, không có OK/Apply; **Reset all to Auto** đưa tất cả về mặc định, kèm số phần đã đổi.
-- Màu để chọn là tên màu trong bảng màu editor của IDE (Keyword, String, Comment…): plugin không đặt mã màu riêng, nên editor luôn theo theme sáng/tối và bảng màu đang dùng.
+- **Scheme** ở trên cùng: Light / Dark; scheme IDE đang dùng được chọn sẵn và ghi "(in use)". Màu được giữ riêng cho từng scheme.
+- **Trái**: 10 thành phần của file bằng lời người viết spec, mỗi dòng có ô màu hiện tại; chấm xanh đánh dấu thành phần đã có màu riêng trong scheme đang xem.
+- **Phải**: tên thành phần; ô **Inherit from the IDE's colour scheme: <tên màu>** (mặc định bật — "dùng màu hệ thống"); **Foreground** với bảng chọn màu và ô `#rrggbb`, chỉ mở khi bỏ Inherit, bắt đầu từ chính màu của IDE.
+- **Dưới**: preview một specification trên nền editor của scheme đang xem; bấm vào chữ để chọn thành phần; thành phần đang chọn được tô nền.
+- Đổi là thấy ngay trong preview và lưu ngay; **Reset all to the IDE's colours** đưa tất cả về kế thừa.
 - Mở từ nơi người dùng đang nhìn màu: chuột phải trong editor › Gauge › Syntax Colours…, hoặc Find Action.
 
-Giới hạn của IDE, đã cân nhắc:
-- Trang Settings của plugin chỉ là biểu mẫu do IDE vẽ, không nhúng được preview; nút trên trang Settings cũng không mở được hộp thoại khi Settings là cửa sổ riêng (đã thử trong cửa sổ thật: bấm không có gì xảy ra). Vì vậy đây là hộp thoại, không phải tab con trong Settings; Settings còn hai trang General và Run Defaults.
-- Trang của plugin không được IDE đưa màu syntax, nên preview vẽ bằng mã màu của bảng màu sáng/tối **mặc định** của IDE (chép từ IDE); người dùng bảng màu khác thấy màu thật trong editor. Ghi rõ dưới preview.
-- IDE không cho plugin yêu cầu tô lại file đang mở: file đang mở nhận màu mới từ lần sửa kế tiếp. Ghi rõ dưới preview.
-- Trong bảng màu sáng mặc định, Keyword và Tag cùng một màu, Constant và Property cũng vậy: đó là màu của IDE.
+Cách vẽ trong editor và giới hạn của IDE (đã thử trong cửa sổ thật):
+- Thành phần kế thừa: plugin chỉ đưa "loại" (Keyword, String…), IDE tô theo bảng màu đang dùng.
+- Thành phần có màu riêng trong theme hiện tại: plugin vẽ màu đó bằng decoration của editor và không đưa "loại" cho đoạn ấy (IDE vẽ màu của bảng màu ở lớp trong, sẽ che màu riêng — đã thấy trong lần chạy đầu). Kiểu chữ nghiêng của Comment mất khi Comment có màu riêng.
+- `syntax-decorations` (API 1.20, có cặp màu sáng/tối) không dùng được: IDE chỉ hỏi khi editor có cây cú pháp của riêng nó, mà file Gauge do plugin tô.
+- IDE không cho plugin biết theme: các trang của plugin (hộp thoại này) thấy theme và báo cho plugin. Đổi theme mà không mở trang nào của plugin thì màu riêng của theme cũ còn đến khi mở hộp thoại một lần.
+- IDE không cho plugin yêu cầu tô lại: file đang mở nhận thay đổi từ lần sửa kế tiếp.
+- Trang của plugin không đọc được bảng màu đang dùng: màu kế thừa trong preview vẽ theo bảng màu sáng/tối mặc định của IDE.
+- Trang Settings của plugin là biểu mẫu do IDE vẽ, không nhúng được preview, và nút trên đó không mở được hộp thoại khi Settings là cửa sổ riêng — vì vậy đây là hộp thoại, không phải tab trong Settings.
 
-Bằng chứng: desktop D25 (`colours-dialog`, `colours-dialog-chosen`, `colours-editor`, `colours-dialog-reset`); unit `the_chosen_colours_are_used`, `the_example_has_every_part`, `the_page_of_the_colours_chooses_and_resets`.
+Bằng chứng: desktop D25 (`colours-dialog`, `colours-dialog-chosen`, `colours-editor`, `colours-dialog-reset`, `colours-editor-reset`); unit `a_colour_of_the_user_marks_the_part`, `the_example_has_every_part`, `the_page_of_the_colours_gives_a_part_a_colour_and_resets`.
