@@ -19,6 +19,27 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = "gauge";
+/// The variable that tells Gauge where its plugins and configuration are.
+pub const HOME: &str = "GAUGE_HOME";
+
+/// The folder set as Gauge's home in the settings, if any.
+pub fn home() -> Option<String> {
+    host::setting_string("gaugeHome").map(|home| home.trim().to_owned()).filter(|home| !home.is_empty())
+}
+
+/// Does `start` with a gauge command that has the home of the settings; where the IDE's
+/// own environment has that variable already (it refuses a second one), with the command
+/// as it is.
+pub fn with_home<T>(
+    command: &host::Command,
+    start: impl Fn(&host::Command) -> Result<T, openidea_plugin::Error>,
+) -> Result<T, openidea_plugin::Error> {
+    let Some(home) = home() else { return start(command) };
+    match start(&command.clone().env(HOME, &home)) {
+        Err(openidea_plugin::Error::Invalid(why)) if why.contains(HOME) => start(command),
+        other => other,
+    }
+}
 
 /// The run configurations of a Gauge project, by what they do.
 pub const RUN: &str = "gauge.run";
@@ -372,6 +393,9 @@ fn configuration(
     let mut env = env;
     if let Some(classpath) = &gauge.runner().classpath {
         env.push((crate::runner::CLASSPATH.to_owned(), classpath.clone()));
+    }
+    if let Some(home) = home() {
+        env.push((HOME.to_owned(), home));
     }
     PluginExecutionConfiguration {
         launch: PluginLaunchConfiguration {

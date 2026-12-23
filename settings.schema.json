@@ -104,6 +104,18 @@
       "title": "Ask the runner for its steps",
       "description": "Gauge's runner is asked (gauge daemon --lsp) for the steps it has, so that steps implemented in a library the project depends on are known. For a Maven project of the Java runner, Maven first compiles the tests and copies the dependencies to target/gauge-openidea (needs the permission to run mvn). Off: only the sources of the project are read.",
       "default": true
+    },
+    "mindMap": {
+      "type": "boolean",
+      "title": "Mind map",
+      "description": "The Gauge Mind Map tool window draws the specifications of the project as a map. Off: the map is not made (its tool window says so, and the Mind Map button of the Gauge tool window is gone).",
+      "default": true
+    },
+    "gaugeHome": {
+      "type": "string",
+      "title": "Gauge home (GAUGE_HOME)",
+      "description": "The folder where Gauge keeps its plugins and configuration, e.g. /home/me/.gauge or C:\\\\Users\\\\me\\\\AppData\\\\Roaming\\\\gauge. Given as GAUGE_HOME to every gauge the plugin starts: runs, debug, validate, format, the runner that is asked for its steps, the terminals. Empty: Gauge's own default. When the IDE was itself started with GAUGE_HOME, that one is used for what the plugin starts outside a run configuration.",
+      "default": ""
     }
   }
 }

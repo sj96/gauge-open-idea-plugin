@@ -91,6 +91,9 @@ openidea-plugin link .
 
 **Settings › Gauge**: tuỳ chọn chạy mặc định (môi trường, tag, số luồng song song, thử lại, thứ tự, mức log), cổng debug, code lens, kiểu định dạng, và có hỏi runner danh sách step hay không.
 
+- **Gauge home (GAUGE_HOME)**: thư mục Gauge để plugin và cấu hình của nó, được đưa cho mọi lệnh `gauge` plugin khởi động (run, debug, validate, format, terminal, runner được hỏi step). Để trống: mặc định của Gauge. Nếu IDE được khởi động sẵn với `GAUGE_HOME` thì các lệnh ngoài run configuration dùng giá trị đó.
+- **Mind map**: tắt thì plugin không dựng map; tool window báo đang tắt và tool window Gauge không còn nút Mind Map. (IDE vẫn giữ nút tool window ở thanh bên: plugin không gỡ được.)
+
 ## Kiểm thử
 
 [![Tests](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml)

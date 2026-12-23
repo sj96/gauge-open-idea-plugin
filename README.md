@@ -91,6 +91,9 @@ openidea-plugin link .
 
 **Settings › Gauge**: default run options (environments, tags, parallel streams, retries, order, log level), debug port, code lenses, formatting style, and whether to ask the runner for its steps.
 
+- **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. An IDE started with `GAUGE_HOME` in its environment keeps that one for what the plugin starts outside a run configuration.
+- **Mind map**: off, the map is not made; its tool window says so and the Gauge tool window has no Mind Map button. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
+
 ## Tests
 
 [![Tests](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml/badge.svg)](https://github.com/sj96/gauge-open-idea-plugin/actions/workflows/test.yml)

@@ -888,7 +888,9 @@ impl Gauge {
     fn terminal(&mut self, path: &str, title: &str, args: &[&str]) -> Result<Option<String>, Error> {
         let prefix = self.workspace.locate(path).map(|l| l.gauge.prefix.clone()).unwrap_or_default();
         let command = Command::new(run::PROGRAM).args(args.iter().copied());
-        host::open_terminal_session_in(&format!("gauge:{title}"), &format!("Gauge: {title}"), &command, &prefix)?;
+        run::with_home(&command, |command| {
+            host::open_terminal_session_in(&format!("gauge:{title}"), &format!("Gauge: {title}"), command, &prefix)
+        })?;
         Ok(None)
     }
 
@@ -1118,9 +1120,10 @@ impl Gauge {
         // has one already.
         let prepared =
             located.gauge.runner().classpath.as_ref().map(|path| command.clone().env(runner::CLASSPATH, path));
-        let output = match prepared.map(|command| host::run_command(&command, Some(&located.host), None)) {
+        let run = |command: &Command| run::with_home(command, |c| host::run_command(c, Some(&located.host), None));
+        let output = match prepared.map(|command| run(&command)) {
             Some(Ok(output)) => output,
-            _ => host::run_command(&command, Some(&located.host), None)?,
+            _ => run(&command)?,
         };
         Ok(format!("{}{}", output.stdout, output.stderr))
     }
@@ -1278,6 +1281,8 @@ impl Gauge {
                         }
                         self.preview_model(view == PANEL_VIEW, ctx)?
                     }
+                    // Turned off in the settings: the map is not made, and the page says so.
+                    _ if !mind_map_on() => json!({ "error": mind_map_off() }),
                     _ => {
                         let mut model = self.mindmap_model(ctx)?;
                         // The theme of the map, as the user left it: a page keeps nothing itself.
@@ -1368,6 +1373,18 @@ impl libs::Tree for ProjectTree<'_> {
     fn find(&self, glob: &str) -> Vec<String> {
         self.0.find_files(glob, 5000).unwrap_or_default()
     }
+}
+
+/// Whether the mind map is on in the settings.
+fn mind_map_on() -> bool {
+    host::setting_bool("mindMap").unwrap_or(true)
+}
+
+fn mind_map_off() -> &'static str {
+    tr(
+        "The mind map is turned off. Turn it on in Settings › Gauge › Mind map.",
+        "Mind map đang tắt. Bật lại ở Settings › Gauge › Mind map.",
+    )
 }
 
 /// The most lines the IDE's search is asked for (it gives 10,000 at most).
@@ -1537,13 +1554,13 @@ impl Plugin for Gauge {
                 let title = tr("Template of the new Gauge project", "Template cho dự án Gauge mới");
                 let template = host::pick(title, &items)?.ok_or(Error::Cancelled)?;
                 let command = Command::new(run::PROGRAM).arg("init").arg(&template);
-                host::open_terminal_session_in("gauge:init", "Gauge: Init", &command, "")?;
+                run::with_home(&command, |c| host::open_terminal_session_in("gauge:init", "Gauge: Init", c, ""))?;
                 Ok(None)
             }
             "install-plugins" => self.terminal(&Self::anywhere(ctx, arg)?, "Install", &["install", "--all"]),
             "version" => {
                 let command = Command::new(run::PROGRAM).arg("version");
-                let output = host::run_command(&command, ctx.project().as_ref(), None)?;
+                let output = run::with_home(&command, |c| host::run_command(c, ctx.project().as_ref(), None))?;
                 let _ = host::output_append(OUTPUT, &format!("{}{}\n", output.stdout, output.stderr));
                 let _ = host::output_reveal(OUTPUT);
                 Ok(output.stdout.lines().next().map(str::to_owned))
@@ -1552,6 +1569,7 @@ impl Plugin for Gauge {
             "find-usages" | "usages-at" => self.find_usages(&Self::place(ctx, arg)?),
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
+            "mindmap" if !mind_map_on() => Ok(Some(mind_map_off().to_owned())),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "preview" => {
                 host::reveal_view(PANEL_VIEW)?;
@@ -1671,6 +1689,12 @@ impl Plugin for Gauge {
                     own += 1;
                 }
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
+                // The mind map turned on or off, another home for Gauge: the views and
+                // the run configurations are made again.
+                Event::Other { kind, .. } if kind == "settings-changed" => {
+                    self.cache = None;
+                    refresh = true;
+                }
                 other => {
                     if other.run_exited().is_some() {
                         refresh = true;
@@ -2258,6 +2282,9 @@ impl Views for Gauge {
             Button::new("mindmap", "Mind Map").icon("icons/mindmap.svg"),
             Button::new("refresh", "Refresh").icon("refresh"),
         ];
+        if !mind_map_on() {
+            view.toolbar.retain(|button| button.id != "mindmap");
+        }
         // While the tool window is in view it keeps the reading going: drawn again, it reads
         // the next piece and shows how far that got. Nothing else calls a plugin by itself.
         if reading && waiting == 0 && !full && !self.offline && !cfg!(test) {
@@ -3304,6 +3331,64 @@ mod tests {
         assert_eq!(host.configuration_runs()[1].2, ["--tags", "smoke | fast"]);
         plugin.run_command("mindmap", &host.invocation(), None).unwrap();
         assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
+    }
+
+    /// The mind map is a setting: off, the map is not made — its page says where to turn it
+    /// on, the command says the same, and the Gauge tool window has no button for it.
+    #[test]
+    fn the_mind_map_can_be_turned_off() {
+        let (host, mut plugin) = project();
+        host.set_setting("mindMap", "false");
+        let ask = ViewEvent::Message(r#"{"op":"load","id":"m"}"#.to_owned());
+        plugin.handle(MINDMAP_VIEW, ask.clone(), &host.invocation()).unwrap();
+        let map = posted(&host, MINDMAP_VIEW);
+        assert!(map["error"].as_str().is_some_and(|e| e.contains("turned off")), "{map}");
+        assert!(map["projects"].is_null() && map["id"] == "m", "{map}");
+        let said = plugin.run_command("mindmap", &host.invocation(), None).unwrap();
+        assert!(said.is_some_and(|s| s.contains("Settings")) && host.revealed_views().is_empty());
+        let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        assert!(view.toolbar.iter().all(|b| b.id != "mindmap") && view.toolbar.len() == 5);
+
+        host.set_setting("mindMap", "true");
+        plugin.handle(MINDMAP_VIEW, ask, &host.invocation()).unwrap();
+        assert!(posted(&host, MINDMAP_VIEW)["projects"].is_array());
+        let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        assert!(view.toolbar.iter().any(|b| b.id == "mindmap"));
+    }
+
+    /// Gauge's home is a setting: every gauge the plugin starts gets it as GAUGE_HOME, the
+    /// run configurations too. The IDE refuses a variable its own environment has: then
+    /// the command is started as it is.
+    #[test]
+    fn gauge_is_started_with_the_home_of_the_settings() {
+        let (host, mut plugin) = project();
+        let command = Command::new(run::PROGRAM).arg("version");
+        let seen = std::cell::RefCell::new(Vec::new());
+        let note = |c: &Command| {
+            seen.borrow_mut().push(format!("{c:?}").contains("GAUGE_HOME"));
+            Ok::<_, Error>(())
+        };
+        run::with_home(&command, note).unwrap();
+        assert_eq!(seen.take(), [false], "no setting, no variable");
+        let none = |c: &PluginExecutionConfiguration| c.launch.env.iter().all(|(name, _)| name != "GAUGE_HOME");
+        assert!(run::configurations(&mut plugin.workspace, "/project").iter().all(none));
+
+        host.set_setting("gaugeHome", "\" /opt/gauge-home \"");
+        run::with_home(&command, note).unwrap();
+        assert_eq!(seen.take(), [true]);
+        let refuse = |c: &Command| {
+            let with = format!("{c:?}").contains("GAUGE_HOME");
+            seen.borrow_mut().push(with);
+            match with {
+                true => Err(Error::Invalid("environment variable \"GAUGE_HOME\" already exists".into())),
+                false => Ok(()),
+            }
+        };
+        run::with_home(&command, refuse).unwrap();
+        assert_eq!(seen.take(), [true, false], "started again as it is");
+        let configurations = run::configurations(&mut plugin.workspace, "/project");
+        let home = ("GAUGE_HOME".to_owned(), "/opt/gauge-home".to_owned());
+        assert!(!configurations.is_empty() && configurations.iter().all(|c| c.launch.env.contains(&home)));
     }
 
     #[test]

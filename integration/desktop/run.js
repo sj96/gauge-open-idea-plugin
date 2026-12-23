@@ -262,6 +262,8 @@ const htmlReport = async (file) => {
   return all;
 };
 const xdo = (...args) => spawnSync("xdotool", args, { env: { ...process.env, DISPLAY }, encoding: "utf8" });
+// The environment the IDE is started with (see the main function).
+let ENV = {};
 const launch = async () => {
   const s = await Session.start(DRIVER, APP, [PROJECT]);
   await s.wait("body", "shop", 60000);
@@ -1017,6 +1019,95 @@ async function reformat(s) {
 }
 
 /** A project as large as a team's largest: 20,500 specifications. */
+// ---------------------------------------------------------------- D25
+async function settingsScene(s) {
+  heading(
+    "D25",
+    "Settings: Gauge's home and the mind map",
+    "Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machine where it is not the default folder, or one with several, and an IDE started from the desktop does not have the variable of the shell. And the mind map, which not everybody uses, can be turned off. Here the IDE is started without GAUGE_HOME, as from a desktop: the default home of this machine has no plugins.",
+  );
+  const DRIVER2 = "http://127.0.0.1:4465";
+  const bare = { ...ENV };
+  delete bare.GAUGE_HOME;
+  start("dbus-run-session", ["--", "tauri-driver", "--port", "4465", "--native-port", "4466"], { env: bare, cwd: WORK });
+  await until("the second tauri-driver", () => reachable(`${DRIVER2}/status`));
+  const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
+  const kept = fs.readFileSync(settings, "utf8");
+  const open = async (more) => {
+    await s.end().catch(() => {});
+    fs.writeFileSync(settings, `${kept.trimEnd()}\n${more}`);
+    for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
+    s = await Session.start(DRIVER2, APP, [PROJECT]);
+    await s.wait("body", "shop", 60000);
+    await s.clickText("Trust Project").catch(() => {});
+    // (The Gauge tool window takes the place of the Project one, also in the next session.)
+    await until("the tool windows of the plugin", async () => (await count(s, stripe("specs"))) > 0, 30000);
+    await openPane(s, "specs");
+    await s.wait(pane("specs"), "specifications", 60000).catch(() => {});
+  };
+  const version = async () => {
+    await action(s, `plugin.${PLUGIN}.version`);
+    await until("gauge version", async () => /Plugins\n-+\n/.test(await body(s)), 30000).catch(() => {});
+    await sleep(800);
+    return ((await body(s)).match(/Gauge version: [\s\S]*?(?=\n\n|$)/g) ?? []).at(-1) ?? "";
+  };
+  const button = () => count(s, `${pane("specs")} button[aria-label="Mind Map"], ${pane("specs")} button[title="Mind Map"]`);
+  try {
+    await open("");
+    let said = await version();
+    await step(
+      s,
+      "With nothing set, run **Gauge: Show Version**.",
+      [
+        ["Gauge finds no plugins: its default home has none", /No plugins found/.test(said), said.slice(0, 300)],
+        ["The Gauge tool window has its Mind Map button", (await button()) === 1, ""],
+      ],
+      "settings-no-home",
+    );
+
+    await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);
+    said = await version();
+    fs.rmSync(REPORT, { force: true });
+    const since = Date.now();
+    await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
+    let ran = await finished(s, since).catch((e) => String(e));
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+    await sleep(1200);
+    ran = await text(s, '[data-toolwindow="run"]');
+    const report = fs.existsSync(REPORT) ? jsonReport() : {};
+    await step(
+      s,
+      "Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.",
+      [
+        ["Gauge lists the plugins of that home, the Java runner among them", /java \(\d/.test(said) && /html-report \(\d/.test(said), said.slice(0, 300)],
+        ["The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same", report.passed === 10 && report.failed === 1 && /\b10 passed/.test(ran), `${JSON.stringify({ passed: report.passed, failed: report.failed })} ${ran.slice(0, 200)}`],
+      ],
+      "settings-home",
+    );
+
+    await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\nmindMap = false\n`);
+    await openPane(s, "mindmap");
+    const off = await inPage(s, "mindmap", async () => {
+      await until("the page", async () => (await body(s)).trim().length > 0, 20000).catch(() => {});
+      await sleep(1000);
+      return [await body(s), await count(s, ".node")];
+    });
+    await step(
+      s,
+      "Turn **Settings › Gauge › Mind map** off and open the **Gauge Mind Map** tool window.",
+      [
+        ["The page says the map is turned off and where to turn it on; nothing is drawn", /turned off/.test(off[0]) && /Settings › Gauge › Mind map/.test(off[0]) && off[1] === 0, JSON.stringify(off)],
+        ["The Gauge tool window has no Mind Map button", (await button()) === 0, ""],
+      ],
+      "settings-mind-map-off",
+    );
+  } finally {
+    await s.end().catch(() => {});
+    fs.writeFileSync(settings, kept);
+  }
+  return launch();
+}
+
 async function hugeProject(s, mid = false) {
   const PER = Number(process.env.HUGE_SCENARIOS ?? 4);
   const MORE = Number(process.env.HUGE_STEPS ?? 0);
@@ -1291,7 +1382,7 @@ async function main() {
   // The real gauge: the first one on the PATH, with its plugins (Java runner, reports).
   fs.symlinkSync(path.join(TOOLS, "bin", "gauge"), path.join(WORK, "bin", "gauge"));
 
-  const env = {
+  const env = (ENV = {
     ...process.env,
     DISPLAY,
     OPENIDEA_CONFIG_DIR: path.join(WORK, "config"),
@@ -1308,7 +1399,7 @@ async function main() {
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WEBKIT_DISABLE_COMPOSITING_MODE: "1",
-  };
+  });
   start("Xvfb", [DISPLAY, "-screen", "0", "1600x1000x24"]);
   // A debug build of the application loads its frontend from the dev server.
   if (!(await reachable("http://localhost:1420/"))) start(path.join(OPENIDEA, "node_modules", ".bin", "vite"), ["--port", "1420", "--strictPort"], { cwd: OPENIDEA });
@@ -2172,6 +2263,7 @@ async function main() {
     if (!ONLY || ONLY === "format") s = await reformat(s);
     // ------------------------------------------------------------ D22
     // (The large project is the last scene: it leaves the IDE on a project of its own.)
+    if (!ONLY || ONLY === "settings") s = await settingsScene(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
     if (!ONLY || ONLY === "mid" || ONLY === "sizes") s = await hugeProject(s, true);

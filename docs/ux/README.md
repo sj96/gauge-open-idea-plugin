@@ -600,3 +600,14 @@ Hệ quả, vì không còn biết spec nào dùng step nào:
 
 Bằng chứng: desktop D14, bấm lens "Find usages" của concept `tìm và mở ứng dụng Vé máy bay` ra danh sách hai spec kèm dòng (`colours-concept-usages`).
 
+## 32. Hai thiết lập: home của Gauge và bật/tắt mind map
+
+| Người dùng muốn | Thao tác | Kết quả |
+| --- | --- | --- |
+| Gauge cài plugin ở thư mục khác mặc định, hoặc IDE mở từ desktop nên không có biến `GAUGE_HOME` của shell. | Settings › Gauge › **Gauge home (GAUGE_HOME)**. | Mọi lệnh `gauge` plugin khởi động (run, debug, validate, format, terminal, runner được hỏi step) nhận thư mục đó. Để trống: mặc định của Gauge. |
+| Không dùng mind map. | Settings › Gauge › **Mind map** tắt. | Plugin không dựng map; tool window ghi "The mind map is turned off…", nút Mind Map trong tool window Gauge biến mất, lệnh Show Mind Map báo cùng câu. |
+
+Giới hạn của IDE: plugin không gỡ được nút tool window ở thanh bên (`when` của view chỉ có tác dụng với vị trí services), nên nút vẫn còn khi mind map tắt. IDE cũng từ chối thêm biến môi trường nó đã có: nếu IDE được khởi động sẵn với `GAUGE_HOME` thì các lệnh ngoài run configuration dùng giá trị đó.
+
+Bằng chứng (desktop D25, IDE khởi động không có `GAUGE_HOME`): chưa đặt gì thì `gauge version` báo "No plugins found"; đặt Gauge home thì liệt kê java, html-report… và Run All ra 10 passed, 1 failed như json-report; tắt Mind map thì trang ghi câu trên và không vẽ gì.
+

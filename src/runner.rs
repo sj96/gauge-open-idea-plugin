@@ -617,11 +617,12 @@ impl Job {
         let command = Command::new(crate::run::PROGRAM).args(["daemon", "--lsp", "--dir", &self.root]);
         let with_path = self.classpath.as_ref().map(|path| command.clone().env(CLASSPATH, path));
         // A variable the IDE's environment already has is refused: then that one is used.
-        let started = match with_path.map(|command| host::start(&command, Some(project))) {
+        let start = |command: &Command| crate::run::with_home(command, |c| host::start(c, Some(project)));
+        let started = match with_path.map(|command| start(&command)) {
             Some(Ok(child)) => Ok(child),
             _ => {
                 self.classpath = None;
-                host::start(&command, Some(project))
+                start(&command)
             }
         };
         self.started = Instant::now();
