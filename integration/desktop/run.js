@@ -262,6 +262,39 @@ const htmlReport = async (file) => {
   return all;
 };
 const xdo = (...args) => spawnSync("xdotool", args, { env: { ...process.env, DISPLAY }, encoding: "utf8" });
+/** The IDE's settings file, and the plugin's part of it. */
+const settingsFile = () => fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
+const OWN = new RegExp(`\\n*\\[plugins\\."${PLUGIN.replace(".", "\\.")}"\\][^\\[]*`);
+/** Settings › Gauge › Mind map turned on, as the Settings window writes it (the map is off as installed). */
+const mindMapOn = () => {
+  const file = settingsFile();
+  const text = fs.readFileSync(file, "utf8");
+  if (/^mindMap = true$/m.test(text)) return;
+  fs.writeFileSync(file, `${text.replace(OWN, "").trimEnd()}\n\n[plugins."${PLUGIN}"]\nmindMap = true\n`);
+};
+/**
+ * Settings › Gauge in the IDE's Settings window, the **Mind map** box ticked, **OK**: what a
+ * user does. `look` is called with the Settings window in front, before OK.
+ */
+const tickMindMap = async (s, look = async () => {}) => {
+  const main = await s.cmd("GET", "/window");
+  await s.run('import("/src/features/plugins/settings.tsx").then((m) => m.openPluginSettings(arguments[0], null, false));', PLUGIN);
+  await until("the settings window", async () => (await s.windows()).length > 1, 20000);
+  await s.window((await s.windows()).find((handle) => handle !== main));
+  await s.wait("body", "Mind map", 30000);
+  await sleep(800);
+  const box = "const label = [...document.querySelectorAll('label')].find((l) => /^Mind map$/.test((l.innerText || '').trim().split('\\n')[0])); const input = label?.querySelector('input') ?? document.getElementById(label?.htmlFor);";
+  const before = await s.run(`${box} if (!input) return null; const was = input.checked; if (!was) input.click(); return was;`);
+  await sleep(600);
+  const ticked = await s.run(`${box} input?.scrollIntoView({ block: "center" }); return input?.checked ?? null;`);
+  await sleep(400);
+  await look();
+  await s.clickText("OK", "button");
+  await sleep(1500);
+  if ((await s.windows()).length > 1) await s.cmd("DELETE", "/window").catch(() => {});
+  await s.window(main);
+  return { before, ticked };
+};
 // The environment the IDE is started with (see the main function).
 let ENV = {};
 const launch = async () => {
@@ -1024,7 +1057,7 @@ async function settingsScene(s) {
   heading(
     "D25",
     "Settings: Gauge's home and the mind map",
-    "Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machine where it is not the default folder, or one with several, and an IDE started from the desktop does not have the variable of the shell. And the mind map, which not everybody uses, can be turned off. Here the IDE is started without GAUGE_HOME, as from a desktop: the default home of this machine has no plugins.",
+    "Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machine where it is not the default folder, or one with several, and an IDE started from the desktop does not have the variable of the shell. And the mind map, which not everybody uses: it is off until it is turned on. Here the IDE is started without GAUGE_HOME, as from a desktop: the default home of this machine has no plugins.",
   );
   const DRIVER2 = "http://127.0.0.1:4465";
   const bare = { ...ENV };
@@ -1035,7 +1068,7 @@ async function settingsScene(s) {
   const kept = fs.readFileSync(settings, "utf8");
   const open = async (more, driver = DRIVER2) => {
     await s.end().catch(() => {});
-    fs.writeFileSync(settings, `${kept.trimEnd()}\n${more}`);
+    fs.writeFileSync(settings, `${kept.replace(OWN, "").trimEnd()}\n${more}`);
     // (A run configuration changed in Edit Configurations keeps its own environment: the
     // scenes before changed one. This scene is about the ones the plugin gives.)
     fs.rmSync(path.join(PROJECT, ".openidea", "run.toml"), { force: true });
@@ -1072,10 +1105,41 @@ async function settingsScene(s) {
       "With nothing set, run **Gauge: Show Version**.",
       [
         ["Gauge finds no plugins: its default home has none", /No plugins found/.test(said), said.slice(0, 300)],
-        ["The Gauge tool window has its Mind Map button", (await button()) === 1, ""],
       ],
       "settings-no-home",
     );
+    const page = () =>
+      inPage(s, "mindmap", async () => {
+        await until("the page", async () => (await body(s)).trim().length > 0, 20000).catch(() => {});
+        await sleep(1000);
+        return [await body(s), await count(s, ".node.spec")];
+      });
+    await openPane(s, "mindmap");
+    const off = await page();
+    await step(
+      s,
+      "Still with nothing set, open the **Gauge Mind Map** tool window.",
+      [
+        ["The mind map is off as installed: the page says so and where to turn it on; nothing is drawn", /turned off/.test(off[0]) && /Settings › Gauge › Mind map/.test(off[0]) && off[1] === 0, JSON.stringify(off)],
+        ["The Gauge tool window has no Mind Map button", (await button()) === 0, ""],
+      ],
+      "settings-mind-map-off",
+    );
+    // Turned on in the Settings window, the project open: no restart.
+    const box = await tickMindMap(s, () => step(s, "Open **Settings › Gauge** and tick **Mind map**.", [["The Settings window has the page Gauge with the box Mind map", true, ""]], "settings-mind-map-box"));
+    await until("the Mind Map button", async () => (await button()) === 1, 20000).catch(() => {});
+    const on = await page();
+    await step(
+      s,
+      "Press **OK**.",
+      [
+        ["The box was not ticked as installed, and is ticked now", box.before === false && box.ticked === true, JSON.stringify(box)],
+        ["Without a restart the map draws the 4 specifications", on[1] === 4, JSON.stringify(on).slice(0, 300)],
+        ["The Gauge tool window has its Mind Map button", (await button()) === 1, ""],
+      ],
+      "settings-mind-map-on",
+    );
+    await closePane(s, "mindmap");
 
     await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);
     said = await version();
@@ -1088,23 +1152,6 @@ async function settingsScene(s) {
         ["The run finds the Java runner too: the scenarios run (Gauge's json-report has them passed, one failed) and the test tree says the same", report.passed >= 9 && report.failed === 1 && new RegExp(`\\b${report.passed} passed`).test(ran), `${JSON.stringify({ passed: report.passed, failed: report.failed })} ${ran.slice(0, 200)}`],
       ],
       "settings-home",
-    );
-
-    await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\nmindMap = false\n`);
-    await openPane(s, "mindmap");
-    const off = await inPage(s, "mindmap", async () => {
-      await until("the page", async () => (await body(s)).trim().length > 0, 20000).catch(() => {});
-      await sleep(1000);
-      return [await body(s), await count(s, ".node")];
-    });
-    await step(
-      s,
-      "Turn **Settings › Gauge › Mind map** off and open the **Gauge Mind Map** tool window.",
-      [
-        ["The page says the map is turned off and where to turn it on; nothing is drawn", /turned off/.test(off[0]) && /Settings › Gauge › Mind map/.test(off[0]) && off[1] === 0, JSON.stringify(off)],
-        ["The Gauge tool window has no Mind Map button", (await button()) === 0, ""],
-      ],
-      "settings-mind-map-off",
     );
 
     // An IDE that was itself started with GAUGE_HOME (from a shell): it refuses a second
@@ -1175,6 +1222,7 @@ async function hugeProject(s, mid = false) {
   // with no other window. MID_WITH_HUGE=1 keeps them, to see that limit.
   if (mid && !process.env.MID_WITH_HUGE)
     for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
+  mindMapOn();
   s = await Session.start(DRIVER, APP, [root]);
   await s.wait("body", NAME, 120000);
   await s.clickText("Trust Project").catch(() => {});
@@ -1914,16 +1962,17 @@ async function main() {
 
     // ------------------------------------------------------------ D9
     heading("D9", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");
+    await tickMindMap(s);
     await openPane(s, "mindmap");
     const map = await inPage(s, "mindmap", async () => {
-      await s.wait(".node.spec", null, 20000);
+      await s.wait(".node.spec", null, 30000);
       await sleep(1200);
       const oneWay = await s.run("const x = (el) => Number(/translate\\(([-\\d.]+)/.exec(el.getAttribute('transform'))[1]); const root = x(document.querySelector('.node.root')); const specs = [...document.querySelectorAll('.node.spec')].map(x); const scs = [...document.querySelectorAll('.node.scenario')].map(x); return specs.every((v) => v > root) && scs.every((v) => v > Math.max(...specs));");
       return { specs: await count(s, ".node.spec"), counts: await text(s, ".counts"), oneWay };
     });
     await step(
       s,
-      "Open the **Gauge Mind Map** tool window.",
+      "Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.",
       [
         ["The map draws the 4 specifications", map.specs === 4, map.specs],
         ["It reads one way, left to right: project, then specifications, then scenarios", map.oneWay, ""],

@@ -92,7 +92,7 @@ openidea-plugin link .
 **Settings › Gauge**: tuỳ chọn chạy mặc định (môi trường, tag, số luồng song song, thử lại, thứ tự, mức log), cổng debug, code lens, kiểu định dạng, và có hỏi runner danh sách step hay không.
 
 - **Gauge home (GAUGE_HOME)**: thư mục Gauge để plugin và cấu hình của nó, được đưa cho mọi lệnh `gauge` plugin khởi động (run, debug, validate, format, terminal, runner được hỏi step). Để trống: mặc định của Gauge. Không có tác dụng khi IDE được khởi động sẵn với `GAUGE_HOME` (IDE không cho biến thứ hai): giá trị của IDE được dùng. Run configuration đã sửa trong Run › Edit Configurations… giữ môi trường riêng: thêm `GAUGE_HOME` ở đó.
-- **Mind map**: tắt thì plugin không dựng map; tool window báo đang tắt và tool window Gauge không còn nút Mind Map. (IDE vẫn giữ nút tool window ở thanh bên: plugin không gỡ được.)
+- **Mind map**: mặc định tắt. Bật lên để dùng Gauge Mind Map: map được vẽ ngay, không cần khởi động lại, và tool window Gauge có nút Mind Map. Khi tắt, plugin không dựng map; tool window của nó chỉ chỗ bật. (IDE vẫn giữ nút tool window ở thanh bên: plugin không gỡ được.)
 
 ## Kiểm thử
 
@@ -101,13 +101,13 @@ openidea-plugin link .
 Mỗi thay đổi được merge vào nhánh chính sẽ chạy unit test, build component, kiểm tra gói bằng công cụ của IDE và các bộ test trang web trên GitHub Actions. Bộ tích hợp và bộ desktop cần OpenIDEA build từ mã nguồn và Gauge thật cùng các runner, nên được chạy trước mỗi lần phát hành.
 
 <!-- tests:start -->
-Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 604/607 kiểm tra**.
+Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 607/609 kiểm tra**.
 
 | Bộ test | Số kiểm tra | Kết quả |
 | --- | --- | --- |
 | Unit tests | 161 | ✅ đạt |
 | Integration tests | 40 | ✅ đạt |
-| Desktop: the plugin in OpenIDEA's window | 210 | ❌ 3 không đạt |
+| Desktop: the plugin in OpenIDEA's window | 212 | ❌ 2 không đạt |
 | Pages: preview and mind map | 183 | ✅ đạt |
 | Pages: run configuration form | 13 | ✅ đạt |
 <!-- tests:end -->

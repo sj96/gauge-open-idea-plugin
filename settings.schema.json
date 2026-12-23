@@ -108,8 +108,8 @@
     "mindMap": {
       "type": "boolean",
       "title": "Mind map",
-      "description": "The Gauge Mind Map tool window draws the specifications of the project as a map. Off: the map is not made (its tool window says so, and the Mind Map button of the Gauge tool window is gone).",
-      "default": true
+      "description": "Turns the Gauge Mind Map on: its tool window draws the specifications of the project as a map, and the Gauge tool window gets a Mind Map button. Off (the default): the map is not made, and its tool window says where to turn it on.",
+      "default": false
     },
     "gaugeHome": {
       "type": "string",

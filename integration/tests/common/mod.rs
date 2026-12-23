@@ -203,6 +203,9 @@ impl Ide {
         // The languages plugins declare join the IDE's own, as in the desktop app.
         let mut languages = ide_language::LanguageRegistry::load(None).unwrap();
         languages.attach_plugins(plugins.language_store().clone());
+        // The mind map is off as installed: these tests use it, as a user who turned it on.
+        std::fs::create_dir_all(base.join("config")).unwrap();
+        std::fs::write(base.join("config/settings.toml"), format!("[plugins.\"{ID}\"]\nmindMap = true\n")).unwrap();
         let host = Arc::new(Host::new(HostConfig {
             config_dir: base.join("config"),
             data_dir: base.join("data"),

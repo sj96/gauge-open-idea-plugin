@@ -1377,7 +1377,7 @@ impl libs::Tree for ProjectTree<'_> {
 
 /// Whether the mind map is on in the settings.
 fn mind_map_on() -> bool {
-    host::setting_bool("mindMap").unwrap_or(true)
+    host::setting_bool("mindMap").unwrap_or(false)
 }
 
 fn mind_map_off() -> &'static str {
@@ -3315,6 +3315,7 @@ mod tests {
     #[test]
     fn sends_the_mind_map_its_specifications() {
         let (host, mut plugin) = project();
+        host.set_setting("mindMap", "true");
         let ask = ViewEvent::Message(r#"{"op":"load","id":"m"}"#.to_owned());
         plugin.handle(MINDMAP_VIEW, ask, &host.invocation()).unwrap();
         let map = posted(&host, MINDMAP_VIEW);
@@ -3333,12 +3334,12 @@ mod tests {
         assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
     }
 
-    /// The mind map is a setting: off, the map is not made — its page says where to turn it
-    /// on, the command says the same, and the Gauge tool window has no button for it.
+    /// The mind map is a setting, off until the user turns it on: off, the map is not made —
+    /// its page says where to turn it on, the command says the same, and the Gauge tool
+    /// window has no button for it.
     #[test]
-    fn the_mind_map_can_be_turned_off() {
+    fn the_mind_map_is_off_until_turned_on() {
         let (host, mut plugin) = project();
-        host.set_setting("mindMap", "false");
         let ask = ViewEvent::Message(r#"{"op":"load","id":"m"}"#.to_owned());
         plugin.handle(MINDMAP_VIEW, ask.clone(), &host.invocation()).unwrap();
         let map = posted(&host, MINDMAP_VIEW);
