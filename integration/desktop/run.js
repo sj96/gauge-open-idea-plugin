@@ -298,6 +298,7 @@ const tickMindMap = async (s, look = async () => {}, open = null) => {
   return { before, ticked };
 };
 // The environment the IDE is started with (see the main function).
+const markerTitlesOf = (s) => s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].map((b) => b.getAttribute('aria-label') || b.title || '');");
 let ENV = {};
 const launch = async () => {
   const s = await Session.start(DRIVER, APP, [PROJECT]);
@@ -2266,7 +2267,7 @@ async function main() {
     await openFile(s, ["specs"], "wishlist.spec");
     // The plugin has Maven prepare the class path, then asks Gauge's runner: in the background.
     await until("Maven's copy of the dependencies", () => fs.existsSync(path.join(MAVEN, "target", "gauge-openidea")), 180000);
-    const markerTitles = () => s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].map((b) => b.getAttribute('aria-label') || b.title || '');");
+    const markerTitles = () => markerTitlesOf(s);
     // Each look of the editor at the plugin is a chance for it to take the runner's answer.
     await until(
       "the runner's answer in the gutter",
@@ -2385,8 +2386,11 @@ async function main() {
       "maven-run",
     );
     void mavenLines;
+    }
 
     // ------------------------------------------------------------ D12
+    if (!ONLY || ONLY === "libs") {
+    const markerTitles = () => markerTitlesOf(s);
     heading(
       "D12",
       "Steps from outside the step files, in every runner's language",
@@ -2443,7 +2447,9 @@ async function main() {
       await s.clickAt(at[0], at[1], { keys: [KEY.control] });
       await s.wait("[role=tab][aria-selected=true]", lang.tab, 15000).catch(() => {});
       const activeLine = () => s.run("const l = document.querySelector('.cm-activeLine'); return l ? l.textContent : '';");
-      await until("the caret in the source", async () => (await activeLine()).includes(lang.line), 10000).catch(() => {});
+      const clicked = Date.now();
+      await until("the caret in the source", async () => (await activeLine()).includes(lang.line), 30000).catch(() => {});
+      const took = Date.now() - clicked;
       await sleep(800);
       const tab = await text(s, "[role=tab][aria-selected=true]");
       const caret = await activeLine();
@@ -2453,12 +2459,15 @@ async function main() {
         [
           [`Its source opens: \`${lang.tab}\``, tab.includes(lang.tab), tab || "no tab"],
           [`The caret is on the implementation: \`${lang.line}\``, caret.includes(lang.line), caret || "no active line"],
+          ["The source is shown within 10 s of the click", took <= 10000, `${took} ms`],
         ],
         `${lang.id}-library-source`,
       );
     }
+    }
 
     // ------------------------------------------------------------ D13
+    if (!ONLY) {
     heading(
       "D13",
       "Vietnamese names typed with separate accent marks",
