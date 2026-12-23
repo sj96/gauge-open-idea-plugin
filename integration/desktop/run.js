@@ -274,17 +274,18 @@ const mindMapOn = () => {
   fs.writeFileSync(file, `${text.replace(OWN, "").trimEnd()}\n\n[plugins."${PLUGIN}"]\nmindMap = true\n`);
 };
 /**
- * Settings › Gauge in the IDE's Settings window, the **Mind map** box ticked, **OK**: what a
+ * Settings › Plugins › Gauge in the IDE's Settings window, the **Enable mind map** box ticked, **OK**: what a
  * user does. `look` is called with the Settings window in front, before OK.
  */
-const tickMindMap = async (s, look = async () => {}) => {
+const tickMindMap = async (s, look = async () => {}, open = null) => {
   const main = await s.cmd("GET", "/window");
-  await s.run('import("/src/features/plugins/settings.tsx").then((m) => m.openPluginSettings(arguments[0], null, false));', PLUGIN);
+  if (open) await open();
+  else await s.run('import("/src/features/plugins/settings.tsx").then((m) => m.openPluginSettings(arguments[0], null, false));', PLUGIN);
   await until("the settings window", async () => (await s.windows()).length > 1, 20000);
   await s.window((await s.windows()).find((handle) => handle !== main));
-  await s.wait("body", "Mind map", 30000);
+  await s.wait("body", "Enable mind map", 30000);
   await sleep(800);
-  const box = "const label = [...document.querySelectorAll('label')].find((l) => /^Mind map$/.test((l.innerText || '').trim().split('\\n')[0])); const input = label?.querySelector('input') ?? document.getElementById(label?.htmlFor);";
+  const box = "const label = [...document.querySelectorAll('label')].find((l) => /^Enable mind map$/.test((l.innerText || '').trim().split('\\n')[0])); const input = label?.querySelector('input') ?? document.getElementById(label?.htmlFor);";
   const before = await s.run(`${box} if (!input) return null; const was = input.checked; if (!was) input.click(); return was;`);
   await sleep(600);
   const ticked = await s.run(`${box} input?.scrollIntoView({ block: "center" }); return input?.checked ?? null;`);
@@ -1124,13 +1125,31 @@ async function settingsScene(s) {
       s,
       "Still with nothing set, open the **Gauge Mind Map** tool window.",
       [
-        ["The mind map is off as installed: the page says so and where to turn it on; nothing is drawn", /turned off/.test(off[0]) && /Settings › Gauge › Mind map/.test(off[0]) && off[1] === 0, JSON.stringify(off)],
+        ["The mind map is off as installed: the page says so and where to turn it on, with a button **Open Settings…**; nothing is drawn", /turned off/.test(off[0]) && /Settings › Plugins › Gauge › Enable mind map/.test(off[0]) && /Open Settings…/.test(off[0]) && off[1] === 0, JSON.stringify(off)],
         ["The Gauge tool window has no Mind Map button", (await button()) === 0, ""],
       ],
       "settings-mind-map-off",
     );
     // Turned on in the Settings window, the project open: no restart.
-    const box = await tickMindMap(s, () => step(s, "Open **Settings › Gauge** and tick **Mind map**.", [["The Settings window has the page Gauge with the box Mind map", true, ""]], "settings-mind-map-box"));
+    let groups = [];
+    const box = await tickMindMap(
+      s,
+      async () => {
+        groups = await s.run("return [...document.querySelectorAll('h3')].map((h) => h.innerText.trim());");
+        const where = await body(s);
+        await step(
+          s,
+          "Press **Open Settings…** on that page and tick **Enable mind map**.",
+          [
+            ["The IDE's Settings window opens at Plugins › Gauge", /Plugins\s*›?\s*Gauge/.test(where.replace(/\n/g, " ")), where.slice(0, 200)],
+            ["The page is in groups, what is set most first: General, Editor, Run defaults, Parallel runs, Retries", ["General", "Editor", "Run defaults", "Parallel runs", "Retries"].every((g, i) => (groups[i] ?? "").startsWith(g)), groups.join(" | ")],
+            ["Gauge home and Enable mind map are the first two settings", /General\s+Gauge home \(GAUGE_HOME\)[\s\S]{0,400}Enable mind map/.test(where), where.slice(0, 500)],
+          ],
+          "settings-mind-map-box",
+        );
+      },
+      () => inPage(s, "mindmap", () => s.clickText("Open Settings…", "button")),
+    );
     await until("the Mind Map button", async () => (await button()) === 1, 20000).catch(() => {});
     const on = await page();
     await step(
@@ -1150,7 +1169,7 @@ async function settingsScene(s) {
     let [ran, report] = await runAll();
     await step(
       s,
-      "Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.",
+      "Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.",
       [
         ["Gauge lists the plugins of that home, the Java runner among them", /java \(\d/.test(said) && /html-report \(\d/.test(said), said.slice(0, 300)],
         ["The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same", report.passed === 10 && report.failed === 1 && /\b10 passed/.test(ran), `${JSON.stringify({ passed: report.passed, failed: report.failed })} ${ran.slice(0, 200)}`],
@@ -1976,7 +1995,7 @@ async function main() {
     });
     await step(
       s,
-      "Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.",
+      "Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.",
       [
         ["The map draws the 4 specifications", map.specs === 4, map.specs],
         ["It reads one way, left to right: project, then specifications, then scenarios", map.oneWay, ""],

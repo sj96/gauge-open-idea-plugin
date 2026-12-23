@@ -89,10 +89,10 @@ openidea-plugin link .
 
 ## Settings
 
-**Settings › Gauge**: default run options (environments, tags, parallel streams, retries, order, log level), debug port, code lenses, formatting style, and whether to ask the runner for its steps.
+**Settings › Plugins › Gauge**, in groups: General (Gauge home, the mind map, asking the runner for its steps), Editor (lenses, formatting), Run defaults, Parallel runs, Retries. The run defaults are what Gauge's run configurations start with; a configuration edited in Run › Edit Configurations… keeps its own options.
 
 - **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. Not used when the IDE was itself started with `GAUGE_HOME` (it allows no second one): that one counts. A run configuration changed in Run › Edit Configurations… keeps its own environment: add `GAUGE_HOME` there.
-- **Mind map**: off as installed. Tick it to use the Gauge Mind Map: the map is drawn at once, no restart, and the Gauge tool window gets its Mind Map button. Off, the map is not made; its tool window says where to turn it on. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
+- **Enable mind map**: off as installed. (The tool window of the map has a button that opens this page.) Tick it to use the Gauge Mind Map: the map is drawn at once, no restart, and the Gauge tool window gets its Mind Map button. Off, the map is not made; its tool window says where to turn it on. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
 
 ## Tests
 

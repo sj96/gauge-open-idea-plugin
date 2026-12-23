@@ -604,3 +604,12 @@ svg.map.dragging {
   stroke-width: 2.5;
   fill: color-mix(in srgb, var(--branch) 30%, var(--bg));
 }
+.empty {
+  flex-direction: column;
+  gap: 12px;
+}
+.empty .go {
+  pointer-events: auto;
+  padding: 4px 12px;
+  color: var(--fg);
+}

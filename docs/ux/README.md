@@ -611,3 +611,15 @@ Bằng chứng: desktop D14, bấm lens "Find usages" của concept `tìm và m�
 Giới hạn của IDE: plugin không gỡ được nút tool window ở thanh bên (`when` của view chỉ có tác dụng với vị trí services), nên nút vẫn còn khi mind map tắt; người bấm vào thấy câu chỉ chỗ bật. IDE cũng từ chối thêm biến môi trường nó đã có, kể cả trong run configuration (cấu hình mang biến trùng sẽ không chạy được): plugin thử một lần bằng `gauge --version`, nếu bị từ chối thì bỏ biến và giá trị của IDE được dùng. Run configuration người dùng đã sửa trong Edit Configurations giữ môi trường riêng, plugin không thêm được biến vào đó.
 
 Bằng chứng (desktop D25, IDE khởi động không có `GAUGE_HOME`): chưa đặt gì thì `gauge version` báo "No plugins found" và mind map báo đang tắt; tích Mind map trong cửa sổ Settings rồi OK thì map vẽ 4 specification mà không khởi động lại; đặt Gauge home thì liệt kê java, html-report… và Run All chạy được, khớp json-report; IDE có sẵn `GAUGE_HOME` còn thiết lập trỏ tới thư mục rỗng thì Run All vẫn ra 10 passed, 1 failed (bản chưa có bước thử thì không lần chạy nào khởi động).
+
+## 33. Trang Settings của plugin
+
+Chủ dự án nhận xét trang Settings "không thân thiện, quá tệ": 17 ô xếp một cột không nhóm, mỗi ô lặp lại cùng một câu dài, hai thiết lập hay dùng nhất (Gauge home, mind map) nằm cuối trang.
+
+Người mở trang này để làm gì, theo thứ tự hay gặp: (1) Gauge không thấy plugin/runner → Gauge home; (2) bật mind map (trang mind map đang tắt chỉ tới đây); (3) tắt lens hoặc đổi kiểu format; (4) đặt môi trường/tag mặc định cho mọi lần chạy; (5) hiếm: song song, thử lại.
+
+Thiết kế theo đó: nhóm **General** (Gauge home, Enable mind map, Ask the runner) ở đầu, rồi **Editor**, **Run defaults**, **Parallel runs**, **Retries**. Mỗi mô tả một dòng, có ví dụ; câu "configuration đã sửa giữ tuỳ chọn riêng" chỉ còn một lần ở tiêu đề nhóm Run defaults. Trang mind map đang tắt có nút **Open Settings…** mở thẳng trang này, và ghi đúng đường dẫn Settings › Plugins › Gauge. Khoá của các thiết lập không đổi nên giá trị người dùng đã đặt được giữ.
+
+Giới hạn: bố cục (một cột, ô nhập rộng) là của IDE; plugin chỉ quyết định thứ tự, nhóm, tên và mô tả.
+
+Bằng chứng: desktop D25, ảnh `settings-mind-map-box`.

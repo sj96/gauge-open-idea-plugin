@@ -1012,7 +1012,9 @@
   const render = () => {
     const model = state.model;
     if (!model || model.error) {
-      root.replaceChildren(h("div", { class: "stage" }, h("div", { class: "empty" }, model?.error ?? t("Loading…"))));
+      // (Turned off in the settings: the note comes with a button that goes there.)
+      const go = model?.settings ? h("button", { class: "btn go", onclick: () => send({ op: "settings" }) }, model.settings) : null;
+      root.replaceChildren(h("div", { class: "stage" }, h("div", { class: "empty" }, h("div", null, model?.error ?? t("Loading…")), go)));
       stage = null;
       return;
     }
