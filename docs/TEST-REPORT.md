@@ -1,34 +1,32 @@
 # Test report
 
-**✅ All passed** — 612/612 checks in 5 suites.
+**✅ All passed** — 614/614 checks in 5 suites.
 
-Plugin 0.9.2 · commit `83d33ef` + 47 uncommitted file(s) · 2026-12-23 10:31 UTC
+Plugin 0.9.2 · commit `d585282` + 28 uncommitted file(s) · 2026-12-23 18:27 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 161 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 488s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 215 | 0 | 1215s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 161 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 617s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 217 | 0 | 1290s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `77a25ff` (plugin 0.9.2). Source changed: 3 files changed, 11 insertions(+), 8 deletions(-).
+Compared with commit `83d33ef` (plugin 0.9.2). Source changed: 9 files changed, 152 insertions(+), 100 deletions(-).
 
-**✅ Failed before, pass now (1)**
+**➕ New tests (4)**
 
-- Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
-
-**➕ New tests (2)**
-
-- Desktop: the plugin in OpenIDEA's window — The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
-- Desktop: the plugin in OpenIDEA's window — The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
+- Desktop: the plugin in OpenIDEA's window — The mind map is off as installed: the page says so and where to turn it on, with a button **Open Settings…**; nothing is drawn
+- Desktop: the plugin in OpenIDEA's window — The IDE's Settings window opens at Plugins › Gauge
+- Desktop: the plugin in OpenIDEA's window — The page is in groups, what is set most first: General, Editor, Run defaults, Parallel runs, Retries
+- Desktop: the plugin in OpenIDEA's window — Gauge home and Enable mind map are the first two settings
 
 **➖ Tests removed (2)**
 
-- Desktop: the plugin in OpenIDEA's window — The run finds the Java runner too: the scenarios run (Gauge's json-report has them passed, one failed) and the test tree says the same
-- Desktop: the plugin in OpenIDEA's window — The run starts and its scenarios pass as before (a second GAUGE_HOME would have stopped it)
+- Desktop: the plugin in OpenIDEA's window — The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- Desktop: the plugin in OpenIDEA's window — The Settings window has the page Gauge with the box Mind map
 
 ## Unit tests
 
@@ -65,15 +63,15 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
-- ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
+- ✅ The ide installs the package and lists it without warnings
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
-- ✅ Files open in the plugins languages
-- ✅ Format lays a specification out like gauge format
 - ✅ Code is coloured with kinds the default schemes colour
+- ✅ Format lays a specification out like gauge format
+- ✅ Files open in the plugins languages
 - ✅ Completion offers steps concepts and columns
 - ✅ Run buttons lenses and quick fixes
 - ✅ Structure and folds
@@ -84,8 +82,8 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **3 Tool windows and pages**
 
 - ✅ The mind map page gets every specification
-- ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
+- ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
@@ -101,31 +99,31 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
-- ✅ A saved specification updates the tree and the pages
-- ✅ The preview tool window follows the focused editor
 - ✅ The plugin stays within the ides limits
+- ✅ The preview tool window follows the focused editor
+- ✅ A saved specification updates the tree and the pages
 
 **gauge**
 
-- ✅ A scenario with its own data table is one test for each row
 - ✅ A row chosen in the preview is the only row gauge runs
+- ✅ A scenario with its own data table is one test for each row
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **languages**
 
-- ✅ Javascript steps of a package and of a shared folder
-- ✅ Ruby steps of a file linked into the step folder
-- ✅ Python steps of a shared folder
 - ✅ Go steps of a package of another module
+- ✅ Javascript steps of a package and of a shared folder
+- ✅ Python steps of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ A gradle project gets the same from gradle
 - ✅ The runner is asked in the background when a specification is opened
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ Steps of a maven dependency are known from gauges runner
+- ✅ A gradle project gets the same from gradle
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -347,7 +345,7 @@ Right-click `checkout.spec` › **Run Gauge Specifications**.
 - ✅ It holds the whole map at twice the screen's density
 - ✅ The map says where the image was saved
 
-Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.
+Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.
 
 ![D9 The mind map, and its export as an image](desktop-ide/26-mind-map.png)
 
@@ -616,7 +614,7 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 385, 255, 280
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 222, 195, 241
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -691,9 +689,11 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 **D25 Settings: Gauge's home and the mind map**
 
 - ✅ Gauge finds no plugins: its default home has none
-- ✅ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- ✅ The mind map is off as installed: the page says so and where to turn it on, with a button **Open Settings…**; nothing is drawn
 - ✅ The Gauge tool window has no Mind Map button
-- ✅ The Settings window has the page Gauge with the box Mind map
+- ✅ The IDE's Settings window opens at Plugins › Gauge
+- ✅ The page is in groups, what is set most first: General, Editor, Run defaults, Parallel runs, Retries
+- ✅ Gauge home and Enable mind map are the first two settings
 - ✅ The box was not ticked as installed, and is ticked now
 - ✅ Without a restart the map draws the 4 specifications
 - ✅ The Gauge tool window has its Mind Map button
@@ -710,7 +710,7 @@ Still with nothing set, open the **Gauge Mind Map** tool window.
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/80-settings-mind-map-off.png)
 
-Open **Settings › Gauge** and tick **Mind map**.
+Press **Open Settings…** on that page and tick **Enable mind map**.
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/81-settings-mind-map-box.png)
 
@@ -718,7 +718,7 @@ Press **OK**.
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/82-settings-mind-map-on.png)
 
-Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.
+Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/83-settings-home.png)
 

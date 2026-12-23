@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**215/215 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
+**217/217 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -248,7 +248,7 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 
 The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.
 
-**Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.**
+**Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.**
 
 - ✅ The map draws the 4 specifications
 - ✅ It reads one way, left to right: project, then specifications, then scenarios
@@ -577,7 +577,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 385, 255, 280**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 222, 195, 241**
 
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
@@ -678,14 +678,16 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 **Still with nothing set, open the **Gauge Mind Map** tool window.**
 
-- ✅ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- ✅ The mind map is off as installed: the page says so and where to turn it on, with a button **Open Settings…**; nothing is drawn
 - ✅ The Gauge tool window has no Mind Map button
 
 ![Settings: Gauge's home and the mind map](80-settings-mind-map-off.png)
 
-**Open **Settings › Gauge** and tick **Mind map**.**
+**Press **Open Settings…** on that page and tick **Enable mind map**.**
 
-- ✅ The Settings window has the page Gauge with the box Mind map
+- ✅ The IDE's Settings window opens at Plugins › Gauge
+- ✅ The page is in groups, what is set most first: General, Editor, Run defaults, Parallel runs, Retries
+- ✅ Gauge home and Enable mind map are the first two settings
 
 ![Settings: Gauge's home and the mind map](81-settings-mind-map-box.png)
 
@@ -697,7 +699,7 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 ![Settings: Gauge's home and the mind map](82-settings-mind-map-on.png)
 
-**Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.**
+**Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.**
 
 - ✅ Gauge lists the plugins of that home, the Java runner among them
 - ✅ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same

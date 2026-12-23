@@ -144,7 +144,7 @@
   "pictures": [
    {
     "file": "26-mind-map.png",
-    "did": "Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window."
+    "did": "Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window."
    },
    {
     "file": "27-mind-map-theme.png",
@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 385, 255, 280"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 222, 195, 241"
    }
   ]
  },
@@ -429,7 +429,7 @@
    },
    {
     "file": "81-settings-mind-map-box.png",
-    "did": "Open **Settings › Gauge** and tick **Mind map**."
+    "did": "Press **Open Settings…** on that page and tick **Enable mind map**."
    },
    {
     "file": "82-settings-mind-map-on.png",
@@ -437,7 +437,7 @@
    },
    {
     "file": "83-settings-home.png",
-    "did": "Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
+    "did": "Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
    },
    {
     "file": "84-settings-home-of-the-ide.png",
