@@ -3376,6 +3376,8 @@ mod tests {
         host.set_setting("gaugeHome", "\" /opt/gauge-home \"");
         run::with_home(&command, note).unwrap();
         assert_eq!(seen.take(), [true]);
+        let home = ("GAUGE_HOME".to_owned(), "/opt/gauge-home".to_owned());
+        assert!(run::configurations(&mut plugin.workspace, "/project").iter().all(|c| c.launch.env.contains(&home)));
         let refuse = |c: &Command| {
             let with = format!("{c:?}").contains("GAUGE_HOME");
             seen.borrow_mut().push(with);
@@ -3386,8 +3388,16 @@ mod tests {
         };
         run::with_home(&command, refuse).unwrap();
         assert_eq!(seen.take(), [true, false], "started again as it is");
+        // Refused once, the home is left out: a run configuration with a variable the IDE
+        // refuses would not start.
+        run::with_home(&command, note).unwrap();
+        assert_eq!(seen.take(), [false]);
+        assert!(run::configurations(&mut plugin.workspace, "/project").iter().all(none));
+
+        // Another home is tried again; taken, the run configurations have it.
+        host.set_setting("gaugeHome", "\"/opt/other-home\"");
         let configurations = run::configurations(&mut plugin.workspace, "/project");
-        let home = ("GAUGE_HOME".to_owned(), "/opt/gauge-home".to_owned());
+        let home = ("GAUGE_HOME".to_owned(), "/opt/other-home".to_owned());
         assert!(!configurations.is_empty() && configurations.iter().all(|c| c.launch.env.contains(&home)));
     }
 

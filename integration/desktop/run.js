@@ -1033,11 +1033,14 @@ async function settingsScene(s) {
   await until("the second tauri-driver", () => reachable(`${DRIVER2}/status`));
   const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
   const kept = fs.readFileSync(settings, "utf8");
-  const open = async (more) => {
+  const open = async (more, driver = DRIVER2) => {
     await s.end().catch(() => {});
     fs.writeFileSync(settings, `${kept.trimEnd()}\n${more}`);
+    // (A run configuration changed in Edit Configurations keeps its own environment: the
+    // scenes before changed one. This scene is about the ones the plugin gives.)
+    fs.rmSync(path.join(PROJECT, ".openidea", "run.toml"), { force: true });
     for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
-    s = await Session.start(DRIVER2, APP, [PROJECT]);
+    s = await Session.start(driver, APP, [PROJECT]);
     await s.wait("body", "shop", 60000);
     await s.clickText("Trust Project").catch(() => {});
     // (The Gauge tool window takes the place of the Project one, also in the next session.)
@@ -1050,6 +1053,15 @@ async function settingsScene(s) {
     await until("gauge version", async () => /Plugins\n-+\n/.test(await body(s)), 30000).catch(() => {});
     await sleep(800);
     return ((await body(s)).match(/Gauge version: [\s\S]*?(?=\n\n|$)/g) ?? []).at(-1) ?? "";
+  };
+  const runAll = async () => {
+    fs.rmSync(REPORT, { force: true });
+    const since = Date.now();
+    await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
+    await finished(s, since).catch(() => {});
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+    await sleep(1200);
+    return [await text(s, '[data-toolwindow="run"]'), fs.existsSync(REPORT) ? jsonReport() : {}];
   };
   const button = () => count(s, `${pane("specs")} button[aria-label="Mind Map"], ${pane("specs")} button[title="Mind Map"]`);
   try {
@@ -1067,14 +1079,7 @@ async function settingsScene(s) {
 
     await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);
     said = await version();
-    fs.rmSync(REPORT, { force: true });
-    const since = Date.now();
-    await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
-    let ran = await finished(s, since).catch((e) => String(e));
-    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
-    await sleep(1200);
-    ran = await text(s, '[data-toolwindow="run"]');
-    const report = fs.existsSync(REPORT) ? jsonReport() : {};
+    let [ran, report] = await runAll();
     await step(
       s,
       "Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.",
@@ -1100,6 +1105,23 @@ async function settingsScene(s) {
         ["The Gauge tool window has no Mind Map button", (await button()) === 0, ""],
       ],
       "settings-mind-map-off",
+    );
+
+    // An IDE that was itself started with GAUGE_HOME (from a shell): it refuses a second
+    // one. The setting names a folder without plugins here; what the IDE has is used.
+    const empty = path.join(WORK, "empty-home");
+    fs.mkdirSync(empty, { recursive: true });
+    await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${empty}"\n`, DRIVER);
+    said = await version();
+    [ran, report] = await runAll();
+    await step(
+      s,
+      "The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**.",
+      [
+        ["The IDE's own GAUGE_HOME is used: Gauge lists its plugins", /java \(\d/.test(said), said.slice(0, 300)],
+        ["The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed", report.passed === 10 && report.failed === 1 && /\b10 passed/.test(ran), `${JSON.stringify({ passed: report.passed, failed: report.failed })} ${ran.slice(0, 300)}`],
+      ],
+      "settings-home-of-the-ide",
     );
   } finally {
     await s.end().catch(() => {});

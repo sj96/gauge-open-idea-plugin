@@ -91,7 +91,7 @@ openidea-plugin link .
 
 **Settings › Gauge**: default run options (environments, tags, parallel streams, retries, order, log level), debug port, code lenses, formatting style, and whether to ask the runner for its steps.
 
-- **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. An IDE started with `GAUGE_HOME` in its environment keeps that one for what the plugin starts outside a run configuration.
+- **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. Not used when the IDE was itself started with `GAUGE_HOME` (it allows no second one): that one counts. A run configuration changed in Run › Edit Configurations… keeps its own environment: add `GAUGE_HOME` there.
 - **Mind map**: off, the map is not made; its tool window says so and the Gauge tool window has no Mind Map button. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
 
 ## Tests
@@ -101,13 +101,13 @@ openidea-plugin link .
 Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
 
 <!-- tests:start -->
-Last full run: plugin 0.9.2, 2026-12-23 — **599/599 checks passed**.
+Last full run: plugin 0.9.2, 2026-12-23 — **604/607 checks passed**.
 
 | Suite | Checks | Result |
 | --- | --- | --- |
-| Unit tests | 159 | ✅ passed |
+| Unit tests | 161 | ✅ passed |
 | Integration tests | 40 | ✅ passed |
-| Desktop: the plugin in OpenIDEA's window | 204 | ✅ passed |
+| Desktop: the plugin in OpenIDEA's window | 210 | ❌ 3 failed |
 | Pages: preview and mind map | 183 | ✅ passed |
 | Pages: run configuration form | 13 | ✅ passed |
 <!-- tests:end -->

@@ -1,33 +1,56 @@
 # Test report
 
-**✅ All passed** — 599/599 checks in 5 suites.
+**❌ Not all passed** — 604/607 checks in 5 suites.
 
-Plugin 0.9.2 · commit `89636d5` + 95 uncommitted file(s) · 2026-12-23 06:14 UTC
+Plugin 0.9.2 · commit `2f3141c` + 52 uncommitted file(s) · 2026-12-23 07:41 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 159 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 512s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 204 | 0 | 1104s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 161 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 501s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 207 | 3 | 1354s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 16s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `8bf1f1d` (plugin 0.9.2). Source changed: 11 files changed, 189 insertions(+), 172 deletions(-).
+Compared with commit `89636d5` (plugin 0.9.2). Source changed: 9 files changed, 234 insertions(+), 14 deletions(-).
 
-**➕ New tests (4)**
+**❌ Passed before, fail now (2)**
 
-- Unit tests — A concept no concept uses has no problem
-- Unit tests — Keeps no step of a specification
-- Desktop: the plugin in OpenIDEA's window — one lens per concept, `Find usages`: who uses a concept is not read when the project is opened
-- Desktop: the plugin in OpenIDEA's window — both specifications are listed with the line that uses it, found by the IDE's search
+- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step("Open the shop as <user>"`
+- Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-**➖ Tests removed (3)**
+**➕ New tests (8)**
 
-- Unit tests — A concept nothing uses is not faded
-- Unit tests — Keeps the text of a step once
-- Desktop: the plugin in OpenIDEA's window — one lens per concept: `Used in N files` or `No usages`, never a count beside it
+- Unit tests — Gauge is started with the home of the settings
+- Unit tests — The mind map can be turned off
+- Desktop: the plugin in OpenIDEA's window — Gauge finds no plugins: its default home has none
+- Desktop: the plugin in OpenIDEA's window — The Gauge tool window has its Mind Map button
+- Desktop: the plugin in OpenIDEA's window — Gauge lists the plugins of that home, the Java runner among them
+- Desktop: the plugin in OpenIDEA's window — The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+- Desktop: the plugin in OpenIDEA's window — The page says the map is turned off and where to turn it on; nothing is drawn
+- Desktop: the plugin in OpenIDEA's window — The Gauge tool window has no Mind Map button
+
+## Failures
+
+### Desktop: the plugin in OpenIDEA's window › D12 Steps from outside the step files, in every runner's language › The caret is on the implementation: `step("Open the shop as <user>"`
+
+```
+got: no active line
+```
+
+### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+
+```
+got: ms after the last key, [not yet, shown]: [[401,421],[430,469],[254,260]]
+```
+
+### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+
+```
+got: {} Run
+```
 
 ## Unit tests
 
@@ -51,7 +74,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | jar | 3 | 0 |
 | libs | 6 | 0 |
 | paths | 2 | 0 |
-| plugin | 27 | 0 |
+| plugin | 29 | 0 |
 | preview | 5 | 0 |
 | project | 18 | 0 |
 | run | 2 | 0 |
@@ -64,20 +87,20 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
+- ✅ The installed package holds every file the manifest points to
 - ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
+- ✅ Format lays a specification out like gauge format
 - ✅ Completion offers steps concepts and columns
 - ✅ Code is coloured with kinds the default schemes colour
-- ✅ Format lays a specification out like gauge format
 - ✅ Files open in the plugins languages
-- ✅ Problems are reported like gauge validate
 - ✅ Structure and folds
-- ✅ Run buttons lenses and quick fixes
+- ✅ Problems are reported like gauge validate
 - ✅ Hover definition markers and links
+- ✅ Run buttons lenses and quick fixes
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
@@ -100,9 +123,9 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
-- ✅ The plugin stays within the ides limits
-- ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
+- ✅ A saved specification updates the tree and the pages
+- ✅ The plugin stays within the ides limits
 
 **gauge**
 
@@ -113,17 +136,17 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Go steps of a package of another module
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
 - ✅ Python steps of a shared folder
+- ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The runner is asked in the background when a specification is opened
 - ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
@@ -420,7 +443,7 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `index.js`
-- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+- ❌ The caret is on the implementation: `step("Open the shop as <user>"`
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
@@ -613,9 +636,9 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 229, 189, 116
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 421, 469, 260
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -687,6 +710,30 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 
 ![D21 Reformat Code](desktop-ide/78-reformat-chosen.png)
 
+**D25 Settings: Gauge's home and the mind map**
+
+- ✅ Gauge finds no plugins: its default home has none
+- ✅ The Gauge tool window has its Mind Map button
+- ✅ Gauge lists the plugins of that home, the Java runner among them
+- ❌ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+
+With nothing set, run **Gauge: Show Version**.
+
+![D25 Settings: Gauge's home and the mind map](desktop-ide/79-settings-no-home.png)
+
+Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.
+
+![D25 Settings: Gauge's home and the mind map](desktop-ide/80-settings-home.png)
+
+Turn **Settings › Gauge › Mind map** off and open the **Gauge Mind Map** tool window.
+
+![D25 Settings: Gauge's home and the mind map](desktop-ide/81-settings-mind-map-off.png)
+
+**Compatible version of plugin json-report**
+
+- ✅ The page says the map is turned off and where to turn it on; nothing is drawn
+- ✅ The Gauge tool window has no Mind Map button
+
 **D23 The preview in a zoomed IDE**
 
 - ✅ the page is as large as its frame
@@ -695,15 +742,15 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 
 open a specification and its preview at 100 %
 
-![D23 The preview in a zoomed IDE](desktop-ide/79-zoom-100.png)
+![D23 The preview in a zoomed IDE](desktop-ide/82-zoom-100.png)
 
 set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
 
-![D23 The preview in a zoomed IDE](desktop-ide/80-zoom-110.png)
+![D23 The preview in a zoomed IDE](desktop-ide/83-zoom-110.png)
 
 with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
-![D23 The preview in a zoomed IDE](desktop-ide/81-zoom-changed.png)
+![D23 The preview in a zoomed IDE](desktop-ide/84-zoom-changed.png)
 
 **D22 A project of 20,000 specifications**
 
@@ -720,27 +767,27 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
 open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D22 A project of 20,000 specifications](desktop-ide/82-huge-project.png)
+![D22 A project of 20,000 specifications](desktop-ide/85-huge-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/83-huge-project-folder.png)
+![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/84-huge-project-spec.png)
+![D22 A project of 20,000 specifications](desktop-ide/87-huge-project-spec.png)
 
 open one of the specifications
 
-![D22 A project of 20,000 specifications](desktop-ide/85-huge-project-file.png)
+![D22 A project of 20,000 specifications](desktop-ide/88-huge-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-map.png)
+![D22 A project of 20,000 specifications](desktop-ide/89-huge-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D22 A project of 20,000 specifications](desktop-ide/87-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/90-huge-project-again.png)
 
 **D24 A project of 2,500 specifications**
 
@@ -756,27 +803,27 @@ close the IDE, start it again on the same project and open the Gauge tool window
 
 open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D24 A project of 2,500 specifications](desktop-ide/88-mid-project.png)
+![D24 A project of 2,500 specifications](desktop-ide/91-mid-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/89-mid-project-folder.png)
+![D24 A project of 2,500 specifications](desktop-ide/92-mid-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/90-mid-project-spec.png)
+![D24 A project of 2,500 specifications](desktop-ide/93-mid-project-spec.png)
 
 open one of the specifications
 
-![D24 A project of 2,500 specifications](desktop-ide/91-mid-project-file.png)
+![D24 A project of 2,500 specifications](desktop-ide/94-mid-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D24 A project of 2,500 specifications](desktop-ide/92-mid-project-map.png)
+![D24 A project of 2,500 specifications](desktop-ide/95-mid-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D24 A project of 2,500 specifications](desktop-ide/93-mid-project-again.png)
+![D24 A project of 2,500 specifications](desktop-ide/96-mid-project-again.png)
 
 ## Pages: preview and mind map
 

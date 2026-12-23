@@ -27,16 +27,39 @@ pub fn home() -> Option<String> {
     host::setting_string("gaugeHome").map(|home| home.trim().to_owned()).filter(|home| !home.is_empty())
 }
 
+thread_local! {
+    /// The home of the settings that was last tried, and whether the IDE takes it.
+    static HOME_TAKEN: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The home of the settings, where the IDE lets the plugin give it. An IDE that was
+/// itself started with GAUGE_HOME refuses a second one, for a command and for a run
+/// configuration alike (a run configuration with it would not start at all): that is
+/// found out once for a value, by starting `gauge --version` with it.
+pub fn usable_home() -> Option<String> {
+    let home = home()?;
+    let known = HOME_TAKEN.with_borrow(|taken| taken.as_ref().filter(|(of, _)| *of == home).map(|(_, taken)| *taken));
+    let taken = known.unwrap_or_else(|| {
+        let probe = host::Command::new(PROGRAM).arg("--version").env(HOME, &home);
+        let taken = !matches!(host::run_command(&probe, None, None), Err(openidea_plugin::Error::Invalid(why)) if why.contains(HOME));
+        HOME_TAKEN.set(Some((home.clone(), taken)));
+        taken
+    });
+    taken.then_some(home)
+}
+
 /// Does `start` with a gauge command that has the home of the settings; where the IDE's
-/// own environment has that variable already (it refuses a second one), with the command
-/// as it is.
+/// own environment has that variable already, with the command as it is.
 pub fn with_home<T>(
     command: &host::Command,
     start: impl Fn(&host::Command) -> Result<T, openidea_plugin::Error>,
 ) -> Result<T, openidea_plugin::Error> {
-    let Some(home) = home() else { return start(command) };
+    let Some(home) = usable_home() else { return start(command) };
     match start(&command.clone().env(HOME, &home)) {
-        Err(openidea_plugin::Error::Invalid(why)) if why.contains(HOME) => start(command),
+        Err(openidea_plugin::Error::Invalid(why)) if why.contains(HOME) => {
+            HOME_TAKEN.set(Some((home, false)));
+            start(command)
+        }
         other => other,
     }
 }
@@ -394,7 +417,7 @@ fn configuration(
     if let Some(classpath) = &gauge.runner().classpath {
         env.push((crate::runner::CLASSPATH.to_owned(), classpath.clone()));
     }
-    if let Some(home) = home() {
+    if let Some(home) = usable_home() {
         env.push((HOME.to_owned(), home));
     }
     PluginExecutionConfiguration {
