@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**183/187 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
+**215/215 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -577,10 +577,10 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 507, 438, 266**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 385, 255, 280**
 
 - ✅ every word reaches the preview
-- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2) — got: `ms after the last key, [not yet, shown]: [[453,507],[407,438],[256,266]]`
+- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
 ![The preview follows the typing](68-preview-follows-typing.png)
 
@@ -678,8 +678,8 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 **Still with nothing set, open the **Gauge Mind Map** tool window.**
 
-- ❌ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn — got: `["\n4 of 4 specifications · 7 of 7 scenarios\n#\nExpand all\nCollapse all\n−\n+\nFit\n⟳\nTheme ▾\nExport ▾\nTags\norders4\nsmoke3\naccount2\nadmin1\npayment1\nregression1\nshipping1\nAny\nAll\nClear\nshop\nLogin#account\n−\nA customer signs in#account #smoke\nA customer signs out#account\nLogin#admi`
-- ❌ The Gauge tool window has no Mind Map button — got: ``
+- ✅ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- ✅ The Gauge tool window has no Mind Map button
 
 ![Settings: Gauge's home and the mind map](80-settings-mind-map-off.png)
 
@@ -689,6 +689,136 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 ![Settings: Gauge's home and the mind map](81-settings-mind-map-box.png)
 
-**The scene stopped before its end.**
+**Press **OK**.**
 
-- ❌ The scene runs to its end — got: `POST /actions: `
+- ✅ The box was not ticked as installed, and is ticked now
+- ✅ Without a restart the map draws the 4 specifications
+- ✅ The Gauge tool window has its Mind Map button
+
+![Settings: Gauge's home and the mind map](82-settings-mind-map-on.png)
+
+**Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.**
+
+- ✅ Gauge lists the plugins of that home, the Java runner among them
+- ✅ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+
+![Settings: Gauge's home and the mind map](83-settings-home.png)
+
+**The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**.**
+
+- ✅ The IDE's own GAUGE_HOME is used: Gauge lists its plugins
+- ✅ The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
+
+![Settings: Gauge's home and the mind map](84-settings-home-of-the-ide.png)
+
+## D23 The preview in a zoomed IDE
+
+A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and opens the preview. The page has to fill its tool window, as at 100 %.
+
+**open a specification and its preview at 100 %**
+
+- ✅ the page is as large as its frame
+
+![The preview in a zoomed IDE](85-zoom-100.png)
+
+**set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
+
+- ✅ the page still fills its frame
+
+![The preview in a zoomed IDE](86-zoom-110.png)
+
+**with the preview open, zoom the IDE out twice (Alt+Shift+-)**
+
+- ✅ the page fills the frame, which is larger now
+
+![The preview in a zoomed IDE](87-zoom-changed.png)
+
+## D22 A project of 20,000 specifications
+
+A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.
+
+**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)**
+
+- ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
+- ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
+
+![A project of 20,000 specifications](88-huge-project.png)
+
+**in the Gauge tool window, open the folder `module-07` (double click)**
+
+- ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
+- ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
+
+![A project of 20,000 specifications](89-huge-project-folder.png)
+
+**open the first specification of the folder (double click)**
+
+- ✅ its 4 scenarios are shown under it, and the plugin is still running
+
+![A project of 20,000 specifications](90-huge-project-spec.png)
+
+**open one of the specifications**
+
+- ✅ it has its colours, and the plugin is still running
+- ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+
+![A project of 20,000 specifications](91-huge-project-file.png)
+
+**look at the processes of the machine**
+
+- ✅ no daemon of Gauge runs for this project: its steps are read from the source files
+
+**open the **Gauge Mind Map** tool window**
+
+- ✅ the map is drawn within a minute, by folder, and the plugin is still running
+
+![A project of 20,000 specifications](92-huge-project-map.png)
+
+**close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
+
+- ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
+
+![A project of 20,000 specifications](93-huge-project-again.png)
+
+## D24 A project of 2,500 specifications
+
+Between small and very large: the runner of such a project is asked for its steps, and Gauge's daemon takes a while to answer for thousands of specifications. A file opened meanwhile has its step problems held back for that answer. The IDE has no timer for a plugin, so the answer that came while the user only read was not taken until their next key: the step nobody wrote stayed without its underline. The plugin now asks for the call it needs.
+
+**open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)**
+
+- ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
+- ✅ the tool window counts all 2502 specifications
+
+![A project of 2,500 specifications](94-mid-project.png)
+
+**in the Gauge tool window, open the folder `module-07` (double click)**
+
+- ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
+- ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
+
+![A project of 2,500 specifications](95-mid-project-folder.png)
+
+**open the first specification of the folder (double click)**
+
+- ✅ its 4 scenarios are shown under it, and the plugin is still running
+
+![A project of 2,500 specifications](96-mid-project-spec.png)
+
+**open one of the specifications**
+
+- ✅ it has its colours, and the plugin is still running
+- ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+
+![A project of 2,500 specifications](97-mid-project-file.png)
+
+**open the **Gauge Mind Map** tool window**
+
+- ✅ the map is drawn within a minute, by folder, and the plugin is still running
+
+![A project of 2,500 specifications](98-mid-project-map.png)
+
+**close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
+
+- ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
+
+![A project of 2,500 specifications](99-mid-project-again.png)

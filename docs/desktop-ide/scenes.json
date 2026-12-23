@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 507, 438, 266"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 385, 255, 280"
    }
   ]
  },
@@ -430,6 +430,93 @@
    {
     "file": "81-settings-mind-map-box.png",
     "did": "Open **Settings › Gauge** and tick **Mind map**."
+   },
+   {
+    "file": "82-settings-mind-map-on.png",
+    "did": "Press **OK**."
+   },
+   {
+    "file": "83-settings-home.png",
+    "did": "Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
+   },
+   {
+    "file": "84-settings-home-of-the-ide.png",
+    "did": "The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**."
+   }
+  ]
+ },
+ {
+  "title": "D23 The preview in a zoomed IDE",
+  "pictures": [
+   {
+    "file": "85-zoom-100.png",
+    "did": "open a specification and its preview at 100 %"
+   },
+   {
+    "file": "86-zoom-110.png",
+    "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
+   },
+   {
+    "file": "87-zoom-changed.png",
+    "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
+   }
+  ]
+ },
+ {
+  "title": "D22 A project of 20,000 specifications",
+  "pictures": [
+   {
+    "file": "88-huge-project.png",
+    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
+   },
+   {
+    "file": "89-huge-project-folder.png",
+    "did": "in the Gauge tool window, open the folder `module-07` (double click)"
+   },
+   {
+    "file": "90-huge-project-spec.png",
+    "did": "open the first specification of the folder (double click)"
+   },
+   {
+    "file": "91-huge-project-file.png",
+    "did": "open one of the specifications"
+   },
+   {
+    "file": "92-huge-project-map.png",
+    "did": "open the **Gauge Mind Map** tool window"
+   },
+   {
+    "file": "93-huge-project-again.png",
+    "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
+   }
+  ]
+ },
+ {
+  "title": "D24 A project of 2,500 specifications",
+  "pictures": [
+   {
+    "file": "94-mid-project.png",
+    "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
+   },
+   {
+    "file": "95-mid-project-folder.png",
+    "did": "in the Gauge tool window, open the folder `module-07` (double click)"
+   },
+   {
+    "file": "96-mid-project-spec.png",
+    "did": "open the first specification of the folder (double click)"
+   },
+   {
+    "file": "97-mid-project-file.png",
+    "did": "open one of the specifications"
+   },
+   {
+    "file": "98-mid-project-map.png",
+    "did": "open the **Gauge Mind Map** tool window"
+   },
+   {
+    "file": "99-mid-project-again.png",
+    "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
  }
