@@ -140,6 +140,7 @@ pub fn set_own_colour(part: Option<&str>, dark: bool, colour: Option<&str>) -> R
 pub fn forget_colours() {
     OWN.set(None);
     DARK.set(None);
+    MODE.set(None);
 }
 
 /// Where the parts of a file are: found with the highlighter itself, every part given a
@@ -208,6 +209,46 @@ pub fn set_theme(dark: bool) -> bool {
     DARK.set(Some(Some(dark)));
     let _ = openidea_plugin::host::storage::set(THEME, if dark { "dark" } else { "light" });
     true
+}
+
+/// Where the scheme the editor uses is kept: `auto` (the default: the one of the IDE's
+/// theme), `light` or `dark`.
+const SCHEME: &str = "syntax.scheme";
+
+thread_local! {
+    static MODE: std::cell::Cell<Option<Option<bool>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The scheme the user fixed for the editor: light (`Some(false)`), dark (`Some(true)`),
+/// or nothing for Auto, which follows the theme of the IDE.
+pub fn fixed_scheme() -> Option<bool> {
+    if let Some(known) = MODE.get() {
+        return known;
+    }
+    let fixed = match openidea_plugin::host::storage::get(SCHEME).ok().flatten().as_deref() {
+        Some("dark") => Some(true),
+        Some("light") => Some(false),
+        _ => None,
+    };
+    MODE.set(Some(fixed));
+    fixed
+}
+
+/// Fixes the scheme of the editor (`light`, `dark`), or lets it follow the IDE (`auto`).
+pub fn set_scheme(mode: &str) {
+    let fixed = match mode {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    };
+    MODE.set(Some(fixed));
+    let _ = openidea_plugin::host::storage::set(SCHEME, if fixed.is_some() { mode } else { "auto" });
+}
+
+/// Whether the editor uses the colours of the dark scheme: the scheme the user fixed, or
+/// with Auto the theme of the IDE; nothing while Auto does not know the theme.
+pub fn dark_scheme() -> Option<bool> {
+    fixed_scheme().or_else(dark_theme)
 }
 
 /// The ranges of a file that have a colour of the user in the theme of the IDE, with that
@@ -321,7 +362,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     // the IDE draws the colour of the scheme inside a decoration, so it would hide the
     // user's (see `own_marks`).
     let own = own_colours();
-    let Some(dark) = dark_theme().filter(|_| !own.is_empty()) else { return tokens };
+    let Some(dark) = dark_scheme().filter(|_| !own.is_empty()) else { return tokens };
     let taken: std::collections::HashSet<(usize, usize)> = parts(doc, text)
         .into_iter()
         .filter(|(_, part)| {
@@ -607,6 +648,13 @@ mod tests {
         assert!(set_theme(true) && !set_theme(true));
         forget_colours();
         assert_eq!(dark_theme(), Some(true));
+        // The scheme of the editor: Auto follows the theme, Light and Dark are fixed; kept.
+        assert_eq!((fixed_scheme(), dark_scheme()), (None, Some(true)));
+        set_scheme("light");
+        forget_colours();
+        assert_eq!((fixed_scheme(), dark_scheme()), (Some(false), Some(false)));
+        set_scheme("auto");
+        assert_eq!((fixed_scheme(), dark_scheme()), (None, Some(true)));
     }
 
     /// The example of the page: every part is in it, and its pieces make the text again.

@@ -36,7 +36,8 @@ button, input { font: inherit; color: inherit; }
 .scheme .label { margin-right: 8px; }
 .seg { border: 1px solid var(--border); background: var(--bg-input); padding: 4px 12px; cursor: pointer; }
 .seg:first-of-type { border-radius: 6px 0 0 6px; }
-.seg:last-of-type { border-radius: 0 6px 6px 0; border-left: 0; }
+.seg + .seg { border-left: 0; }
+.seg:last-of-type { border-radius: 0 6px 6px 0; }
 .seg.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .scheme .hint { margin-left: 14px; }
 

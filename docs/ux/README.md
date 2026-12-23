@@ -630,7 +630,7 @@ Yêu cầu của chủ dự án, ba lượt: (1) thêm chỗ cấu hình màu sy
 
 Người dùng đã quen trang Editor › Color Scheme của IntelliJ: chọn scheme, chọn thành phần trong danh sách (hoặc bấm vào preview), bên phải là "Inherit values from" và ô Foreground, bên dưới là preview. Bản này theo đúng bố cục đó:
 
-- **Scheme** ở trên cùng: Light / Dark; scheme IDE đang dùng được chọn sẵn và ghi "(in use)". Màu được giữ riêng cho từng scheme.
+- **Scheme** ở trên cùng: **Auto — IDE theme (Light now)** (mặc định: editor theo theme của IDE, hộp thoại hiện bộ màu tương ứng) / Light / Dark (cố định một bộ màu, bất kể theme của IDE). Bản đầu chỉ có Light/Dark; chủ dự án chỉ ra thiếu chế độ auto theo theme của IDE. Dòng chữ bên cạnh nói rõ editor đang dùng bộ nào. Màu được giữ riêng cho từng scheme.
 - **Trái**: 10 thành phần của file bằng lời người viết spec, mỗi dòng có ô màu hiện tại; chấm xanh đánh dấu thành phần đã có màu riêng trong scheme đang xem.
 - **Phải**: tên thành phần; ô **Inherit from the IDE's colour scheme: <tên màu>** (mặc định bật — "dùng màu hệ thống"); **Foreground** với bảng chọn màu và ô `#rrggbb`, chỉ mở khi bỏ Inherit, bắt đầu từ chính màu của IDE.
 - **Dưới**: preview một specification trên nền editor của scheme đang xem; bấm vào chữ để chọn thành phần; thành phần đang chọn được tô nền.

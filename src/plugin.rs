@@ -1312,6 +1312,14 @@ impl Gauge {
                 }
                 Ok(())
             }
+            // The scheme the editor uses: Auto (the IDE's theme), Light or Dark.
+            "scheme" if view == COLOURS_VIEW => {
+                syntax::set_scheme(message["mode"].as_str().unwrap_or("auto"));
+                self.paint_open_editors();
+                let mut reply = colours_model();
+                reply["op"] = json!("data");
+                host::post_view_message(view, &reply.to_string())
+            }
             // Gauge Syntax Colours: a colour of the user for a part in the light or the dark
             // scheme (none: the IDE's again), or every part back to the IDE's.
             "set" | "reset" if view == COLOURS_VIEW => {
@@ -1416,7 +1424,12 @@ fn colours_model() -> Value {
             })
         })
         .collect();
-    json!({ "parts": parts, "sample": syntax::sample() })
+    let mode = match syntax::fixed_scheme() {
+        None => "auto",
+        Some(false) => "light",
+        Some(true) => "dark",
+    };
+    json!({ "parts": parts, "sample": syntax::sample(), "mode": mode })
 }
 
 fn mind_map_on() -> bool {
@@ -1793,7 +1806,7 @@ impl Gauge {
         if !matches!(language, "gauge" | "gauge-concept") {
             return;
         }
-        let marks = match syntax::dark_theme() {
+        let marks = match syntax::dark_scheme() {
             Some(dark) if !syntax::own_colours().is_empty() => {
                 let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
                 syntax::own_marks(&doc, text, dark)
@@ -3494,6 +3507,14 @@ mod tests {
         let doc = Document { path: file.into(), language: "gauge".into(), version: 2, text: format!("\n{SPEC}") };
         plugin.diagnostics(&doc);
         assert_eq!(painted()[0].range.start.line, 1);
+
+        // The scheme is Auto until the user fixes one: Dark is then used in a light IDE.
+        assert_eq!(first["mode"], "auto");
+        let fixed = say(&mut plugin, r#"{"op":"scheme","mode":"dark"}"#);
+        assert_eq!(fixed["mode"], "dark");
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#ff8800"));
+        assert_eq!(say(&mut plugin, r#"{"op":"scheme","mode":"auto"}"#)["mode"], "auto");
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#0000aa"));
 
         let reset = say(&mut plugin, r#"{"op":"reset"}"#);
         assert_eq!(reset["parts"][0]["own"], json!({ "light": null, "dark": null }));

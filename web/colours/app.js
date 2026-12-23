@@ -10,7 +10,8 @@
   const api = window.openidea;
   const root = document.getElementById("root");
   const ideScheme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-  const state = { model: null, part: null, scheme: ideScheme() };
+  // mode: what the editor uses (auto follows the IDE's theme); scheme: the one shown and edited.
+  const state = { model: null, part: null, mode: "auto", scheme: ideScheme() };
 
   const h = (tag, props, ...children) => {
     const el = document.createElement(tag);
@@ -46,19 +47,32 @@
     const inherited = chosen.own[state.scheme] == null;
     const changed = model.parts.filter((p) => p.own.light != null || p.own.dark != null).length;
 
+    const now = ideScheme() === "dark" ? "Dark" : "Light";
+    const modes = [
+      ["auto", `Auto — IDE theme (${now} now)`],
+      ["light", "Light"],
+      ["dark", "Dark"],
+    ];
+    const pick = (mode) => {
+      state.mode = mode;
+      state.scheme = mode === "auto" ? ideScheme() : mode;
+      send({ op: "scheme", mode });
+      render();
+    };
     const scheme = h(
       "div",
       { class: "scheme" },
       h("span", { class: "label" }, "Scheme:"),
-      ["light", "dark"].map((name) =>
-        h(
-          "button",
-          { class: `seg${state.scheme === name ? " on" : ""}`, "data-scheme": name, "aria-pressed": String(state.scheme === name), onclick: () => ((state.scheme = name), render()) },
-          name === "light" ? "Light" : "Dark",
-          name === ideScheme() ? " (in use)" : "",
-        ),
+      modes.map(([mode, title]) =>
+        h("button", { class: `seg${state.mode === mode ? " on" : ""}`, "data-mode": mode, "aria-pressed": String(state.mode === mode), onclick: () => pick(mode) }, title),
       ),
-      h("span", { class: "hint" }, "Colours are kept for each scheme; the editor uses the one that matches the IDE's theme."),
+      h(
+        "span",
+        { class: "hint" },
+        state.mode === "auto"
+          ? `The editor follows the IDE's theme: the ${now} colours are used and shown here.`
+          : `The editor always uses the ${state.scheme === "dark" ? "Dark" : "Light"} colours, whatever the IDE's theme.`,
+      ),
     );
 
     const list = h(
@@ -174,13 +188,15 @@
     }
     if (!message?.parts) return;
     state.model = message;
+    state.mode = ["light", "dark"].includes(message.mode) ? message.mode : "auto";
+    state.scheme = state.mode === "auto" ? ideScheme() : state.mode;
     render();
   });
   // The IDE does not tell a plugin its theme: the page does, now and when it changes.
   const tell = () => send({ op: "theme", theme: ideScheme() });
   new MutationObserver(() => {
     tell();
-    state.scheme = ideScheme();
+    if (state.mode === "auto") state.scheme = ideScheme();
     render();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   render();

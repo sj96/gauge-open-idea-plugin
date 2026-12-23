@@ -1179,7 +1179,7 @@ async function settingsScene(s) {
     await s.clickAt(item[0], item[1]);
     const inDialog = (work) => inPage(s, "colours", work);
     const seen = () =>
-      s.run("const c = (e) => e && getComputedStyle(e).color; const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { scheme: [...document.querySelectorAll('.seg')].map((x) => [x.innerText.trim(), x.classList.contains('on')]), parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.name').innerText, !!p.querySelector('.own')]), on: document.querySelector('.part.on')?.dataset.part, title: document.querySelector('.props h2').innerText, inherit: document.querySelector('#inherit').checked, inherits: document.querySelector('.check b').innerText, locked: document.querySelector('#colour').disabled && document.querySelector('#hex').disabled, hex: document.querySelector('#hex').value, heading: c(document.querySelector('.tok[data-part=specHeading]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), list: box('.list'), props: box('.props'), code: box('.code'), paper: getComputedStyle(document.querySelector('.code')).backgroundColor, lines: document.querySelectorAll('.code .line').length };");
+      s.run("const c = (e) => e && getComputedStyle(e).color; const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { scheme: [...document.querySelectorAll('.seg')].map((x) => [x.innerText.trim(), x.classList.contains('on')]), says: document.querySelector('.scheme .hint').innerText, parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.name').innerText, !!p.querySelector('.own')]), on: document.querySelector('.part.on')?.dataset.part, title: document.querySelector('.props h2').innerText, inherit: document.querySelector('#inherit').checked, inherits: document.querySelector('.check b').innerText, locked: document.querySelector('#colour').disabled && document.querySelector('#hex').disabled, hex: document.querySelector('#hex').value, heading: c(document.querySelector('.tok[data-part=specHeading]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), list: box('.list'), props: box('.props'), code: box('.code'), paper: getComputedStyle(document.querySelector('.code')).backgroundColor, lines: document.querySelectorAll('.code .line').length };");
     const first = await inDialog(async () => {
       await s.wait(".part", null, 20000);
       await sleep(600);
@@ -1190,7 +1190,7 @@ async function settingsScene(s) {
       "Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.",
       [
         ["The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both", first.list[2] <= first.props[0] && first.code[1] >= first.list[3] && first.code[1] >= first.props[3] && first.lines === 13, JSON.stringify([first.list, first.props, first.code])],
-        ["The scheme on top is the one the IDE is using (Light here)", JSON.stringify(first.scheme) === JSON.stringify([["Light (in use)", true], ["Dark", false]]), JSON.stringify(first.scheme)],
+        ["The scheme on top is Auto, which follows the IDE's theme (Light now); Light and Dark can be fixed instead", JSON.stringify(first.scheme) === JSON.stringify([["Auto — IDE theme (Light now)", true], ["Light", false], ["Dark", false]]) && /follows the IDE's theme/.test(first.says), JSON.stringify([first.scheme, first.says])],
         ["The 10 elements of a file are listed; none has a colour of its own", first.parts.length === 10 && first.parts.every((p) => !p[2]), JSON.stringify(first.parts)],
         ["The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked", first.on === "specHeading" && first.inherit && first.inherits === "Annotation" && first.locked && first.hex === "#9e880d", `${first.inherits} ${first.locked} ${first.hex}`],
       ],
@@ -1249,21 +1249,23 @@ async function settingsScene(s) {
       await s.wait(".part", null, 20000);
       await sleep(500);
       const kept = await seen();
-      await s.click(".seg[data-scheme=dark]");
-      await sleep(500);
+      await s.click(".seg[data-mode=dark]");
+      await sleep(700);
       const dark = await seen();
-      await s.click(".seg[data-scheme=light]");
-      await sleep(300);
+      await s.click(".seg[data-mode=auto]");
+      await sleep(700);
+      const auto = await seen();
       await s.clickText("Reset all to the IDE's colours", "button");
       await sleep(900);
-      return { kept, dark, reset: await seen() };
+      return { kept, dark, auto, reset: await seen() };
     });
     await step(
       s,
-      "Run **Gauge: Syntax Colours…** from Find Action; look at the **Dark** scheme; back on Light press **Reset all to the IDE's colours**.",
+      "Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**.",
       [
         ["The colour was kept: Specification heading is #d00000 when the dialog opens again", !again.kept.inherit && again.kept.hex === "#d00000" && again.kept.heading === "rgb(208, 0, 0)", JSON.stringify([again.kept.inherit, again.kept.hex])],
-        ["A colour is for one scheme: in Dark the heading still inherits the IDE's, and the preview is the dark editor", again.dark.inherit && again.dark.hex === "#b3ae60" && again.dark.paper !== again.kept.paper, JSON.stringify([again.dark.inherit, again.dark.hex, again.dark.paper])],
+        ["A colour is for one scheme: with Dark the heading still inherits the IDE's, the preview is the dark editor, and the dialog says the editor always uses Dark", again.dark.inherit && again.dark.hex === "#b3ae60" && again.dark.paper !== again.kept.paper && /always uses the Dark/.test(again.dark.says), JSON.stringify([again.dark.inherit, again.dark.hex, again.dark.paper, again.dark.says])],
+        ["Back on Auto the colours of the IDE's theme (Light) are shown again", again.auto.scheme[0][1] && again.auto.hex === "#d00000" && again.auto.paper === again.kept.paper, JSON.stringify([again.auto.scheme, again.auto.hex])],
         ["After the reset every element inherits again and the preview has the IDE's colours", again.reset.inherit && again.reset.parts.every((p) => !p[2]) && again.reset.heading === first.heading, JSON.stringify([again.reset.inherit, again.reset.heading])],
       ],
       "colours-dialog-reset",
