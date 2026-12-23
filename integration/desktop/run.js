@@ -1142,7 +1142,7 @@ async function settingsScene(s) {
           "Press **Open Settings…** on that page and tick **Enable mind map**.",
           [
             ["The IDE's Settings window opens at Plugins › Gauge › General", /Plugins\s*›?\s*Gauge\s*›?\s*General/.test(where.replace(/\n/g, " ")), where.slice(0, 300)],
-            ["Gauge has three pages in the tree of Settings: General, Run Defaults, Syntax Colours", ["General", "Run Defaults", "Syntax Colours"].every((p) => where.includes(p)), where.slice(0, 400)],
+            ["Gauge has two pages in the tree of Settings: General, Run Defaults", ["General", "Run Defaults"].every((p) => where.includes(p)), where.slice(0, 400)],
             ["The page is short, what is set most first: Gauge home, Enable mind map", /Gauge home \(GAUGE_HOME\)[\s\S]{0,400}Enable mind map/.test(where) && groups.join("|") === "General|Editor", `${groups.join(" | ")} ${where.slice(0, 300)}`],
           ],
           "settings-mind-map-box",
@@ -1164,63 +1164,97 @@ async function settingsScene(s) {
     );
     await closePane(s, "mindmap");
 
-    // The colours of the editor: a page of its own.
+    // The colours of the editor: a dialog of two columns, opened from the editor's menu.
     const tint = () => s.run("const of = (t) => { for (const e of document.querySelectorAll('.cm-content .cm-line span')) if (e.childElementCount === 0 && e.textContent.trim() === t) return getComputedStyle(e).color; return null; }; return [of('Login'), of('A customer signs in'), of('\"Binh\"')];");
     await openFile(s, ["specs", "account"], "login.spec");
     await s.wait("button.cm-plugin-gutter-action", null, 30000);
     await sleep(1500);
     const auto = await tint();
-    const main = await s.cmd("GET", "/window");
-    await s.run('import("/src/features/plugins/settings.tsx").then((m) => m.openPluginSettings(arguments[0], "colours", false));', PLUGIN);
-    await until("the settings window", async () => (await s.windows()).length > 1, 20000);
-    await s.window((await s.windows()).find((handle) => handle !== main));
-    await s.wait("body", "Specification heading", 30000);
-    await sleep(800);
-    const page2 = await body(s);
-    const heads = await s.run("return [...document.querySelectorAll('h3')].map((h) => h.innerText.trim());");
-    const autos = await s.run("return [...document.querySelectorAll('[aria-haspopup=listbox]')].map((b) => b.innerText.trim());");
+    const line = await s.run("const l = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.startsWith('* ')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 260), Math.round(r.top + r.height / 2)];");
+    await s.clickAt(line[0], line[1], { button: 2 });
+    await s.wait("[role=menu]", "Gauge", 10000);
+    await s.clickText("Gauge", "[role=menuitem]");
+    await s.wait("body", "Syntax Colours…", 10000);
+    const item = await s.run("const m = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Syntax Colours…$/.test(e.innerText.trim())); if (!m) return [...document.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.trim()).join(' | '); const r = m.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), m.innerText.trim()];");
+    if (!Array.isArray(item)) throw new Error(`no Syntax Colours… in the menu: ${item}`);
+    await s.clickAt(item[0], item[1]);
+    const inDialog = (work) => inPage(s, "colours", work);
+    const seen = () =>
+      s.run("const c = (e) => e && getComputedStyle(e).color; return { parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.now').innerText]), on: document.querySelector('.part.on')?.dataset.part, chips: [...document.querySelectorAll('.chip')].map((x) => x.innerText.trim()), heading: c(document.querySelector('.tok[data-part=specHeading]')), text: c(document.querySelector('.tok[data-part=textParameter]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), columns: [document.querySelector('.left').getBoundingClientRect().width, document.querySelector('.right').getBoundingClientRect().width].map(Math.round), lines: document.querySelectorAll('.code .line').length };");
+    const first = await inDialog(async () => {
+      await s.wait(".part", null, 20000);
+      await sleep(600);
+      return seen();
+    });
     await step(
       s,
-      "Open **Settings › Plugins › Gauge › Syntax Colours**.",
+      "Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.",
       [
-        ["The parts of a file are named with an example each, in groups: Headings, Steps, Tables, tags and comments", heads.join("|") === "Headings|Steps|Tables, tags and comments" && /# Checkout/.test(page2) && /<user>/.test(page2), `${heads.join(" | ")} ${page2.slice(0, 300)}`],
-        ["Every part is on Auto as installed (10 of them)", autos.length === 10 && autos.every((a) => a === "Auto"), autos.join(" ")],
-        ["The page says the colours are those of the IDE's editor scheme, follow the light or dark theme, and show in an open file from the next edit", /editor scheme/.test(page2) && /light or dark/.test(page2) && /next edit/.test(page2), ""],
+        ["A dialog opens with two columns: the parts of a file on the left, a preview on the right", first.columns.every((w) => w > 250) && first.lines === 13, JSON.stringify(first.columns)],
+        ["The 10 parts are listed in a writer's words, every one on Auto", first.parts.length === 10 && first.parts.every((p) => /^Auto · /.test(p[1])), JSON.stringify(first.parts)],
+        ["The first part is chosen: its colours to choose from are under it, and it is marked in the preview", first.on === "specHeading" && first.chips.length === 12 && first.chips[0] === "Auto (Annotation)" && first.hit.join("") === "# Checkout", `${first.chips.join(" | ")} ${JSON.stringify(first.hit)}`],
       ],
-      "settings-colours",
+      "colours-dialog",
     );
-    await s.click("[aria-haspopup=listbox]");
-    await sleep(600);
-    const offered = await s.run("return [...document.querySelectorAll('[role=option]')].map((o) => o.innerText.trim());");
-    await s.clickText("String", "[role=option]");
-    await sleep(600);
+    const picked = await inDialog(async () => {
+      // A part chosen in the preview, then its colour.
+      await s.click(".tok[data-part=textParameter]");
+      await sleep(400);
+      const byPreview = (await seen()).on;
+      await s.click(".part[data-part=specHeading]");
+      await sleep(300);
+      await s.click(".chip[data-choice=String]");
+      await sleep(900);
+      return { byPreview, ...(await seen()) };
+    });
     await step(
       s,
-      "Open the list of **Specification heading** and choose **String**.",
-      [["The list offers Auto and the colours of the editor scheme by name", ["Auto", "Keyword", "String", "Comment", "Number", "Plain text"].every((o) => offered.includes(o)), offered.join(" ")]],
-      "settings-colours-chosen",
+      "Click `\"1200\"` in the preview, then **Specification heading** in the list and the colour **String**.",
+      [
+        ["A click in the preview chooses that part in the list (Text parameter)", picked.byPreview === "textParameter", picked.byPreview],
+        ["The preview shows it at once: the heading has the colour of the text parameter", picked.heading === picked.text && picked.heading !== first.heading && picked.scenario === first.scenario, JSON.stringify([first.heading, picked.heading, picked.text])],
+        ["The list says String for that part, and the others stay on Auto", picked.parts[0][1] === "String" && picked.parts.slice(1).every((p) => /^Auto · /.test(p[1])), JSON.stringify(picked.parts.slice(0, 3))],
+      ],
+      "colours-dialog-chosen",
     );
-    await s.clickText("OK", "button");
-    await sleep(1500);
-    if ((await s.windows()).length > 1) await s.cmd("DELETE", "/window").catch(() => {});
-    await s.window(main);
-    await sleep(1500);
-    const open1 = await tint();
-    // Typed in: the editor asks for the colours again.
+    await s.keys(KEY.escape ?? "\uE00C");
+    await sleep(800);
+    if ((await count(s, "iframe[src*='web/colours']")) > 0) await s.click("[role=dialog] button[aria-label='Close'], [role=dialog] button[title='Close']").catch(() => {});
+    await sleep(800);
     await s.click(".cm-content");
     await s.keys(`${KEY.end} `);
     await sleep(1500);
     const typed1 = await tint();
     await step(
       s,
-      "Press **OK** and go on in `login.spec`, which was open (a space is typed).",
+      "Close the dialog and go on in `login.spec` (a space is typed).",
       [
-        ["Before, the heading of the specification had a colour of its own", auto[0] && auto[0] !== auto[2] && auto[0] !== auto[1], JSON.stringify(auto)],
-        ["Now it has the colour of a text parameter (a string of the scheme); the heading of the scenario is as before", typed1[0] === typed1[2] && typed1[1] === auto[1], `right after OK ${JSON.stringify(open1)}, after typing ${JSON.stringify(typed1)}`],
+        ["Before, the heading of the specification had a colour of its own in the editor", auto[0] && auto[0] !== auto[2] && auto[0] !== auto[1], JSON.stringify(auto)],
+        ["Now it has the colour of a text parameter there too; the heading of the scenario is as before", typed1[0] === typed1[2] && typed1[1] === auto[1], JSON.stringify(typed1)],
+        ["The editor and the preview of the dialog agree on that colour (the default scheme is in use here)", typed1[0] === picked.heading, `${typed1[0]} ${picked.heading}`],
       ],
-      "settings-colours-editor",
+      "colours-editor",
     );
-    console.log(`  (colours right after OK, before a key: ${JSON.stringify(open1)}; auto: ${JSON.stringify(auto)})`);
+    await action(s, `plugin.${PLUGIN}.colours`);
+    const again = await inDialog(async () => {
+      await s.wait(".part", null, 20000);
+      await sleep(500);
+      const kept = await seen();
+      await s.clickText("Reset all to Auto", "button");
+      await sleep(900);
+      return { kept, reset: await seen() };
+    });
+    await step(
+      s,
+      "Run **Gauge: Syntax Colours…** from Find Action, then press **Reset all to Auto**.",
+      [
+        ["The choice was kept: Specification heading is on String when the dialog opens again", again.kept.parts[0][1] === "String", JSON.stringify(again.kept.parts[0])],
+        ["After the reset every part is on Auto and the preview has the first colours again", again.reset.parts.every((p) => /^Auto · /.test(p[1])) && again.reset.heading === first.heading, JSON.stringify(again.reset.parts[0])],
+      ],
+      "colours-dialog-reset",
+    );
+    await s.keys(KEY.escape ?? "\uE00C");
+    await sleep(800);
     fs.cpSync(path.join(REPO, "integration", "gauge", "project", "specs"), path.join(PROJECT, "specs"), { recursive: true });
 
     await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);

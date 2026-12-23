@@ -1,0 +1,242 @@
+:root {
+  --bg: var(--openidea-bg, #ffffff);
+  --bg-elevated: var(--openidea-bg-elevated, #f5f6f8);
+  --bg-hover: var(--openidea-bg-hover, #eceef2);
+  --bg-selected: var(--openidea-bg-selected, #dbe7ff);
+  --bg-input: var(--openidea-bg-input, #ffffff);
+  --fg: var(--openidea-fg, #25282d);
+  --fg-muted: var(--openidea-fg-muted, #747a85);
+  --border: var(--openidea-border, #d9dce2);
+  --accent: var(--openidea-accent, #3574f0);
+  --font-ui: var(--openidea-font-ui, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --font-mono: var(--openidea-font-mono, ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace);
+  --font-size: var(--openidea-font-size, 13px);
+  /* The IDE's default light editor scheme (its --syn-* colours). */
+  --k-plain: #080808;
+  --k-keyword: #0033b3;
+  --k-string: #067d17;
+  --k-number: #1750eb;
+  --k-constant: #871094;
+  --k-comment: #8c8c8c;
+  --k-function: #00627a;
+  --k-annotation: #9e880d;
+  --k-property: #871094;
+  --k-tag: #0033b3;
+  --k-builtin: #000080;
+  --comment-style: italic;
+}
+:root[data-theme="dark"] {
+  --bg: var(--openidea-bg, #1e1f22);
+  --bg-elevated: var(--openidea-bg-elevated, #2b2d30);
+  --bg-hover: var(--openidea-bg-hover, #33363b);
+  --bg-selected: var(--openidea-bg-selected, #2e436e);
+  --bg-input: var(--openidea-bg-input, #2b2d30);
+  --fg: var(--openidea-fg, #ced0d6);
+  --fg-muted: var(--openidea-fg-muted, #8c919b);
+  --border: var(--openidea-border, #3c3f45);
+  /* The IDE's default dark editor scheme. */
+  --k-plain: #bcbec4;
+  --k-keyword: #cf8e6d;
+  --k-string: #6aab73;
+  --k-number: #2aacb8;
+  --k-constant: #c77dbb;
+  --k-comment: #7a7e85;
+  --k-function: #56a8f5;
+  --k-annotation: #b3ae60;
+  --k-property: #c77dbb;
+  --k-tag: #d5b778;
+  --k-builtin: #8888c6;
+  --comment-style: normal;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--font-size) / 1.45 var(--font-ui);
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--openidea-focus-ring, var(--accent));
+  outline-offset: -2px;
+}
+.empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+.page {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(300px, 42%) 1fr;
+}
+section {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.left {
+  border-right: 1px solid var(--border);
+}
+.head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-muted);
+}
+.head b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.list {
+  flex: 1;
+  overflow: auto;
+  padding: 6px;
+}
+.part {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.part:hover {
+  background: var(--bg-hover);
+}
+.part.on {
+  background: var(--bg-selected);
+}
+.name code {
+  margin-left: 8px;
+  font: 12px var(--font-mono);
+  color: var(--fg-muted);
+}
+.now {
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.now.own {
+  color: var(--fg);
+  font-weight: 600;
+}
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 8px 12px 32px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+.chip:hover {
+  background: var(--bg-hover);
+}
+.chip.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+.btn {
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.muted,
+.note {
+  color: var(--fg-muted);
+}
+.code {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 0;
+  font: 13px / 1.7 var(--font-mono);
+  color: var(--k-plain);
+  white-space: pre;
+}
+.line {
+  padding-right: 16px;
+}
+.no {
+  display: inline-block;
+  width: 40px;
+  padding-right: 12px;
+  text-align: right;
+  color: var(--fg-muted);
+  user-select: none;
+}
+.tok {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.tok.hit {
+  background: var(--bg-selected);
+  box-shadow: 0 0 0 2px var(--bg-selected);
+}
+.note {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.k-plain { color: var(--k-plain); }
+.k-keyword { color: var(--k-keyword); }
+.k-string { color: var(--k-string); }
+.k-number { color: var(--k-number); }
+.k-constant { color: var(--k-constant); font-style: italic; }
+.k-comment { color: var(--k-comment); font-style: var(--comment-style); }
+.k-function { color: var(--k-function); }
+.k-annotation { color: var(--k-annotation); }
+.k-property { color: var(--k-property); }
+.k-tag { color: var(--k-tag); }
+.k-builtin { color: var(--k-builtin); }
+.dot.k-constant,
+.dot.k-comment { font-style: normal; }

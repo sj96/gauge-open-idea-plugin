@@ -43,6 +43,8 @@ pub const PANEL_VIEW: &str = "preview-panel";
 pub const MINDMAP_VIEW: &str = "mindmap";
 /// Where the theme of the mind map is kept between sessions.
 const MINDMAP_LOOK: &str = "mindmap.look";
+/// The colours of the editor, part by part: a dialog (`web/colours`).
+pub const COLOURS_VIEW: &str = "colours";
 /// The form of Gauge's run configurations in Run › Edit Configurations…
 pub const RUN_VIEW: &str = "run-config";
 /// The icon of a specification in the tree: the one its file has everywhere in the IDE.
@@ -1281,6 +1283,7 @@ impl Gauge {
                         }
                         self.preview_model(view == PANEL_VIEW, ctx)?
                     }
+                    COLOURS_VIEW => colours_model(),
                     // Turned off in the settings: the map is not made, and the page says so.
                     _ if !mind_map_on() => {
                         json!({ "error": mind_map_off(), "settings": tr("Open Settings…", "Mở Settings…") })
@@ -1301,6 +1304,14 @@ impl Gauge {
                     host::post_view_message(view, &reply.to_string())?;
                 }
                 Ok(())
+            }
+            // Gauge Syntax Colours: a colour chosen for a part, or all of them back to Auto.
+            "set" | "reset" if view == COLOURS_VIEW => {
+                let part = message["part"].as_str().filter(|_| op == "set");
+                syntax::choose(part, message["choice"].as_str().unwrap_or_default())?;
+                let mut reply = colours_model();
+                reply["op"] = json!("data");
+                host::post_view_message(view, &reply.to_string())
             }
             // The button of the map that is turned off: Settings at the plugin's page.
             "settings" if view == MINDMAP_VIEW => host::open_settings(Some("general")),
@@ -1380,6 +1391,25 @@ impl libs::Tree for ProjectTree<'_> {
 }
 
 /// Whether the mind map is on in the settings.
+/// What the page Gauge Syntax Colours shows: the parts with what is chosen for each, the
+/// colours to choose from, and the example in pieces.
+fn colours_model() -> Value {
+    let kept = syntax::choices();
+    let name_of = |choice: &str| syntax::CHOICES.iter().find(|c| c.0 == choice).map_or("plain", |c| c.2);
+    let parts: Vec<Value> = syntax::PARTS
+        .iter()
+        .map(|(id, title, example, auto)| {
+            let choice = kept.get(*id).map_or("Auto", String::as_str);
+            json!({
+                "id": id, "title": title, "example": example, "auto": auto, "autoKind": name_of(auto),
+                "choice": choice, "kind": name_of(if choice == "Auto" { auto } else { choice }),
+            })
+        })
+        .collect();
+    let choices: Vec<Value> = syntax::CHOICES.iter().map(|c| json!({ "name": c.0, "kind": c.2 })).collect();
+    json!({ "parts": parts, "choices": choices, "sample": syntax::sample() })
+}
+
 fn mind_map_on() -> bool {
     host::setting_bool("mindMap").unwrap_or(false)
 }
@@ -1573,6 +1603,7 @@ impl Plugin for Gauge {
             "find-usages" | "usages-at" => self.find_usages(&Self::place(ctx, arg)?),
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
+            "colours" => host::reveal_view(COLOURS_VIEW).map(|()| None),
             "mindmap" if !mind_map_on() => Ok(Some(mind_map_off().to_owned())),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "preview" => {
@@ -1696,7 +1727,6 @@ impl Plugin for Gauge {
                 // The mind map turned on or off, another home for Gauge: the views and
                 // the run configurations are made again.
                 Event::Other { kind, .. } if kind == "settings-changed" => {
-                    syntax::forget_colours();
                     self.cache = None;
                     refresh = true;
                 }
@@ -2125,7 +2155,7 @@ impl RunConfigurationCompletion for Gauge {
 
 impl Views for Gauge {
     fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW) {
             // Shown by a page of the package; nothing is rendered here.
             return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
         }
@@ -2310,7 +2340,7 @@ impl Views for Gauge {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW) {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
                 _ => Ok(()),
@@ -3337,6 +3367,42 @@ mod tests {
         assert_eq!(host.configuration_runs()[1].2, ["--tags", "smoke | fast"]);
         plugin.run_command("mindmap", &host.invocation(), None).unwrap();
         assert_eq!(host.revealed_views(), [MINDMAP_VIEW]);
+    }
+
+    /// Gauge Syntax Colours: the page gets the parts, the colours and the example; a colour
+    /// chosen there is kept and comes back with the next answer; Reset forgets them all.
+    #[test]
+    fn the_page_of_the_colours_chooses_and_resets() {
+        let (host, mut plugin) = project();
+        syntax::forget_colours();
+        plugin.run_command("colours", &host.invocation(), None).unwrap();
+        assert_eq!(host.revealed_views(), [COLOURS_VIEW]);
+        let say = |plugin: &mut Gauge, text: &str| {
+            plugin.handle(COLOURS_VIEW, ViewEvent::Message(text.to_owned()), &host.invocation()).unwrap();
+            posted(&host, COLOURS_VIEW)
+        };
+        let first = say(&mut plugin, r#"{"op":"load","id":"c"}"#);
+        assert_eq!(
+            (first["parts"].as_array().map(Vec::len), first["choices"].as_array().map(Vec::len)),
+            (Some(10), Some(11))
+        );
+        assert_eq!(first["parts"][0]["choice"], "Auto");
+        assert_eq!(
+            (&first["parts"][0]["kind"], &first["sample"][0][1][1]),
+            (&json!("annotation"), &json!("specHeading"))
+        );
+        let chosen = say(&mut plugin, r#"{"op":"set","part":"specHeading","choice":"String"}"#);
+        assert_eq!((&chosen["parts"][0]["choice"], &chosen["parts"][0]["kind"]), (&json!("String"), &json!("string")));
+        assert_eq!(
+            plugin.highlights("gauge", "# Login\n").first().map(|t| t.kind),
+            Some(openidea_plugin::syntax::Highlight::String)
+        );
+        let reset = say(&mut plugin, r#"{"op":"reset"}"#);
+        assert_eq!(reset["parts"][0]["choice"], "Auto");
+        assert_eq!(
+            plugin.highlights("gauge", "# Login\n").first().map(|t| t.kind),
+            Some(openidea_plugin::syntax::Highlight::Macro)
+        );
     }
 
     /// The mind map is a setting, off until the user turns it on: off, the map is not made —

@@ -89,9 +89,10 @@ openidea-plugin link .
 
 ## Settings
 
-**Settings › Plugins › Gauge** has three pages: General (Gauge home, the mind map, asking the runner for its steps, lenses, formatting), Run Defaults (with parallel runs and retries) and Syntax Colours. The run defaults are what Gauge's run configurations start with; a configuration edited in Run › Edit Configurations… keeps its own options.
+**Settings › Plugins › Gauge** has two pages: General (Gauge home, the mind map, asking the runner for its steps, lenses, formatting) and Run Defaults (with parallel runs and retries).
 
-- **Syntax Colours** (a page of its own): for each part of a specification or concept (headings, step bullet, parameters, tags, tables, comments) which colour of the IDE's editor scheme it has. Auto, the default, is the plugin's choice; every colour is the scheme's own, so it follows the light or dark theme. An open file shows a change from the next edit.
+**Syntax colours** are chosen in a dialog of their own: right-click in a specification or concept › **Gauge › Syntax Colours…** (or Find Action). Left, the parts of a file (headings, step bullet, parameters, tags, tables, comments); choose a part there or by clicking it in the preview on the right, then one of the colours of the IDE's editor scheme (Keyword, String, Comment…). Auto, the default, is the plugin's choice. The preview follows at once and choices are saved as they are made; an open file shows a change from its next edit. The colours are the scheme's own, so they follow the light or dark theme; the preview draws the default light or dark scheme. The run defaults are what Gauge's run configurations start with; a configuration edited in Run › Edit Configurations… keeps its own options.
+
 - **Gauge home (GAUGE_HOME)**: the folder where Gauge keeps its plugins and configuration, given to every `gauge` the plugin starts (runs, debug, validate, format, terminals, the runner asked for its steps). Empty: Gauge's default. Not used when the IDE was itself started with `GAUGE_HOME` (it allows no second one): that one counts. A run configuration changed in Run › Edit Configurations… keeps its own environment: add `GAUGE_HOME` there.
 - **Enable mind map**: off as installed. (The tool window of the map has a button that opens this page.) Tick it to use the Gauge Mind Map: the map is drawn at once, no restart, and the Gauge tool window gets its Mind Map button. Off, the map is not made; its tool window says where to turn it on. (The IDE keeps the tool window's button in the side bar: a plugin cannot take it away.)
 

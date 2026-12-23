@@ -15,8 +15,7 @@ pub fn parse(language: &str, text: &str, options: Options) -> Document {
     Document::parse(kind_of_language(language), text, options, &NoFiles)
 }
 
-/// The colours of the parts of a file, as the user chose them in Settings › Plugins ›
-/// Gauge › Syntax Colours. Every choice is a kind of the IDE's editor scheme, so the colour
+/// The colours of the parts of a file, as the user chose them in Gauge Syntax Colours. Every choice is a kind of the IDE's editor scheme, so the colour
 /// itself is the scheme's and follows the light or dark theme; Auto is the plugin's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colours {
@@ -53,26 +52,60 @@ impl Default for Colours {
     }
 }
 
-/// The kind a choice of the settings page names; nothing for Auto or an unknown word.
-fn chosen(key: &str) -> Option<Highlight> {
-    Some(match openidea_plugin::host::setting_string(key)?.as_str() {
-        "Keyword" => Highlight::Keyword,
-        "Function" => Highlight::Function,
-        "Macro" => Highlight::Macro,
-        "String" => Highlight::String,
-        "String (special)" => Highlight::StringSpecial,
-        "Number" => Highlight::Number,
-        "Constant" => Highlight::Constant,
-        "Comment" => Highlight::Comment,
-        "Property" => Highlight::Property,
-        "Attribute" => Highlight::Attribute,
-        "Tag" => Highlight::Tag,
-        "Built-in" => Highlight::Builtin,
-        "Label" => Highlight::Label,
-        "Type" => Highlight::Type,
-        "Plain text" => Highlight::Variable,
-        _ => return None,
-    })
+/// The parts of a file a colour is chosen for: the name it is kept under, what the user
+/// reads, an example, and the name of the plugin's own choice (Auto).
+pub const PARTS: [(&str, &str, &str, &str); 10] = [
+    ("specHeading", "Specification heading", "# Checkout", "Annotation"),
+    ("scenarioHeading", "Scenario and concept headings", "## Pay with a card", "Function"),
+    ("stepMark", "Step bullet and keywords", "*  tags:  table:", "Keyword"),
+    ("textParameter", "Text parameter", "\"1200\"", "String"),
+    ("dynamicParameter", "Dynamic parameter", "<user>", "Property"),
+    ("fileParameter", "File and table parameter", "<file:card.txt>", "Built-in"),
+    ("tag", "Tags", "smoke, payment", "Tag"),
+    ("tableHeader", "Table header", "| user | total |", "Annotation"),
+    ("tableBorder", "Table borders", "|---|", "Plain text"),
+    ("comment", "Comments", "free text", "Comment"),
+];
+
+/// The colours to choose from, by the names of the IDE's editor scheme, with the kind the
+/// editor is given and the name the page of the colours draws it by.
+pub const CHOICES: [(&str, Highlight, &str); 11] = [
+    ("Keyword", Highlight::Keyword, "keyword"),
+    ("Function", Highlight::Function, "function"),
+    ("Annotation", Highlight::Macro, "annotation"),
+    ("String", Highlight::String, "string"),
+    ("Number", Highlight::Number, "number"),
+    ("Constant", Highlight::Constant, "constant"),
+    ("Property", Highlight::Property, "property"),
+    ("Tag", Highlight::Tag, "tag"),
+    ("Built-in", Highlight::Builtin, "builtin"),
+    ("Comment", Highlight::Comment, "comment"),
+    ("Plain text", Highlight::Variable, "plain"),
+];
+
+/// Where the choices are kept (the plugin's storage): a JSON object, part to choice.
+const STORED: &str = "syntax.colours";
+
+/// The choices as kept: only parts and colours that exist, nothing for Auto.
+pub fn choices() -> std::collections::BTreeMap<String, String> {
+    let kept = openidea_plugin::host::storage::get(STORED).ok().flatten().unwrap_or_default();
+    let kept: std::collections::BTreeMap<String, String> = serde_json::from_str(&kept).unwrap_or_default();
+    kept.into_iter()
+        .filter(|(part, choice)| PARTS.iter().any(|p| p.0 == part) && CHOICES.iter().any(|c| c.0 == choice))
+        .collect()
+}
+
+/// Keeps a choice for a part; Auto (or an unknown colour) forgets it. Nothing for all parts.
+pub fn choose(part: Option<&str>, choice: &str) -> Result<(), openidea_plugin::Error> {
+    let mut kept = choices();
+    match part {
+        None => kept.clear(),
+        Some(part) if !PARTS.iter().any(|p| p.0 == part) => return Ok(()),
+        Some(part) if CHOICES.iter().any(|c| c.0 == choice) => drop(kept.insert(part.to_owned(), choice.to_owned())),
+        Some(part) => drop(kept.remove(part)),
+    }
+    forget_colours();
+    openidea_plugin::host::storage::set(STORED, &serde_json::to_string(&kept).unwrap_or_default())
 }
 
 thread_local! {
@@ -80,7 +113,7 @@ thread_local! {
     static COLOURS: std::cell::Cell<Option<Colours>> = const { std::cell::Cell::new(None) };
 }
 
-/// The settings changed: the colours are read again.
+/// The choices changed: the colours are read again.
 pub fn forget_colours() {
     COLOURS.set(None);
 }
@@ -89,21 +122,78 @@ fn colours() -> Colours {
     if let Some(known) = COLOURS.get() {
         return known;
     }
+    let kept = choices();
+    let chosen = |part: &str| CHOICES.iter().find(|c| Some(c.0) == kept.get(part).map(String::as_str)).map(|c| c.1);
     let auto = Colours::default();
     let read = Colours {
-        spec: chosen("colourSpecHeading").unwrap_or(auto.spec),
-        scenario: chosen("colourScenarioHeading").unwrap_or(auto.scenario),
-        mark: chosen("colourStepMark").unwrap_or(auto.mark),
-        text: chosen("colourTextParameter").unwrap_or(auto.text),
-        dynamic: chosen("colourDynamicParameter").unwrap_or(auto.dynamic),
-        file: chosen("colourFileParameter").map_or(auto.file, |one| (one, one)),
-        tag: chosen("colourTag").unwrap_or(auto.tag),
-        table_header: chosen("colourTableHeader").unwrap_or(auto.table_header),
-        table_border: chosen("colourTableBorder").unwrap_or(auto.table_border),
-        comment: chosen("colourComment").unwrap_or(auto.comment),
+        spec: chosen("specHeading").unwrap_or(auto.spec),
+        scenario: chosen("scenarioHeading").unwrap_or(auto.scenario),
+        mark: chosen("stepMark").unwrap_or(auto.mark),
+        text: chosen("textParameter").unwrap_or(auto.text),
+        dynamic: chosen("dynamicParameter").unwrap_or(auto.dynamic),
+        file: chosen("fileParameter").map_or(auto.file, |one| (one, one)),
+        tag: chosen("tag").unwrap_or(auto.tag),
+        table_header: chosen("tableHeader").unwrap_or(auto.table_header),
+        table_border: chosen("tableBorder").unwrap_or(auto.table_border),
+        comment: chosen("comment").unwrap_or(auto.comment),
     };
     COLOURS.set(Some(read));
     read
+}
+
+/// The specification the page of the colours draws.
+pub const SAMPLE: &str = "# Checkout\ntags: smoke, payment\n\nA customer pays for what is in the cart.\n\n   | user | total |\n   |------|-------|\n   | An   | 1200  |\n\n## Pay with a card\n\n* Sign in as <user>\n* Pay \"1200\" with the card in <file:card.txt>\n";
+
+/// [`SAMPLE`] line by line, in pieces: the text, and the part it is coloured as (nothing
+/// for plain text). Found with the highlighter itself, every part given a kind of its own.
+pub fn sample() -> Vec<Vec<(String, Option<&'static str>)>> {
+    use Highlight as H;
+    let probe = Colours {
+        spec: H::Macro,
+        scenario: H::Function,
+        mark: H::Keyword,
+        text: H::String,
+        dynamic: H::Property,
+        file: (H::Builtin, H::Builtin),
+        tag: H::Tag,
+        table_header: H::Attribute,
+        table_border: H::Punctuation,
+        comment: H::Comment,
+    };
+    let kinds = [
+        H::Macro,
+        H::Function,
+        H::Keyword,
+        H::String,
+        H::Property,
+        H::Builtin,
+        H::Tag,
+        H::Attribute,
+        H::Punctuation,
+        H::Comment,
+    ];
+    let doc = parse("gauge", SAMPLE, Options::default());
+    let tokens = paint(&doc, SAMPLE, probe);
+    let index = LineIndex::new(SAMPLE);
+    let mut lines = Vec::new();
+    for line in 0..SAMPLE.lines().count() {
+        let span = index.line_span(line);
+        let (mut at, mut pieces) = (span.start, Vec::new());
+        for token in tokens.iter().filter(|t| t.range.start >= span.start && t.range.end <= span.end) {
+            if token.range.start > at {
+                pieces.push((SAMPLE[at..token.range.start].to_owned(), None));
+            }
+            let part = kinds.iter().position(|k| *k == token.kind).map(|i| PARTS[i].0);
+            pieces.push((SAMPLE[token.range.clone()].to_owned(), part));
+            at = token.range.end;
+        }
+        let rest = SAMPLE[at..span.end].trim_end_matches(['\n', '\r']);
+        if !rest.is_empty() {
+            pieces.push((rest.to_owned(), None));
+        }
+        lines.push(pieces);
+    }
+    lines
 }
 
 struct Painter<'a> {
@@ -168,8 +258,11 @@ fn heading_colour(colours: &Colours, role: Role) -> Highlight {
 }
 
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
+    paint(doc, text, colours())
+}
+
+fn paint(doc: &Document, text: &str, colours: Colours) -> Vec<Colored> {
     let index = LineIndex::new(text);
-    let colours = colours();
     let mut painter = Painter { text, out: Vec::new(), colours };
     let trimmed_line = |line: usize| {
         let span = index.line_span(line);
@@ -399,30 +492,45 @@ mod tests {
         assert_eq!(outline(&doc, text)[0].name_range, 0..9);
     }
 
-    /// Settings › Plugins › Gauge › Syntax Colours: a part of a file gets the kind of the
-    /// editor scheme the user chose for it; Auto and what is not chosen keep the plugin's.
+    /// Gauge Syntax Colours: a part of a file gets the kind of the editor scheme the user
+    /// chose for it; Auto and what is not chosen keep the plugin's. The choices are kept.
     #[test]
-    fn the_colours_of_the_settings_are_used() {
-        let host = openidea_plugin::mock::MockHost::install();
+    fn the_chosen_colours_are_used() {
+        let _host = openidea_plugin::mock::MockHost::install();
         forget_colours();
         let auto = coloured("gauge", SPEC);
-        host.set_setting("colourSpecHeading", "\"Number\"");
-        host.set_setting("colourTextParameter", "\"Comment\"");
-        host.set_setting("colourFileParameter", "\"Label\"");
-        host.set_setting("colourTag", "\"Auto\"");
-        // Read once: nothing changes until the settings are said to have changed.
-        assert_eq!(coloured("gauge", SPEC), auto);
-        forget_colours();
+        choose(Some("specHeading"), "Number").unwrap();
+        choose(Some("textParameter"), "Comment").unwrap();
+        choose(Some("fileParameter"), "Tag").unwrap();
+        choose(Some("nothing"), "Number").unwrap();
+        choose(Some("tag"), "No such colour").unwrap();
+        assert_eq!(choices().len(), 3);
         let got = coloured("gauge", SPEC);
         let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
         assert!(has("Login", Highlight::Number) && has("\"home\"", Highlight::Comment), "{got:?}");
-        assert!(has("<file:", Highlight::Label) && has("a.txt", Highlight::Label), "{got:?}");
+        assert!(has("<file:", Highlight::Tag) && has("a.txt", Highlight::Tag), "{got:?}");
         assert!(has("smoke", Highlight::Tag) && has("Signs in", Highlight::Function), "{got:?}");
-        host.set_setting("colourSpecHeading", "\"Auto\"");
-        host.set_setting("colourTextParameter", "\"Auto\"");
-        host.set_setting("colourFileParameter", "\"Auto\"");
-        forget_colours();
+        choose(Some("specHeading"), "Auto").unwrap();
+        assert_eq!(choices().len(), 2);
+        choose(None, "").unwrap();
+        assert!(choices().is_empty());
         assert_eq!(coloured("gauge", SPEC), auto);
+    }
+
+    /// The example of the page: every part is in it, and its pieces make the text again.
+    #[test]
+    fn the_example_has_every_part() {
+        let lines = sample();
+        let text: Vec<String> = lines.iter().map(|l| l.iter().map(|p| p.0.as_str()).collect()).collect();
+        assert_eq!(text.join("\n") + "\n", SAMPLE);
+        for part in PARTS {
+            assert!(lines.iter().flatten().any(|p| p.1 == Some(part.0)), "{}", part.0);
+        }
+        let of = |text: &str| lines.iter().flatten().find(|p| p.0 == text).and_then(|p| p.1);
+        assert_eq!(
+            (of("Checkout"), of("<user>"), of("\"1200\"")),
+            (Some("specHeading"), Some("dynamicParameter"), Some("textParameter"))
+        );
     }
 
     #[test]

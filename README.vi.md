@@ -89,9 +89,10 @@ openidea-plugin link .
 
 ## Thiết lập
 
-**Settings › Plugins › Gauge** có ba trang: General (Gauge home, mind map, hỏi runner danh sách step, lens, định dạng), Run Defaults (kèm chạy song song và thử lại) và Syntax Colours. Run defaults là giá trị ban đầu của các run configuration của Gauge; cấu hình đã sửa trong Run › Edit Configurations… giữ tuỳ chọn riêng.
+**Settings › Plugins › Gauge** có hai trang: General (Gauge home, mind map, hỏi runner danh sách step, lens, định dạng) và Run Defaults (kèm chạy song song và thử lại).
 
-- **Syntax Colours** (trang riêng): mỗi phần của specification hay concept (heading, dấu step, tham số, tag, bảng, comment) dùng màu nào trong bảng màu editor của IDE. Auto (mặc định) là lựa chọn của plugin; màu luôn là màu của bảng màu IDE nên tự theo theme sáng/tối. File đang mở nhận thay đổi từ lần sửa kế tiếp.
+**Màu syntax** chọn trong một hộp thoại riêng: chuột phải trong specification hoặc concept › **Gauge › Syntax Colours…** (hoặc Find Action). Bên trái là các phần của file (heading, dấu step, tham số, tag, bảng, comment); chọn một phần ở đó hoặc bấm vào nó trong preview bên phải, rồi chọn một màu trong bảng màu editor của IDE (Keyword, String, Comment…). Auto (mặc định) là lựa chọn của plugin. Preview đổi ngay và lựa chọn được lưu ngay; file đang mở nhận thay đổi từ lần sửa kế tiếp. Màu là màu của bảng màu IDE nên theo theme sáng/tối; preview vẽ bảng màu sáng/tối mặc định. Run defaults là giá trị ban đầu của các run configuration của Gauge; cấu hình đã sửa trong Run › Edit Configurations… giữ tuỳ chọn riêng.
+
 - **Gauge home (GAUGE_HOME)**: thư mục Gauge để plugin và cấu hình của nó, được đưa cho mọi lệnh `gauge` plugin khởi động (run, debug, validate, format, terminal, runner được hỏi step). Để trống: mặc định của Gauge. Không có tác dụng khi IDE được khởi động sẵn với `GAUGE_HOME` (IDE không cho biến thứ hai): giá trị của IDE được dùng. Run configuration đã sửa trong Run › Edit Configurations… giữ môi trường riêng: thêm `GAUGE_HOME` ở đó.
 - **Enable mind map**: mặc định tắt. (Tool window của map có nút mở thẳng trang này.) Bật lên để dùng Gauge Mind Map: map được vẽ ngay, không cần khởi động lại, và tool window Gauge có nút Mind Map. Khi tắt, plugin không dựng map; tool window của nó chỉ chỗ bật. (IDE vẫn giữ nút tool window ở thanh bên: plugin không gỡ được.)
 
