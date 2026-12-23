@@ -647,3 +647,20 @@ Cách vẽ trong editor và giới hạn của IDE (đã thử trong cửa sổ 
 - Trang Settings của plugin là biểu mẫu do IDE vẽ, không nhúng được preview, và nút trên đó không mở được hộp thoại khi Settings là cửa sổ riêng — vì vậy đây là hộp thoại, không phải tab trong Settings.
 
 Bằng chứng: desktop D25 (`colours-dialog`, `colours-dialog-chosen`, `colours-editor`, `colours-dialog-reset`, `colours-editor-reset`); unit `a_colour_of_the_user_marks_the_part`, `the_example_has_every_part`, `the_page_of_the_colours_gives_a_part_a_colour_and_resets`.
+
+## 35. Màu mặc định, hộp thoại và preview làm lại ("theme đang khá xấu")
+
+Chủ dự án xem ảnh và nói theme đang dùng khá xấu; hỏi lại thì cả ba phần: màu mặc định trong editor, giao diện hộp thoại, màu trong preview.
+
+**Màu mặc định.** Trước: heading của specification màu annotation (vàng ô-liu), dấu `*` và `tags:` màu keyword, tag màu tag (trùng keyword ở theme sáng), đầu bảng màu annotation — nhiều màu cạnh tranh, dấu câu nổi hơn chữ. Nay một file đọc như một tài liệu:
+- Heading của specification: Keyword (màu mạnh nhất của scheme); scenario/concept: Function.
+- Dữ liệu có màu: chữ trong ngoặc kép là String, `<tên>` là Property, đầu bảng cũng Property (vì chính nó cấp giá trị cho `<tên>`), tag là Annotation, tham số file là Built-in.
+- Thứ chỉ tạo cấu trúc (dấu `*`, `tags:`, `|` và đường kẻ bảng) dùng màu Punctuation — lặng, để chữ của step là thứ được đọc.
+- Comment: Comment.
+
+**Hộp thoại.** Hai cột: trái là danh sách Elements (ô màu, tên, bên phải ghi đang kế thừa màu nào của IDE hoặc mã màu riêng); phải là thẻ màu của thành phần đang chọn (Inherit, Foreground) và preview ngay dưới. Scheme là thanh chọn ba nấc phía trên. Bỏ các đoạn chú thích dài; mỗi vùng chỉ còn một dòng nhãn.
+
+**Preview.** Nền và màu chữ của editor trong scheme đang xem (sáng/tối mặc định của IDE), số dòng mờ như gutter, phông và giãn dòng của editor; comment nghiêng ở scheme sáng như IDE.
+
+Bằng chứng: `colours-dialog`, `colours-dialog-chosen`, `colours-editor-reset` (D25), và các cảnh màu của editor.
+

@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 123, 173, 279"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 629, 438, 308"
    }
   ]
  },
@@ -449,18 +449,22 @@
    },
    {
     "file": "86-colours-dialog-reset.png",
-    "did": "Run **Gauge: Syntax Colours…** from Find Action; look at the **Dark** scheme; back on Light press **Reset all to the IDE's colours**."
+    "did": "Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**."
    },
    {
     "file": "87-colours-editor-reset.png",
     "did": "Close the dialog and write on in `login.spec`."
    },
    {
-    "file": "88-settings-home.png",
+    "file": "88-colours-dark-ide.png",
+    "did": "In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened."
+   },
+   {
+    "file": "89-settings-home.png",
     "did": "Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
    },
    {
-    "file": "89-settings-home-of-the-ide.png",
+    "file": "90-settings-home-of-the-ide.png",
     "did": "The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**."
    }
   ]
@@ -469,15 +473,15 @@
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "90-zoom-100.png",
+    "file": "91-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "91-zoom-110.png",
+    "file": "92-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "92-zoom-changed.png",
+    "file": "93-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -486,27 +490,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "93-huge-project.png",
+    "file": "94-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "94-huge-project-folder.png",
+    "file": "95-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "95-huge-project-spec.png",
+    "file": "96-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "96-huge-project-file.png",
+    "file": "97-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "97-huge-project-map.png",
+    "file": "98-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "98-huge-project-again.png",
+    "file": "99-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -515,27 +519,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "99-mid-project.png",
+    "file": "100-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "100-mid-project-folder.png",
+    "file": "101-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "101-mid-project-spec.png",
+    "file": "102-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "102-mid-project-file.png",
+    "file": "103-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "103-mid-project-map.png",
+    "file": "104-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "104-mid-project-again.png",
+    "file": "105-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]

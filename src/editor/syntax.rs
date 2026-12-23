@@ -33,19 +33,21 @@ pub struct Colours {
 }
 
 impl Default for Colours {
-    /// Chosen for the IDE's own schemes: there `type`, `variable`, `operator` and
-    /// `punctuation` have the colour of plain text, so nothing that has to stand out is
-    /// given one of them.
+    /// A file reads as a document: the heading of the specification is the strongest
+    /// colour of the scheme (keyword), a scenario the next (function); what is data has a
+    /// colour (text in quotes as a string, `<name>` and the table header that feeds it as a
+    /// property, tags as annotations); what only structures the text (bullets, `tags:`,
+    /// table borders) has the colour of punctuation, so the words of a step are what is read.
     fn default() -> Self {
         Self {
-            spec: Highlight::Macro,
+            spec: Highlight::Keyword,
             scenario: Highlight::Function,
-            mark: Highlight::Keyword,
+            mark: Highlight::Punctuation,
             text: Highlight::String,
             dynamic: Highlight::Property,
             file: (Highlight::Builtin, Highlight::StringSpecial),
-            tag: Highlight::Tag,
-            table_header: Highlight::Attribute,
+            tag: Highlight::Macro,
+            table_header: Highlight::Property,
             table_border: Highlight::Punctuation,
             comment: Highlight::Comment,
         }
@@ -57,14 +59,14 @@ impl Default for Colours {
 /// default light and dark schemes of the IDE draw it with: the page of the colours shows
 /// those, the editor draws the scheme in use).
 pub const PARTS: [(&str, &str, &str, &str, &str); 10] = [
-    ("specHeading", "Specification heading", "Annotation", "#9e880d", "#b3ae60"),
-    ("scenarioHeading", "Scenario and concept heading", "Function declaration", "#00627a", "#56a8f5"),
-    ("stepMark", "Step bullet and keywords", "Keyword", "#0033b3", "#cf8e6d"),
+    ("specHeading", "Specification heading", "Keyword", "#0033b3", "#cf8e6d"),
+    ("scenarioHeading", "Scenario and concept heading", "Function", "#00627a", "#56a8f5"),
+    ("stepMark", "Step bullet and keywords", "Punctuation", "#080808", "#bcbec4"),
     ("textParameter", "Text parameter", "String", "#067d17", "#6aab73"),
     ("dynamicParameter", "Dynamic parameter", "Property", "#871094", "#c77dbb"),
     ("fileParameter", "File and table parameter", "Built-in", "#000080", "#8888c6"),
-    ("tag", "Tag", "Tag", "#0033b3", "#d5b778"),
-    ("tableHeader", "Table header", "Annotation", "#9e880d", "#b3ae60"),
+    ("tag", "Tag", "Annotation", "#9e880d", "#b3ae60"),
+    ("tableHeader", "Table header", "Property", "#871094", "#c77dbb"),
     ("tableBorder", "Table border", "Punctuation", "#080808", "#bcbec4"),
     ("comment", "Comment", "Comment", "#8c8c8c", "#7a7e85"),
 ];
@@ -601,7 +603,7 @@ mod tests {
         // Under the name of a specification, the colour of that name.
         let spec = coloured("gauge", "Login\n=====\n\nSigns in\n--------\n* step\n");
         assert!(
-            spec.contains(&("=====".to_owned(), Highlight::Macro))
+            spec.contains(&("=====".to_owned(), Highlight::Keyword))
                 && spec.contains(&("--------".to_owned(), Highlight::Function)),
             "{spec:?}"
         );
@@ -636,7 +638,7 @@ mod tests {
         let (light, dark) = (marks(false), marks(true));
         assert!(has(&light, "Login", "#aa0000") && has(&light, "smoke", "#0000cc"), "{light:?}");
         // (Login has a colour for light only: in dark, the IDE's default dark colour.)
-        assert!(has(&dark, "smoke", "#00bb00") && has(&dark, "Login", "#b3ae60"), "{dark:?}");
+        assert!(has(&dark, "smoke", "#00bb00") && has(&dark, "Login", "#cf8e6d"), "{dark:?}");
         assert!(light.iter().all(|m| !m.0.contains("Signs in")), "{light:?}");
         // No theme known yet: the kinds given to the editor are as before. With the theme,
         // the parts that have a colour in it are left to the decoration.
@@ -689,19 +691,21 @@ mod tests {
         let got = coloured("gauge", SPEC);
         let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
         // The name of the specification and its mark are one colour, those of a scenario another.
-        assert!(has("# ", Highlight::Macro) || has("#", Highlight::Macro), "{got:?}");
-        assert!(has("Login", Highlight::Macro));
+        assert!(has("# ", Highlight::Keyword) || has("#", Highlight::Keyword), "{got:?}");
+        assert!(has("Login", Highlight::Keyword));
         assert!(has("## ", Highlight::Function) || has("##", Highlight::Function), "{got:?}");
         assert!(has("Signs in", Highlight::Function));
-        assert!(has("smoke", Highlight::Tag) && has("auth", Highlight::Tag));
-        assert!(has("user", Highlight::Attribute));
+        // Tags read as annotations; the header of a table has the colour of the `<name>` it feeds.
+        assert!(has("smoke", Highlight::Macro) && has("auth", Highlight::Macro));
+        assert!(has("user", Highlight::Property));
         assert!(has("<p>", Highlight::Property));
-        assert!(has("*", Highlight::Keyword));
+        // What only structures the text is quiet.
+        assert!(has("*", Highlight::Punctuation) && has("tags: ", Highlight::Punctuation));
         assert!(has("\"home\"", Highlight::String));
         assert!(has("<user>", Highlight::Property));
         assert!(has("<file:", Highlight::Builtin) && has("a.txt", Highlight::StringSpecial));
         assert!(has("prose", Highlight::Comment));
-        assert!(has("___", Highlight::Keyword));
+        assert!(has("___", Highlight::Punctuation));
     }
 
     #[test]

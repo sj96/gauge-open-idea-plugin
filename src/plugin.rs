@@ -3483,7 +3483,7 @@ mod tests {
         assert_eq!(first["parts"].as_array().map(Vec::len), Some(10));
         assert_eq!(
             first["parts"][0],
-            json!({ "id": "specHeading", "title": "Specification heading", "inherits": "Annotation", "ide": { "light": "#9e880d", "dark": "#b3ae60" }, "own": { "light": null, "dark": null } })
+            json!({ "id": "specHeading", "title": "Specification heading", "inherits": "Keyword", "ide": { "light": "#0033b3", "dark": "#cf8e6d" }, "own": { "light": null, "dark": null } })
         );
         assert_eq!(first["sample"][0][1][1], "specHeading");
         let painted =
@@ -3494,7 +3494,7 @@ mod tests {
         // part as its default dark scheme does.
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"light","colour":"#0000aa"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": null }));
-        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#b3ae60"));
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#cf8e6d"));
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"dark","colour":"#ff8800"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": "#ff8800" }));
         let marks = painted();

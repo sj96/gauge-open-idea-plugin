@@ -133,7 +133,7 @@ id = "colours"
 title = "Gauge Syntax Colours"
 web = "web/colours/index.html"
 width = 900
-height = 730
+height = 700
 
 [[contributes.runConfigurations]]
 files = ["manifest.json"]

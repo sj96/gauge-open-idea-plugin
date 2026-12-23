@@ -25,7 +25,7 @@ async fn code_is_coloured_with_kinds_the_default_schemes_colour() {
         let at = text.find(needle).unwrap() as u32;
         tokens.iter().find(|t| t.start <= at && at < t.end).map(|t| t.kind.clone())
     };
-    assert_eq!(kind_of("Thanh toán đơn hàng").as_deref(), Some("macro"));
+    assert_eq!(kind_of("Thanh toán đơn hàng").as_deref(), Some("keyword"));
     assert_eq!(kind_of("Áp dụng ưu đãi").as_deref(), Some("function"));
     assert_eq!(kind_of("<email>").as_deref(), Some("property"));
     assert_eq!(kind_of("customers.csv").as_deref(), Some("string-special"));

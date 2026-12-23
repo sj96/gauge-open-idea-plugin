@@ -49,7 +49,7 @@
 
     const now = ideScheme() === "dark" ? "Dark" : "Light";
     const modes = [
-      ["auto", `Auto — IDE theme (${now} now)`],
+      ["auto", `Auto · IDE theme (${now})`],
       ["light", "Light"],
       ["dark", "Dark"],
     ];
@@ -62,31 +62,37 @@
     const scheme = h(
       "div",
       { class: "scheme" },
-      h("span", { class: "label" }, "Scheme:"),
-      modes.map(([mode, title]) =>
-        h("button", { class: `seg${state.mode === mode ? " on" : ""}`, "data-mode": mode, "aria-pressed": String(state.mode === mode), onclick: () => pick(mode) }, title),
+      h("span", { class: "label" }, "Scheme"),
+      h(
+        "span",
+        { class: "segs" },
+        modes.map(([mode, title]) =>
+          h("button", { class: `seg${state.mode === mode ? " on" : ""}`, "data-mode": mode, "aria-pressed": String(state.mode === mode), onclick: () => pick(mode) }, title),
+        ),
       ),
       h(
         "span",
         { class: "hint" },
         state.mode === "auto"
-          ? `The editor follows the IDE's theme: the ${now} colours are used and shown here.`
-          : `The editor always uses the ${state.scheme === "dark" ? "Dark" : "Light"} colours, whatever the IDE's theme.`,
+          ? `The editor follows the IDE's theme.`
+          : `The editor always uses the ${state.scheme === "dark" ? "Dark" : "Light"} colours.`,
       ),
     );
 
     const list = h(
       "div",
       { class: "list", role: "listbox", "aria-label": "Elements" },
-      model.parts.map((part) =>
-        h(
+      h("div", { class: "caption" }, "Elements"),
+      model.parts.map((part) => {
+        const own = part.own[state.scheme];
+        return h(
           "button",
           { class: `part${part.id === chosen.id ? " on" : ""}`, role: "option", "data-part": part.id, "aria-selected": String(part.id === chosen.id), onclick: () => ((state.part = part.id), render()) },
           h("span", { class: "dot", style: `background:${colourOf(part)}` }),
           h("span", { class: "name" }, part.title),
-          part.own[state.scheme] != null && h("span", { class: "own", title: "Has a colour of its own in this scheme" }, "●"),
-        ),
-      ),
+          h("span", { class: `from${own != null ? " own" : ""}` }, own != null ? own : part.inherits),
+        );
+      }),
     );
 
     const picker = h("input", {
@@ -118,25 +124,22 @@
     const props = h(
       "div",
       { class: "props" },
-      h("h2", null, chosen.title),
+      h("div", { class: "caption" }, chosen.title, h("span", { class: "sub" }, ` — ${state.scheme === "dark" ? "Dark" : "Light"} scheme`)),
       h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "checkbox",
-          id: "inherit",
-          checked: inherited,
-          onchange: (e) => (give(chosen, e.target.checked ? null : chosen.ide[state.scheme]), render()),
-        }),
-        h("span", null, "Inherit from the IDE's colour scheme: ", h("b", null, chosen.inherits)),
-      ),
-      h("div", { class: `row${inherited ? " off" : ""}` }, h("span", { class: "label" }, "Foreground"), picker, hex),
-      h(
-        "p",
-        { class: "note" },
-        inherited
-          ? "This element has the colour the IDE's editor scheme gives it. Untick to give it a colour of its own."
-          : `Its own colour in the ${state.scheme} scheme. Tick Inherit to go back to the IDE's.`,
+        "div",
+        { class: "fields" },
+        h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            id: "inherit",
+            checked: inherited,
+            onchange: (e) => (give(chosen, e.target.checked ? null : chosen.ide[state.scheme]), render()),
+          }),
+          h("span", null, "Inherit from the IDE's colour scheme: ", h("b", null, chosen.inherits)),
+        ),
+        h("label", { class: `row${inherited ? " off" : ""}` }, h("span", { class: "label" }, "Foreground"), picker, hex),
       ),
     );
 
@@ -148,8 +151,12 @@
           "div",
           { class: "line" },
           h("span", { class: "no" }, String(at + 1)),
-          line.map(([text, part]) =>
-            part ? h("span", { class: `tok${part === chosen.id ? " hit" : ""}`, "data-part": part, onclick: () => ((state.part = part), render()) }, text) : text,
+          h(
+            "span",
+            { class: "text" },
+            line.map(([text, part]) =>
+              part ? h("span", { class: `tok${part === chosen.id ? " hit" : ""}`, "data-part": part, title: model.parts.find((p) => p.id === part)?.title, onclick: () => ((state.part = part), render()) }, text) : text,
+            ),
           ),
         ),
       ),
@@ -157,14 +164,17 @@
 
     root.replaceChildren(
       scheme,
-      h("div", { class: "top" }, list, props),
-      h("div", { class: "previewhead" }, h("b", null, "Preview"), " — click a part of the text to choose its element."),
-      code,
+      h(
+        "div",
+        { class: "main" },
+        list,
+        h("div", { class: "side" }, props, h("div", { class: "caption preview" }, "Preview", h("span", { class: "sub" }, " — click a word to choose its element")), code),
+      ),
       h(
         "div",
         { class: "foot" },
         h("button", { class: "reset", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to the IDE's colours"),
-        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a new colour from its next edit, a change of the IDE's theme at once. Inherited colours are drawn here as in the IDE's default schemes."),
+        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a new colour from its next edit."),
       ),
     );
     paint();
