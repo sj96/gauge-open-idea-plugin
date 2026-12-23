@@ -1,50 +1,120 @@
 # Test report
 
-**❌ Not all passed** — 607/609 checks in 5 suites.
+**❌ Not all passed** — 487/491 checks in 5 suites.
 
-Plugin 0.9.2 · commit `9b76f6f` + 51 uncommitted file(s) · 2026-12-23 08:22 UTC
+Plugin 0.9.2 · commit `dd2ee3c` + 79 uncommitted file(s) · 2026-12-23 09:21 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 161 | 0 | 5s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 511s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 210 | 2 | 1302s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 161 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 574s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 183 | 4 | 1035s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ❌ [Pages: preview and mind map](#pages-preview-and-mind-map) | did not run | 0 | 36s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `2f3141c` (plugin 0.9.2). Source changed: 7 files changed, 80 insertions(+), 25 deletions(-).
+Compared with commit `9b76f6f` (plugin 0.9.2). Source changed: 8 files changed, 91 insertions(+), 38 deletions(-).
 
-**✅ Failed before, pass now (2)**
+**❌ Passed before, fail now (1)**
 
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step("Open the shop as <user>"`
 - Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-**➕ New tests (4)**
+**➕ New tests (5)**
 
+- Unit tests — The mind map is off until turned on
+- Desktop: the plugin in OpenIDEA's window — The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- Desktop: the plugin in OpenIDEA's window — The Gauge tool window has no Mind Map button
+- Desktop: the plugin in OpenIDEA's window — The Settings window has the page Gauge with the box Mind map
+- Desktop: the plugin in OpenIDEA's window — D25: the scene stopped
+
+**➖ Tests removed (30)**
+
+- Unit tests — The mind map can be turned off
+- Desktop: the plugin in OpenIDEA's window — The Gauge tool window has its Mind Map button
+- Desktop: the plugin in OpenIDEA's window — Gauge lists the plugins of that home, the Java runner among them
+- Desktop: the plugin in OpenIDEA's window — The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
 - Desktop: the plugin in OpenIDEA's window — The page says the map is turned off and where to turn it on; nothing is drawn
 - Desktop: the plugin in OpenIDEA's window — The Gauge tool window has no Mind Map button
 - Desktop: the plugin in OpenIDEA's window — The IDE's own GAUGE_HOME is used: Gauge lists its plugins
 - Desktop: the plugin in OpenIDEA's window — The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
-
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — The page says the map is turned off and where to turn it on; nothing is drawn
-- Desktop: the plugin in OpenIDEA's window — The Gauge tool window has no Mind Map button
+- Desktop: the plugin in OpenIDEA's window — the page is as large as its frame
+- Desktop: the plugin in OpenIDEA's window — the page still fills its frame
+- Desktop: the plugin in OpenIDEA's window — the page fills the frame, which is larger now
+- Desktop: the plugin in OpenIDEA's window — the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
+- Desktop: the plugin in OpenIDEA's window — the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
+- Desktop: the plugin in OpenIDEA's window — before, the tree shows the folders and no specification: a project this large is sent folder by folder
+- Desktop: the plugin in OpenIDEA's window — the folder then shows its specifications (the tree draws the rows in view), within 5 s
+- Desktop: the plugin in OpenIDEA's window — its 4 scenarios are shown under it, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- Desktop: the plugin in OpenIDEA's window — no daemon of Gauge runs for this project: its steps are read from the source files
+- Desktop: the plugin in OpenIDEA's window — the map is drawn within a minute, by folder, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
+- Desktop: the plugin in OpenIDEA's window — the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
+- Desktop: the plugin in OpenIDEA's window — the tool window counts all 2502 specifications
+- Desktop: the plugin in OpenIDEA's window — before, the tree shows the folders and no specification: a project this large is sent folder by folder
+- Desktop: the plugin in OpenIDEA's window — the folder then shows its specifications (the tree draws the rows in view), within 5 s
+- Desktop: the plugin in OpenIDEA's window — its 4 scenarios are shown under it, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- Desktop: the plugin in OpenIDEA's window — the map is drawn within a minute, by folder, and the plugin is still running
+- Desktop: the plugin in OpenIDEA's window — all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
 ## Failures
 
-### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+### Pages: preview and mind map: the suite did not run
 
 ```
-got: {"passed":9,"failed":1} Run
+  ✓ Cột số dòng vẫn đứng yên bên trái
+
+P12 Lọc rồi đi qua các dòng khớp
+  ✓ Cạnh mũi tên ghi 'filter: 4'
+  ✓ Báo dòng 5 không khớp bộ lọc, kèm đường tới dòng khớp đầu tiên
+  ✓ Ô lọc vẫn giữ con trỏ để gõ tiếp
+  ✓ › từ dòng 5 tới dòng 7 (dòng gold kế tiếp), không phải dòng 6
+  ✓ ‹ từ dòng 7 về dòng 4 (dòng gold trước đó)
+  ✓ Step dùng dữ liệu dòng 4
+  ✓ Không có lỗi script
+node:internal/process/promises:394
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+page.waitForSelector: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('.node.spec') to be visible[22m
+
+    at mindmap (/home/user/gauge-open-idea-plugin/tools/visual/run.js:413:14)
+    at async /home/user/gauge-open-idea-plugin/tools/visual/run.js:886:14 {
+  log: [ "  - waiting for locator('.node.spec') to be visible" ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
 ```
 
-### Desktop: the plugin in OpenIDEA's window › * Put goods worth "500" in t › The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
+### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
 ```
-got: {"passed":9,"failed":1} Run
+got: ms after the last key, [not yet, shown]: [[453,507],[407,438],[256,266]]
+```
+
+### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+
+```
+got: ["\n4 of 4 specifications · 7 of 7 scenarios\n#\nExpand all\nCollapse all\n−\n+\nFit\n⟳\nTheme ▾\nExport ▾\nTags\norders4\nsmoke3\naccount2\nadmin1\npayment1\nregression1\nshipping1\nAny\nAll\nClear\nshop\nLogin#account\n−\nA customer signs in#account #smoke\nA customer signs out#account\nLogin#admi
+```
+
+### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › The Gauge tool window has no Mind Map button
+
+```
+got: 
+```
+
+### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › D25: the scene stopped
+
+```
+got: POST /actions: 
 ```
 
 ## Unit tests
@@ -88,22 +158,22 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
-- ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Code is coloured with kinds the default schemes colour
+- ✅ Completion offers steps concepts and columns
 - ✅ Files open in the plugins languages
+- ✅ Code is coloured with kinds the default schemes colour
+- ✅ Run buttons lenses and quick fixes
 - ✅ Problems are reported like gauge validate
 - ✅ Structure and folds
-- ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
 - ✅ The preview page gets the specification with its data
 - ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
@@ -117,10 +187,10 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **5 Over time**
 
-- ✅ The plugin stays within the ides limits
-- ✅ The preview tool window follows the focused editor
 - ✅ Ai agents read the project over mcp
+- ✅ The preview tool window follows the focused editor
 - ✅ A saved specification updates the tree and the pages
+- ✅ The plugin stays within the ides limits
 
 **gauge**
 
@@ -131,18 +201,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Ruby steps of a file linked into the step folder
-- ✅ Python steps of a shared folder
 - ✅ Go steps of a package of another module
 - ✅ Javascript steps of a package and of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
+- ✅ Python steps of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ The runner is asked in the background when a specification is opened
 - ✅ Steps of a maven dependency are known from gauges runner
 - ✅ A gradle project gets the same from gradle
+- ✅ The runner is asked in the background when a specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -364,7 +434,7 @@ Right-click `checkout.spec` › **Run Gauge Specifications**.
 - ✅ It holds the whole map at twice the screen's density
 - ✅ The map says where the image was saved
 
-Open the **Gauge Mind Map** tool window.
+Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.
 
 ![D9 The mind map, and its export as an image](desktop-ide/26-mind-map.png)
 
@@ -631,9 +701,9 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 257, 306, 181
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 507, 438, 266
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -708,123 +778,22 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 **D25 Settings: Gauge's home and the mind map**
 
 - ✅ Gauge finds no plugins: its default home has none
-- ✅ The Gauge tool window has its Mind Map button
-- ✅ Gauge lists the plugins of that home, the Java runner among them
-- ❌ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
+- ❌ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn
+- ❌ The Gauge tool window has no Mind Map button
+- ✅ The Settings window has the page Gauge with the box Mind map
+- ❌ D25: the scene stopped
 
 With nothing set, run **Gauge: Show Version**.
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/79-settings-no-home.png)
 
-Set **Settings › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.
+Still with nothing set, open the **Gauge Mind Map** tool window.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/80-settings-home.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/80-settings-mind-map-off.png)
 
-Turn **Settings › Gauge › Mind map** off and open the **Gauge Mind Map** tool window.
+Open **Settings › Gauge** and tick **Mind map**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/81-settings-mind-map-off.png)
-
-The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**.
-
-![D25 Settings: Gauge's home and the mind map](desktop-ide/82-settings-home-of-the-ide.png)
-
-*** Put goods worth "500" in t**
-
-- ✅ The page says the map is turned off and where to turn it on; nothing is drawn
-- ✅ The Gauge tool window has no Mind Map button
-- ✅ The IDE's own GAUGE_HOME is used: Gauge lists its plugins
-- ❌ The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
-
-**D23 The preview in a zoomed IDE**
-
-- ✅ the page is as large as its frame
-- ✅ the page still fills its frame
-- ✅ the page fills the frame, which is larger now
-
-open a specification and its preview at 100 %
-
-![D23 The preview in a zoomed IDE](desktop-ide/83-zoom-100.png)
-
-set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
-
-![D23 The preview in a zoomed IDE](desktop-ide/84-zoom-110.png)
-
-with the preview open, zoom the IDE out twice (Alt+Shift+-)
-
-![D23 The preview in a zoomed IDE](desktop-ide/85-zoom-changed.png)
-
-**D22 A project of 20,000 specifications**
-
-- ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
-- ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
-- ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
-- ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
-- ✅ its 4 scenarios are shown under it, and the plugin is still running
-- ✅ it has its colours, and the plugin is still running
-- ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
-- ✅ no daemon of Gauge runs for this project: its steps are read from the source files
-- ✅ the map is drawn within a minute, by folder, and the plugin is still running
-- ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
-
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
-
-![D22 A project of 20,000 specifications](desktop-ide/86-huge-project.png)
-
-in the Gauge tool window, open the folder `module-07` (double click)
-
-![D22 A project of 20,000 specifications](desktop-ide/87-huge-project-folder.png)
-
-open the first specification of the folder (double click)
-
-![D22 A project of 20,000 specifications](desktop-ide/88-huge-project-spec.png)
-
-open one of the specifications
-
-![D22 A project of 20,000 specifications](desktop-ide/89-huge-project-file.png)
-
-open the **Gauge Mind Map** tool window
-
-![D22 A project of 20,000 specifications](desktop-ide/90-huge-project-map.png)
-
-close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
-
-![D22 A project of 20,000 specifications](desktop-ide/91-huge-project-again.png)
-
-**D24 A project of 2,500 specifications**
-
-- ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
-- ✅ the tool window counts all 2502 specifications
-- ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
-- ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
-- ✅ its 4 scenarios are shown under it, and the plugin is still running
-- ✅ it has its colours, and the plugin is still running
-- ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
-- ✅ the map is drawn within a minute, by folder, and the plugin is still running
-- ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
-
-open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
-
-![D24 A project of 2,500 specifications](desktop-ide/92-mid-project.png)
-
-in the Gauge tool window, open the folder `module-07` (double click)
-
-![D24 A project of 2,500 specifications](desktop-ide/93-mid-project-folder.png)
-
-open the first specification of the folder (double click)
-
-![D24 A project of 2,500 specifications](desktop-ide/94-mid-project-spec.png)
-
-open one of the specifications
-
-![D24 A project of 2,500 specifications](desktop-ide/95-mid-project-file.png)
-
-open the **Gauge Mind Map** tool window
-
-![D24 A project of 2,500 specifications](desktop-ide/96-mid-project-map.png)
-
-close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
-
-![D24 A project of 2,500 specifications](desktop-ide/97-mid-project-again.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/81-settings-mind-map-box.png)
 
 ## Pages: preview and mind map
 
@@ -966,129 +935,6 @@ The real pages in a browser, answered by the plugin's code (`tools/visual/run.js
 - ✅ › từ dòng 5 tới dòng 7 (dòng gold kế tiếp), không phải dòng 6
 - ✅ ‹ từ dòng 7 về dòng 4 (dòng gold trước đó)
 - ✅ Step dùng dữ liệu dòng 4
-- ✅ Không có lỗi script
-
-**M1 Nhìn tổng quan dự án**
-
-- ✅ 6 specification và 15 scenario của dự án mẫu
-- ✅ Đúng 2 cấp node: 6 node spec, 15 node scenario
-- ✅ Một chiều trái → phải: mọi spec nằm bên phải dự án, mọi scenario nằm bên phải spec của nó
-- ✅ Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung
-- ✅ Có ghi chú khi một phần mindmap nằm ngoài khung
-- ✅ Không có lỗi script
-- ✅ Toàn bộ mindmap nằm trong khung
-
-**M2 Tìm scenario theo tên**
-
-- ✅ Còn 1 spec 'Hoàn tiền' với 3 scenario
-- ✅ Phần khớp được tô đậm trong tên node
-- ✅ Enter chọn kết quả đầu, Enter lần nữa sang kết quả kế
-- ✅ Thanh chi tiết ghi file:dòng và tag của node đang chọn
-- ✅ Mở refund.spec đúng dòng của scenario (dòng 8)
-
-**M3 Lọc theo tag**
-
-- ✅ Còn 6 scenario: 3 của spec Đăng nhập (tag ở cấp spec) + 3 scenario gắn smoke
-- ✅ Scenario thừa hưởng tag từ spec có mặt
-- ✅ Bất kỳ: smoke hoặc payment → 9 scenario
-- ✅ Tất cả: smoke và payment → 1 scenario (Áp dụng ưu đãi…)
-- ✅ Plugin gọi `gauge run --tags "smoke & payment"`
-
-**M4 Chạy và thu gọn ngay trên mindmap**
-
-- ✅ Chạy cả spec
-- ✅ Chạy đúng scenario theo dòng
-- ✅ Thu một spec: số node scenario giảm
-- ✅ Thu hết: không còn node scenario, nút tròn ghi số scenario
-
-**M6 Xuất mindmap ra ảnh**
-
-- ✅ Có hai lựa chọn: PNG image, SVG image
-- ✅ File đề xuất tên theo dự án: `project-mindmap.png`
-- ✅ Là ảnh PNG thật
-- ✅ Ảnh chứa toàn bộ bản đồ (lớn hơn khung nhìn 330px), nét gấp đôi màn hình
-- ✅ Trang báo đã lưu ở đâu
-- ✅ File SVG độc lập: không còn class/CSS của trang, có nền
-- ✅ Đủ mọi node đang hiển thị, có tên spec
-- ✅ Không kèm nút điều khiển (▶ chạy, nút thu gọn)
-- ✅ Không có lỗi script
-
-**M7 Đổi theme của mindmap**
-
-- ✅ Có 5 theme, theme đang dùng (IDE theme) được đánh dấu ✓
-- ✅ Mỗi spec một màu nhánh riêng (6 spec → 6 màu đường nối)
-- ✅ Nền vẫn là nền của IDE
-- ✅ Nền bản đồ đổi sang màu giấy; thanh công cụ vẫn theo IDE
-- ✅ Nền trắng
-- ✅ Nền bản đồ tối (IDE đang ở giao diện sáng)
-- ✅ Ảnh xuất ra có nền của theme Night
-- ✅ Không có lỗi script
-- ✅ Theme Night được giữ lại (plugin lưu, trang không có bộ nhớ riêng)
-
-**M5 Dự án lớn (120 spec, 480 scenario)**
-
-- ✅ Đếm đủ 120 spec / 480 scenario
-- ✅ Scenario được thu gọn sẵn để bản đồ không quá dày
-- ✅ Còn vài spec khớp, scenario của chúng tự mở ra
-- ✅ Chữ đọc được (tỉ lệ ≥ 0.85)
-- ✅ Không có lỗi script
-
-**M8 Dự án rất lớn (1284 spec, 7200 scenario, tên gõ kiểu macOS)**
-
-- ✅ Đếm đủ 1284 spec / 7200 scenario
-- ✅ Dưới dự án là một cấp thư mục, tên theo đường dẫn `cha/con` (bỏ `specs/` chung), mỗi thư mục ghi số spec (24)
-- ✅ 43 thư mục → 43 đường nối từ dự án, không còn dải 1284 đường
-- ✅ Chữ đọc được (tỉ lệ ≥ 0.85)
-- ✅ Tên thư mục và dự án không có dấu rời
-- ✅ Không có lỗi script
-- ✅ `thanh-toan/pho-bien` mở ra 24 spec, scenario còn gập (nút ghi số scenario)
-- ✅ Tên spec là chữ tiếng Việt dựng sẵn: 'Kiểm tra danh sách Phổ biến…', không có dấu rời
-- ✅ Thư mục vừa bấm đứng yên tại chỗ, vẫn trong khung nhìn
-- ✅ Thanh chi tiết ghi đường dẫn thư mục và số spec
-- ✅ Plugin chạy đúng thư mục đó
-- ✅ Chia thành 3 phần theo thứ tự: 1–100, 101–200, 201–276
-- ✅ Trang chỉ vẽ phần quanh khung nhìn: dưới 400 node trên tổng 8484
-- ✅ Vẽ lại trong dưới 2 giây
-- ✅ Không có lỗi script
-- ✅ Phần mới vào khung nhìn được vẽ ngay: có scenario trên màn hình
-- ✅ Số node đang vẽ vẫn nhỏ
-- ✅ Thu nhỏ hết mức (5%): hàng nghìn node là những ô nhỏ, không vẽ chữ (quá nhỏ để đọc)
-- ✅ Bản đồ mở hết cao hơn khung nhìn kể cả ở 5%: trang nói rõ còn phần nằm ngoài
-- ✅ Vẽ trong dưới 3 giây
-- ✅ Tìm không dấu ra tên gõ kiểu macOS: còn 1 spec
-- ✅ Ít kết quả: bỏ tầng thư mục, spec nối thẳng vào dự án
-- ✅ Enter chọn spec đó, đưa vào giữa khung nhìn
-- ✅ Chữ đúng dấu ở node và thanh chi tiết
-- ✅ Vài trăm kết quả: vẫn theo thư mục `cha/con`, thư mục tự mở tới spec khớp
-- ✅ Enter chọn một kết quả và đưa vào giữa khung nhìn; Enter nữa sang kết quả kế
-- ✅ Không có lỗi script
-- ✅ Thanh tag gọn một hàng: 12 tag dùng nhiều nhất để bấm nhanh
-- ✅ Bấm vào ô là danh sách tag mở ra (200 dòng đầu, ghi còn bao nhiêu)
-- ✅ Gõ là danh sách thu lại: TC-4321 đứng đầu
-- ✅ Enter chọn tag: tag hiện trên thanh với dấu ×, ô gõ trống để chọn tiếp
-- ✅ Bản đồ còn đúng 1 spec / 1 scenario có tag đó, mở sẵn
-- ✅ Lọc xong trong dưới 1 giây
-- ✅ Không có lỗi script
-- ✅ Ảnh xuất ra có đủ node đang hiện (không chỉ phần đang vẽ), chữ đúng dấu
-
-**M9 Dự án có hơn 100 tag**
-
-- ✅ Thanh tag một hàng: ô `Choose among 110 tags…` và 12 tag dùng nhiều nhất
-- ✅ Chưa chọn tag nào thì không có công tắc Any/All
-- ✅ Danh sách đủ 110 tag mở ra ngay dưới ô, mỗi dòng ghi số scenario; bản đồ vẫn thấy phía sau
-- ✅ Gõ không dấu vẫn ra: `nhóm-7` đứng đầu, rồi `nhóm-70`…`nhóm-79`
-- ✅ ↓ rồi Enter chọn dòng thứ hai; danh sách vẫn mở, tay không rời bàn phím
-- ✅ Hai tag đã chọn nằm trên thanh với dấu ×; có hai tag thì công tắc Any/All mới hiện
-- ✅ Bản đồ lọc theo một trong hai tag; kết quả mở sẵn tới spec
-- ✅ All: chỉ còn scenario có cả hai tag (ít hơn Any)
-- ✅ × bỏ tag đó khỏi bộ lọc, các tag khác đứng yên
-- ✅ Bấm tag ở thanh chi tiết của node thêm tag đó vào bộ lọc
-- ✅ Không có lỗi script
-
-**P13 Preview của spec có tên gõ kiểu macOS (dấu rời)**
-
-- ✅ File trên đĩa dùng dấu rời (NFD)
-- ✅ Preview hiện 'Kiểm tra danh sách Phổ biến Thanh toán 1' bằng chữ dựng sẵn, không còn dấu rời
 - ✅ Không có lỗi script
 
 ## Pages: run configuration form

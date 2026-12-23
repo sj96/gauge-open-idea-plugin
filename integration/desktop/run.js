@@ -264,12 +264,13 @@ const htmlReport = async (file) => {
 const xdo = (...args) => spawnSync("xdotool", args, { env: { ...process.env, DISPLAY }, encoding: "utf8" });
 /** The IDE's settings file, and the plugin's part of it. */
 const settingsFile = () => fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
-const OWN = new RegExp(`\\n*\\[plugins\\."${PLUGIN.replace(".", "\\.")}"\\][^\\[]*`);
+// (A table of its own when written by hand here, one line when the Settings window wrote it.)
+const OWN = new RegExp(`\\n*\\[plugins\\."${PLUGIN.replace(".", "\\.")}"\\][^\\[]*|^plugins = \\{.*\\}\\n`, "gm");
 /** Settings › Gauge › Mind map turned on, as the Settings window writes it (the map is off as installed). */
 const mindMapOn = () => {
   const file = settingsFile();
   const text = fs.readFileSync(file, "utf8");
-  if (/^mindMap = true$/m.test(text)) return;
+  if (/mindMap = true/.test(text)) return;
   fs.writeFileSync(file, `${text.replace(OWN, "").trimEnd()}\n\n[plugins."${PLUGIN}"]\nmindMap = true\n`);
 };
 /**

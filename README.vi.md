@@ -101,14 +101,14 @@ openidea-plugin link .
 Mỗi thay đổi được merge vào nhánh chính sẽ chạy unit test, build component, kiểm tra gói bằng công cụ của IDE và các bộ test trang web trên GitHub Actions. Bộ tích hợp và bộ desktop cần OpenIDEA build từ mã nguồn và Gauge thật cùng các runner, nên được chạy trước mỗi lần phát hành.
 
 <!-- tests:start -->
-Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 607/609 kiểm tra**.
+Lần chạy đầy đủ gần nhất: plugin 0.9.2, 2026-12-23 — **đạt 487/491 kiểm tra**.
 
 | Bộ test | Số kiểm tra | Kết quả |
 | --- | --- | --- |
 | Unit tests | 161 | ✅ đạt |
 | Integration tests | 40 | ✅ đạt |
-| Desktop: the plugin in OpenIDEA's window | 212 | ❌ 2 không đạt |
-| Pages: preview and mind map | 183 | ✅ đạt |
+| Desktop: the plugin in OpenIDEA's window | 187 | ❌ 4 không đạt |
+| Pages: preview and mind map | 90 | ❌ không chạy được |
 | Pages: run configuration form | 13 | ✅ đạt |
 <!-- tests:end -->
 

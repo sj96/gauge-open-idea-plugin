@@ -172,6 +172,8 @@ fn main() {
     let granted =
         ["project.read", "project.write", "editor.read", "editor.write", "storage", "events", "process:gauge"];
     let host = MockHost::install().with_capabilities(&granted);
+    // The mind map is off as installed: these pages are those of a user who turned it on.
+    host.set_setting("mindMap", "true");
     if let Some(locale) = args.next() {
         host.set_locale(&locale);
     }

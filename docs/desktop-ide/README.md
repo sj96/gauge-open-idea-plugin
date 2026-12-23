@@ -1,0 +1,694 @@
+# The plugin in OpenIDEA's window
+
+**183/187 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
+
+Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
+
+Gauge is real too: the `gauge` CLI (with its Java runner, html-report and json-report, installed by `integration/gauge/setup.sh`) runs the specifications of `integration/gauge/project`, and what the IDE shows of a run is checked against Gauge's own json-report and html-report.
+
+Not real: the screen is a virtual one (1600×1000), and clicks and keys are sent through WebDriver (xdotool in the operating system's save dialog). The operating system's folder dialog of *Install Plugin from Disk…* is skipped: the IDE's action is given the folder. The picture of the html-report is the report opened in Chromium, not the IDE's window.
+
+Written by `node integration/desktop/run.js`.
+
+## D1 Install the plugin from disk
+
+A user gets the package folder and installs it: the IDE must say what the plugin may do, install it, and show it running.
+
+**Open the project, run **Install Plugin from Disk…** on the package folder (the folder dialog of the operating system is skipped: the action is given the folder).**
+
+- ✅ The IDE asks before installing: “Install Gauge <version>?”
+- ✅ It lists running `gauge` as a permission
+- ✅ It lists reading the project, the editor, events and storage
+
+![Install the plugin from disk](01-install-consent.png)
+
+**Allow the optional permissions (creating files; running `mvn` for Maven projects) and press **Install**.**
+
+- ✅ The consent lists running `mvn` as optional, and every optional permission is ticked
+- ✅ The IDE reports “Installed Gauge <version>”
+- ✅ No error is reported
+- ✅ The plugin's tool windows appear: Gauge, Gauge Mind Map
+
+![Install the plugin from disk](02-installed.png)
+
+**Open **Settings › Plugins › Installed**.**
+
+- ✅ Gauge is listed with its version and the state Running
+- ✅ Its id is sj96.gauge
+
+![Install the plugin from disk](03-settings-plugins.png)
+
+## D2 Run right after installing
+
+The IDE reads a plugin's run configurations when it opens a project. Until then a run cannot start: the user must be told what to do, not shown an internal error.
+
+**Open the **Gauge** tool window and press ▶ **Run all** without reopening the project.**
+
+- ✅ The plugin explains: reopen the project, then run again
+- ✅ The IDE's internal error is not what the user reads
+
+![Run right after installing](04-run-before-reopen.png)
+
+## D3 A specification in the editor
+
+Opening a .spec file: colours tell headings, tags, parameters and tables apart; each scenario can be run from the gutter; each step shows whether it has an implementation.
+
+**Open `specs/orders/checkout.spec` from the Project tree.**
+
+- ✅ The file opens in the code editor (code is the default mode)
+- ✅ The text has at least 4 different colours (headings, tags and keywords, parameters, values)
+- ✅ The gutter has ▶ for the specification and for its 2 scenarios
+- ✅ Steps carry an implementation marker in the gutter
+- ✅ Run and Debug are offered above headings
+- ✅ `.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree
+
+![A specification in the editor](05-editor.png)
+
+**Rest the pointer on the step `* Apply the <tier> discount`.**
+
+- ✅ A tooltip names the implementation and its file
+
+![A specification in the editor](06-hover.png)
+
+**Hold **Ctrl** and click the file name in `table: customers.csv` (line 4 of the specification).**
+
+- ✅ The data file opens in the editor, ready to edit
+- ✅ It is the file of the project (its header row is name, tier, total)
+
+![A specification in the editor](07-ctrl-click-data-file.png)
+
+## D4 Preview mode
+
+The same file as its reader sees it: values of the data table filled in, a row to choose. Beside the code, or in a tab of its own with a switch back to the code.
+
+**Press **Gauge: Preview Specification** at the top right of the editor.**
+
+- ✅ The button of the preview shows its icon
+- ✅ The preview opens beside the code, on the same file
+- ✅ It shows the 2 scenarios of the file
+- ✅ Parameters are replaced by the values of row 1 of customers.csv (An, gold, 1200)
+
+![Preview mode](08-preview-beside-code.png)
+
+**Press **›** (next row) in the row bar.**
+
+- ✅ The preview moves to row 2
+- ✅ The steps now read with the values of row 2 (Binh, silver, 480)
+
+![Preview mode](09-preview-next-row.png)
+
+**Press **▸ All rows** in the row bar.**
+
+- ✅ Before: only the chosen row is shown (its values), not the table
+- ✅ After: the table takes the place of the chosen row's values — never both
+- ✅ The chosen row (2, Binh) is the marked row of the table
+
+![Preview mode](10-preview-all-rows.png)
+
+**Right-click the editor tab and choose **Open With › Gauge Preview**.**
+
+- ✅ The preview fills a tab of its own, with a Code / Preview switch
+- ✅ It shows the 2 scenarios
+
+![Preview mode](11-preview-own-tab.png)
+
+**Press **Code** in the preview's top bar.**
+
+- ✅ The code editor is shown again, on the same file
+
+![Preview mode](12-back-to-code.png)
+
+## D5 The Gauge tool window
+
+Every specification of the project, to browse and to run from. Two specifications of this project are both headed “Login” (specs/account and specs/admin): the tree must tell them apart.
+
+**Open the **Gauge** tool window.**
+
+- ✅ Specifications are grouped by folder: specs › account, admin, orders
+- ✅ Each specification shows its heading with its file name beside it
+- ✅ The two “Login” specifications are two rows, one under account and one under admin
+- ✅ Specification rows carry the Gauge file icon
+- ✅ The tool window's button in the side bar shows the Gauge mark
+- ✅ It counts them: 4 specifications, 7 scenarios
+
+![The Gauge tool window](13-gauge-tree.png)
+
+## D6 Run with real Gauge
+
+▶ runs the specifications with the real `gauge` CLI. The console shows the log as Gauge prints it for people (not JSON), the IDE's test tree is built from that log, and it must agree with what Gauge's own json-report and html-report say of the same run.
+
+**Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree.**
+
+- ✅ The IDE's Run tool window opens a tab “Gauge: Specifications”
+- ✅ Gauge's json-report of this run exists: 11 scenario runs, 10 passed, 1 failed
+- ✅ The test tree shows the same totals as the json-report
+- ✅ Both “Login” specifications are in the tree, each named with its file
+- ✅ Every specification of the json-report is a suite of the tree
+
+![Run with real Gauge](14-run-all-real-gauge.png)
+
+**Select the failing test “Refund more than was paid” in the test tree.**
+
+- ✅ Its output is the log Gauge printed, readable: the failed step and the error message
+- ✅ No JSON events in the console
+- ✅ The json-report names the same scenario as the failed one
+
+![Run with real Gauge](15-failed-test-log.png)
+
+**Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it).**
+
+- ✅ Each line Gauge printed is one line of the console: no empty line between them
+- ✅ No line starts with indentation or holds a tab
+- ✅ The steps are there as text: “* Refund "700"”
+- ✅ Soft-Wrap switches the console from one long line to wrapped lines
+- ✅ The toolbar has the IDE's Scroll to End switch
+
+![Run with real Gauge](16-console-lines-and-wrap.png)
+
+**Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)**
+
+- ✅ The html-report was generated by the run
+- ✅ The html-report lists the specifications the tree shows: Checkout, Refund, Login
+- ✅ Its totals are the tree's: 11 scenarios, 10 passed, 1 failed
+
+![Run with real Gauge](17-html-report.png)
+
+**Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.**
+
+- ✅ Gauge ran exactly that scenario (json-report: 1 scenario, passed)
+- ✅ The test tree shows it passed, and nothing else
+
+![Run with real Gauge](18-run-scenario.png)
+
+## D7 Run or debug what is selected in the Project view
+
+Several files, or a folder: select them in the Project view as for any other IDE action, right-click, Run or Debug. One run of the IDE (its Run tool window, test tree, Rerun and Stop) for all of them.
+
+**In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.**
+
+- ✅ Both are selected
+- ✅ The menu offers **Run Gauge Specifications** and **Debug Gauge Specifications**, directly (not in a submenu)
+
+![Run or debug what is selected in the Project view](19-project-view-menu.png)
+
+**Choose **Run Gauge Specifications**.**
+
+- ✅ Gauge ran exactly the selection — the file and the folder's specification (json-report)
+- ✅ One run in the IDE's Run tool window, with both specifications in its test tree
+- ✅ The tree's totals are the json-report's
+
+![Run or debug what is selected in the Project view](20-run-selection.png)
+
+**Right-click `refund.spec` alone › **Run Gauge Specifications**.**
+
+- ✅ The run has a tab of its own, named after the file: “Gauge: refund.spec”
+- ✅ It is no longer the shared name “Gauge: Specifications” (the IDE gave the finished, unpinned tab to the new run)
+- ✅ Gauge ran that file only (json-report)
+
+![Run or debug what is selected in the Project view](21-run-tab-named-after-file.png)
+
+**Right-click the folder `account` › **Run Gauge Specifications**.**
+
+- ✅ The tab is named after the folder: “Gauge: specs/account”
+- ✅ Gauge ran that folder only (json-report)
+
+![Run or debug what is selected in the Project view](22-run-tab-named-after-folder.png)
+
+## D8 Run options in Edit Configurations
+
+The options of `gauge run` are the arguments of the IDE's run configuration: they are changed where the IDE keeps run configurations (Run › Edit Configurations…), in a form the plugin adds there — not in a window of the plugin's own.
+
+**Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.**
+
+- ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
+- ✅ The plugin's form is inside it, showing the command the configuration executes
+- ✅ The form is short: environments, tags, parallel — the rest folded under “More options”
+- ✅ After typing (the command line wraps to one more line) “More options” is still in view, not cut off
+- ✅ The environments and tags of the project are offered
+- ✅ Typing the tag puts `--tags smoke` on the command line
+
+![Run options in Edit Configurations](23-edit-configurations-form.png)
+
+**Press **OK**, then ▶ **Run All** in the Gauge tool window again.**
+
+- ✅ The IDE saved the configuration with the new arguments (.openidea/run.toml)
+- ✅ Gauge ran only the scenarios tagged smoke (json-report: 5 runs, all passed)
+- ✅ The test tree shows the same: 5 passed, none failing
+
+![Run options in Edit Configurations](24-run-with-edited-configuration.png)
+
+**Right-click `checkout.spec` › **Run Gauge Specifications**.**
+
+- ✅ The file's own configuration runs with the options just saved (`--tags smoke`): only “Member discount”, once for each row
+- ✅ Its tab is “Gauge: checkout.spec”
+
+![Run options in Edit Configurations](25-run-file-with-edited-options.png)
+
+## D9 The mind map, and its export as an image
+
+The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.
+
+**Turn **Settings › Gauge › Mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.**
+
+- ✅ The map draws the 4 specifications
+- ✅ It reads one way, left to right: project, then specifications, then scenarios
+- ✅ It counts the scenarios shown (7 of 7)
+- ✅ The tool window's button in the side bar shows its icon
+
+![The mind map, and its export as an image](26-mind-map.png)
+
+**Press **Theme ▾** on the map's toolbar and choose **Night**.**
+
+- ✅ Five themes are offered
+- ✅ The map changes colours (the IDE itself stays as it was)
+
+![The mind map, and its export as an image](27-mind-map-theme.png)
+
+**Close the tool window and open it again.**
+
+- ✅ The theme chosen is still on (the plugin keeps it in its storage)
+
+![The mind map, and its export as an image](28-mind-map-theme-kept.png)
+
+**Press **Export ▾** on the map's toolbar.**
+
+- ✅ Two kinds of image are offered: PNG and SVG
+
+![The mind map, and its export as an image](29-mind-map-export-menu.png)
+
+**Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).**
+
+- ✅ The IDE's save dialog wrote the file
+- ✅ It is a PNG image
+- ✅ It holds the whole map at twice the screen's density
+- ✅ The map says where the image was saved
+
+![The mind map, and its export as an image](30-mind-map-exported.png)
+
+**The exported file itself (`shop-mindmap.png`), as saved by the IDE.**
+
+
+![The mind map, and its export as an image](31-mind-map-image.png)
+
+## D10 Completion while writing a step
+
+Typing a step offers the steps the project already has, so wording stays consistent.
+
+**Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.**
+
+- ✅ The steps and concepts of the project that start with P are offered: “Put goods worth…”, “Pay the cart”, “Pay an order of…”
+
+![Completion while writing a step](32-completion.png)
+
+## D11 Steps implemented in a Maven dependency
+
+A team keeps shared steps in a library (a jar the project depends on). The sources of the project do not show them. The plugin reads them from the jars when it starts (and asks Gauge's runner), so those steps are not marked as missing, read as the library wrote them, open their source, are offered while typing, and run.
+
+**Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself.**
+
+- ✅ Maven copied the project's dependencies for the runner, the step library among them
+- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
+- ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
+
+![Steps implemented in a Maven dependency](33-maven-library-steps.png)
+
+**Rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The tooltip says it is a step of a library, with the parameter as the library names it (`<user>`), not the value used here
+- ✅ It names the method and the jar: `SharedSteps.open` — `shared-steps-1.0.0.jar`
+- ✅ It names the source file Maven unpacked
+
+![Steps implemented in a Maven dependency](34-maven-library-hover.png)
+
+**Start a new step with `* shop` and press Ctrl+Space.**
+
+- ✅ The steps of the library are offered, marked “Library”: “Open the shop as <user>” (the library's own parameter name), “Shut the shop”
+- ✅ Among them “Close the shop”, which no specification uses yet
+
+![Steps implemented in a Maven dependency](35-maven-library-completion.png)
+
+**Hold **Ctrl** and click the step `* Open the shop as "Binh"`.**
+
+- ✅ The source of the library opens: `SharedSteps.java`, which is not a file of this project's sources
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+
+![Steps implemented in a Maven dependency](36-maven-library-source.png)
+
+**Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.**
+
+- ✅ The scenario passes: its steps from the library ran
+- ✅ The test tree shows the scenario “Buying” of “Shop”
+- ✅ Gauge wrote its report for this run
+
+![Steps implemented in a Maven dependency](37-maven-run.png)
+
+## D12 Steps from outside the step files, in every runner's language
+
+Teams share steps in other ways than a jar: a package in `node_modules`, a folder beside the project that `STEP_IMPL_DIR` names, a file linked into Ruby's step folder, a Go package of another module. The plugin takes the files Gauge's runner itself reads (and, for Go, the packages the step files import), so those steps are not marked as missing, read as their author wrote them and open their source. A step in a file that is merely required or imported is *not* a step for Gauge, and stays marked as missing — as `gauge validate` says.
+
+****JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](38-js-library-steps.png)
+
+****JavaScript** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `index.js`
+- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+
+![Steps from outside the step files, in every runner's language](39-js-library-source.png)
+
+****TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](40-ts-library-steps.png)
+
+****TypeScript** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `ShopSteps.ts`
+- ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+
+![Steps from outside the step files, in every runner's language](41-ts-library-source.png)
+
+****Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](42-python-library-steps.png)
+
+****Python** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `shop_steps.py`
+- ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
+
+![Steps from outside the step files, in every runner's language](43-python-library-source.png)
+
+****Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](44-ruby-library-steps.png)
+
+****Ruby** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `shop_steps.rb`
+- ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
+
+![Steps from outside the step files, in every runner's language](45-ruby-library-source.png)
+
+****Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.**
+
+- ✅ The step has the marker “Implemented in a library”, with where it comes from
+- ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
+- ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
+
+![Steps from outside the step files, in every runner's language](46-go-library-steps.png)
+
+****Go** — hold **Ctrl** and click the step.**
+
+- ✅ Its source opens: `steps.go`
+- ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+
+![Steps from outside the step files, in every runner's language](47-go-library-source.png)
+
+## D13 Vietnamese names typed with separate accent marks
+
+Files written on macOS keep accents as separate marks (Unicode NFD: `ê` + `́` for `ế`). The editor's font puts them on the letter; the fonts of the rest of the window drew them beside it. What the plugin names for the IDE (the breadcrumb and structure of the editor, the Gauge tree) is given composed; the file is not changed.
+
+**Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.**
+
+- ✅ The file keeps its separate marks: the editor shows the text as it is on disk
+- ✅ The Gauge tree names the specification with composed letters
+- ✅ The breadcrumb of the editor names the specification and the scenario with composed letters
+
+![Vietnamese names typed with separate accent marks](48-vietnamese-names.png)
+
+## D14 Colours of specifications and concepts
+
+From a project of a user: files with Vietnamese steps that take several parameters, a concept file, and more than a thousand specifications. Three things were wrong there. A file opened while the plugin read the project had no colours at all (the IDE waits 50 ms for them, then shows plain text until the file is edited). With Ctrl held, only the piece of text between two parameters became a link, or one word of a parameter. In a concept file a heading nothing uses was grey among blue ones, with the lenses `1 usage` and `No usages` side by side, and `=====` under a `# heading` was grey as a comment.
+
+**open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it**
+
+- ✅ the `=====` under the heading has the colour of the heading
+- ✅ every step bullet has one colour, every quoted parameter another
+
+![Colours of specifications and concepts](49-colours-spec.png)
+
+**hold Ctrl with the pointer on the text of a step that has two parameters**
+
+- ✅ the whole step is the link, its parameters included
+
+![Colours of specifications and concepts](50-colours-ctrl-text.png)
+
+**the same with the pointer on a parameter**
+
+- ✅ the whole step is the link, not a word of the parameter
+
+![Colours of specifications and concepts](51-colours-ctrl-param.png)
+
+**Ctrl+click on that parameter**
+
+- ✅ the implementation of the step opens, at its line
+
+![Colours of specifications and concepts](52-colours-ctrl-click.png)
+
+**open `homepage.cpt`: six concepts, two of them used by nothing**
+
+- ✅ every concept heading has the same colour, the unused ones too
+- ✅ one lens per concept, `Find usages`: who uses a concept is not read when the project is opened
+
+![Colours of specifications and concepts](53-colours-concept.png)
+
+**press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use**
+
+- ✅ both specifications are listed with the line that uses it, found by the IDE's search
+
+![Colours of specifications and concepts](54-colours-concept-usages.png)
+
+**hold Ctrl on a step with five parameters**
+
+- ✅ the whole step is the link
+
+![Colours of specifications and concepts](55-colours-concept-ctrl.png)
+
+**hold Ctrl on `<tên ứng dụng>`, a parameter of the concept**
+
+- ✅ the parameter alone is the link: it leads to the heading that declares it
+
+![Colours of specifications and concepts](56-colours-concept-param.png)
+
+**a project of 1,286 specifications: open one as soon as the window is there**
+
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](57-colours-big-first.png)
+
+**leave the IDE alone for 6 minutes, then open another specification**
+
+- ✅ the file has its colours
+
+![Colours of specifications and concepts](58-colours-big-idle.png)
+
+## D15 A data table of a scenario
+
+Gauge lets a scenario have a data table of its own, right under its heading (its documentation calls this experimental and names the property `allow_scenario_datatable`): that scenario runs once for each row, the other scenarios of the file once. The editor, the preview and the test tree of a run have to treat it as they treat the table of a specification. Gauge is real here (1.6.44, which runs such a table with or without the property).
+
+**open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading**
+
+- ✅ the name of the specification has another colour than the names of its scenarios, and each heading is one colour with its mark
+- ✅ the head of the table has a colour of its own, not that of its rows
+- ✅ `<name>` in a step is a parameter, in another colour than the text of the step
+- ✅ nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
+
+![A data table of a scenario](59-scenario-table-editor.png)
+
+**Ctrl+click on `<name>`**
+
+- ✅ the caret goes to the column `name` of the scenario's table
+
+![A data table of a scenario](60-scenario-table-column.png)
+
+**press **Gauge: Preview Specification**, then **›** on the row bar of the scenario**
+
+- ✅ the scenario has a row bar of its own and its steps read with row 1: amy
+- ✅ › moves it to row 2: zed
+- ✅ the scenario without a table has no row bar and reads as written
+
+![A data table of a scenario](61-scenario-table-preview.png)
+
+**▶ in the gutter of the specification: Gauge runs it**
+
+- ✅ Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once
+- ✅ the test tree has one test for each of those runs, named with its row
+- ✅ its totals are Gauge's: 3 passed, 1 failed
+
+![A data table of a scenario](62-scenario-table-run.png)
+
+**choose the failed test**
+
+- ✅ it is the row of zed, with the message of the runner
+
+![A data table of a scenario](63-scenario-table-failed-row.png)
+
+## D16 A new line under an indented table
+
+A user adds a row to a data table: caret at the end of the last row, Enter. Gauge's formatter indents a table by three spaces, so the new line starts under the row, which suits one more row. When the user wants something else there (a step, an empty line) they have to get back to the start of the line. Backspace does not do that: the keys of the editor are the IDE's (a plugin is not asked about them), and for a language it has no mode of its own for the IDE takes the indent of the line above as the right one and makes Backspace at the right indent join the two lines. A plugin can only turn that rule off by giving up its colours, so this scene shows what works instead: Shift+Tab, or the IDE's setting **Editor › General › Smart Keys › Unindent on Backspace: To nearest indent position**.
+
+**open `typing.spec`, put the caret at the end of the last row of the table and press **Enter****
+
+- ✅ There is one more line, right under the row
+- ✅ It starts under the row (three spaces), ready for one more row
+
+![A new line under an indented table](64-typing-enter.png)
+
+**press **Shift+Tab**, type a step (`* Sign out`) and press **Enter****
+
+- ✅ Shift+Tab takes the indent back: the caret is at the start of the new, empty line
+- ✅ The row above is untouched
+- ✅ The step starts at the start of the line
+- ✅ The line after the step starts at column 0
+
+![A new line under an indented table](65-typing-shift-tab.png)
+
+**the same new line, and **Backspace** instead, with the IDE's settings as installed**
+
+- ✅ A limit of the IDE, kept here to be noticed when it changes: Backspace joins the new line with the row, the caret is at the end of the row
+
+![A new line under an indented table](66-typing-backspace-default.png)
+
+**set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace****
+
+- ✅ Backspace takes the indent back: the caret is at the start of the new, empty line
+- ✅ The row above is untouched
+
+![A new line under an indented table](67-typing-backspace-nearest.png)
+
+## D17 The preview follows the typing
+
+A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
+
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 507, 438, 266**
+
+- ✅ every word reaches the preview
+- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2) — got: `ms after the last key, [not yet, shown]: [[453,507],[407,438],[256,266]]`
+
+![The preview follows the typing](68-preview-follows-typing.png)
+
+## D18 Dashes where a tear down was meant
+
+A tear down starts with a line of underscores (`___`). A user who writes Markdown every day types `---` instead. Gauge reads that line as a comment, says nothing, and runs the steps after it as steps of the last scenario, once, not after every scenario. The user has to be told on that line, and one action has to put it right.
+
+**open `dashes.spec`, whose last scenario ends with `---` and one more step**
+
+- ✅ the line of dashes is underlined as a warning
+- ✅ no other line is
+
+![Dashes where a tear down was meant](69-dashes-warning.png)
+
+**put the caret on the line and press **Alt+Enter****
+
+- ✅ the IDE offers *Make this line the tear down (___)*
+
+![Dashes where a tear down was meant](70-dashes-quick-fix.png)
+
+**choose it, then open the preview**
+
+- ✅ the line is `___`, as long as the dashes were
+- ✅ nothing is underlined any more
+- ✅ the preview shows *Sign out* in the tear down, not in the scenario
+
+![Dashes where a tear down was meant](71-dashes-fixed.png)
+
+## D19 The popup of a cell in the table of a step
+
+A user rests the pointer on `<col>` in the table of a step to read what is wrong with it, then moves into the popup to press *More actions…*. The popup has to be at that cell: when it is drawn at the text of the step, lines above, it goes away while the pointer travels to it.
+
+**open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named**
+
+- ✅ a popup says what is wrong with `<col>`
+- ✅ the popup is at the line of that cell (at most 12 px from it), not at the text of the step three lines above
+
+![The popup of a cell in the table of a step](72-table-hover-popup.png)
+
+**move the pointer from the cell into the popup and press **More actions…****
+
+- ✅ the popup is still there when the pointer is in it
+- ✅ *More actions…* opens the list of actions
+
+![The popup of a cell in the table of a step](73-table-hover-actions.png)
+
+## D20 A table of one to five rows from a few keys
+
+A user who needs a table of three rows types the first one, then copies a row twice and clears it. `table1` to `table5` give the table with that many rows at once, each cell a stop for Tab.
+
+**in an empty line of `rows.spec`, type `table`**
+
+- ✅ the list offers `table1` to `table5` beside `table`
+
+![A table of one to five rows from a few keys](74-table-snippets-list.png)
+
+**type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`**
+
+- ✅ a table of a heading, its rule and three rows is in the file
+- ✅ what was typed went into the two headings and the first cell
+
+![A table of one to five rows from a few keys](75-table-snippets-three-rows.png)
+
+## D21 Reformat Code
+
+A user types a table without lining it up and steps with uneven spaces, then presses the IDE's own Reformat Code (Ctrl+Alt+L), as in any other file. The file has to come out as `gauge format` writes it.
+
+**open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing**
+
+- ✅ A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language
+
+![Reformat Code](76-reformat-not-chosen.png)
+
+**press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification***
+
+- ✅ the file is what `gauge format` writes: the table lined up and indented, one space after each `*`
+
+![Reformat Code](77-format-own-shortcut.png)
+
+**choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L****
+
+- ✅ Reformat Code formats the file the same way
+
+![Reformat Code](78-reformat-chosen.png)
+
+## D25 Settings: Gauge's home and the mind map
+
+Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machine where it is not the default folder, or one with several, and an IDE started from the desktop does not have the variable of the shell. And the mind map, which not everybody uses: it is off until it is turned on. Here the IDE is started without GAUGE_HOME, as from a desktop: the default home of this machine has no plugins.
+
+**With nothing set, run **Gauge: Show Version**.**
+
+- ✅ Gauge finds no plugins: its default home has none
+
+![Settings: Gauge's home and the mind map](79-settings-no-home.png)
+
+**Still with nothing set, open the **Gauge Mind Map** tool window.**
+
+- ❌ The mind map is off as installed: the page says so and where to turn it on; nothing is drawn — got: `["\n4 of 4 specifications · 7 of 7 scenarios\n#\nExpand all\nCollapse all\n−\n+\nFit\n⟳\nTheme ▾\nExport ▾\nTags\norders4\nsmoke3\naccount2\nadmin1\npayment1\nregression1\nshipping1\nAny\nAll\nClear\nshop\nLogin#account\n−\nA customer signs in#account #smoke\nA customer signs out#account\nLogin#admi`
+- ❌ The Gauge tool window has no Mind Map button — got: ``
+
+![Settings: Gauge's home and the mind map](80-settings-mind-map-off.png)
+
+**Open **Settings › Gauge** and tick **Mind map**.**
+
+- ✅ The Settings window has the page Gauge with the box Mind map
+
+![Settings: Gauge's home and the mind map](81-settings-mind-map-box.png)
+
+**The scene stopped before its end.**
+
+- ❌ The scene runs to its end — got: `POST /actions: `
