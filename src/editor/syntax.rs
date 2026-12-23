@@ -251,8 +251,10 @@ pub fn dark_scheme() -> Option<bool> {
     fixed_scheme().or_else(dark_theme)
 }
 
-/// The ranges of a file that have a colour of the user in the theme of the IDE, with that
-/// colour. A part without one in this theme is left to the IDE's scheme.
+/// The ranges of a file whose part has a colour of the user, with the colour for the
+/// scheme in use. A part with a colour in the other scheme only is drawn as the IDE's
+/// default scheme draws it: its ranges get no kind of the scheme in either theme (see
+/// [`highlights`]), so that a change of theme shows at once, without an edit.
 pub fn own_marks(doc: &Document, text: &str, dark: bool) -> Vec<(Range<usize>, String)> {
     let own = own_colours();
     if own.is_empty() {
@@ -262,7 +264,13 @@ pub fn own_marks(doc: &Document, text: &str, dark: bool) -> Vec<(Range<usize>, S
         .into_iter()
         .filter_map(|(range, part)| {
             let (light, in_dark) = own.get(part)?;
-            Some((range, if dark { in_dark.clone()? } else { light.clone()? }))
+            let auto = PARTS.iter().find(|p| p.0 == part)?;
+            let colour = if dark {
+                in_dark.clone().unwrap_or_else(|| auto.4.to_owned())
+            } else {
+                light.clone().unwrap_or_else(|| auto.3.to_owned())
+            };
+            Some((range, colour))
         })
         .collect()
 }
@@ -358,16 +366,16 @@ fn heading_colour(colours: &Colours, role: Role) -> Highlight {
 
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     let tokens = paint(doc, text, Colours::default());
-    // A part with a colour of the user in the theme of the IDE gets no kind of the scheme:
-    // the IDE draws the colour of the scheme inside a decoration, so it would hide the
-    // user's (see `own_marks`).
+    // A part with a colour of the user gets no kind of the scheme: the IDE draws the
+    // colour of the scheme inside a decoration, so it would hide the user's (see
+    // `own_marks`). Not while the theme is unknown: nothing is painted then.
     let own = own_colours();
-    let Some(dark) = dark_scheme().filter(|_| !own.is_empty()) else { return tokens };
+    if own.is_empty() || dark_scheme().is_none() {
+        return tokens;
+    }
     let taken: std::collections::HashSet<(usize, usize)> = parts(doc, text)
         .into_iter()
-        .filter(|(_, part)| {
-            own.get(*part).is_some_and(|(light, in_dark)| if dark { in_dark.is_some() } else { light.is_some() })
-        })
+        .filter(|(_, part)| own.contains_key(*part))
         .map(|(range, _)| (range.start, range.end))
         .collect();
     tokens.into_iter().filter(|t| !taken.contains(&(t.range.start, t.range.end))).collect()
@@ -627,7 +635,8 @@ mod tests {
             |marks: &[(&str, String)], text: &str, colour: &str| marks.iter().any(|m| *m == (text, colour.to_owned()));
         let (light, dark) = (marks(false), marks(true));
         assert!(has(&light, "Login", "#aa0000") && has(&light, "smoke", "#0000cc"), "{light:?}");
-        assert!(has(&dark, "smoke", "#00bb00") && dark.iter().all(|m| m.0 != "Login"), "{dark:?}");
+        // (Login has a colour for light only: in dark, the IDE's default dark colour.)
+        assert!(has(&dark, "smoke", "#00bb00") && has(&dark, "Login", "#b3ae60"), "{dark:?}");
         assert!(light.iter().all(|m| !m.0.contains("Signs in")), "{light:?}");
         // No theme known yet: the kinds given to the editor are as before. With the theme,
         // the parts that have a colour in it are left to the decoration.

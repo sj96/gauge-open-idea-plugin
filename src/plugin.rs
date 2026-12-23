@@ -45,6 +45,8 @@ pub const MINDMAP_VIEW: &str = "mindmap";
 const MINDMAP_LOOK: &str = "mindmap.look";
 /// The colours of the editor, part by part: a dialog (`web/colours`).
 pub const COLOURS_VIEW: &str = "colours";
+/// The page that only tells the theme of the IDE (web/theme), in the window all the time.
+pub const THEME_VIEW: &str = "theme";
 /// The form of Gauge's run configurations in Run › Edit Configurations…
 pub const RUN_VIEW: &str = "run-config";
 /// The icon of a specification in the tree: the one its file has everywhere in the IDE.
@@ -2243,7 +2245,7 @@ impl RunConfigurationCompletion for Gauge {
 
 impl Views for Gauge {
     fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW) {
             // Shown by a page of the package; nothing is rendered here.
             return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
         }
@@ -2428,7 +2430,7 @@ impl Views for Gauge {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW) {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
                 _ => Ok(()),
@@ -3488,19 +3490,21 @@ mod tests {
             || host.styled_decorations().get(&(OWN_COLOURS.to_owned(), file.to_owned())).cloned().unwrap_or_default();
         assert!(painted().is_empty());
 
-        // A colour for the light scheme: kept, not painted while the IDE is dark.
+        // A colour for the light scheme only, the IDE dark: kept; the dark IDE draws the
+        // part as its default dark scheme does.
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"light","colour":"#0000aa"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": null }));
-        assert!(painted().is_empty());
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#b3ae60"));
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"dark","colour":"#ff8800"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": "#ff8800" }));
         let marks = painted();
         assert_eq!(marks.len(), 2, "{marks:?}");
         assert_eq!(marks[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#ff8800"));
         assert_eq!((marks[1].range.start.line, marks[1].range.start.character), (0, 2));
-        // The IDE goes light: the colour of the light scheme is painted.
+        // The IDE goes light, as the page that is always in the window says: the colour of
+        // the light scheme is painted in the open file at once.
         plugin
-            .handle(COLOURS_VIEW, ViewEvent::Message(r#"{"op":"theme","theme":"light"}"#.into()), &host.invocation())
+            .handle(THEME_VIEW, ViewEvent::Message(r#"{"op":"theme","theme":"light"}"#.into()), &host.invocation())
             .unwrap();
         assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#0000aa"));
         // A change of the text is followed (the diagnostics are asked with every change).

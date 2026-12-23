@@ -164,7 +164,7 @@
         "div",
         { class: "foot" },
         h("button", { class: "reset", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to the IDE's colours"),
-        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a change from its next edit. Inherited colours are drawn here as in the IDE's default schemes."),
+        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a new colour from its next edit, a change of the IDE's theme at once. Inherited colours are drawn here as in the IDE's default schemes."),
       ),
     );
     paint();

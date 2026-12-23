@@ -1068,9 +1068,15 @@ async function settingsScene(s) {
   await until("the second tauri-driver", () => reachable(`${DRIVER2}/status`));
   const settings = fs.readdirSync(path.join(WORK, "config")).map((dir) => path.join(WORK, "config", dir, "settings.toml")).find((f) => fs.existsSync(f));
   const kept = fs.readFileSync(settings, "utf8");
-  const open = async (more, driver = DRIVER2) => {
+  /** The settings with the IDE's theme set (`[appearance] theme`). */
+  const themed = (text, theme) => {
+    const bare = text.replace(/^theme = .*\n/m, "");
+    return /^\[appearance\]$/m.test(bare) ? bare.replace(/^\[appearance\]$/m, `[appearance]\ntheme = "${theme}"`) : `${bare.trimEnd()}\n\n[appearance]\ntheme = "${theme}"\n`;
+  };
+  const open = async (more, driver = DRIVER2, theme = null) => {
     await s.end().catch(() => {});
-    fs.writeFileSync(settings, `${kept.replace(OWN, "").trimEnd()}\n${more}`);
+    const text = `${kept.replace(OWN, "").trimEnd()}\n${more}`;
+    fs.writeFileSync(settings, theme ? themed(text, theme) : text);
     // (A run configuration changed in Edit Configurations keeps its own environment: the
     // scenes before changed one. This scene is about the ones the plugin gives.)
     fs.rmSync(path.join(PROJECT, ".openidea", "run.toml"), { force: true });
@@ -1273,7 +1279,50 @@ async function settingsScene(s) {
     await closeDialog();
     const back = await touch();
     await step(s, "Close the dialog and write on in `login.spec`.", [["The heading has the IDE's colour again", back[0] === auto[0], JSON.stringify(back)]], "colours-editor-reset");
+    // The colours follow the theme of the IDE by themselves: a colour for the dark scheme,
+    // then the IDE is started with its dark theme and no page of the plugin is opened.
+    await action(s, `plugin.${PLUGIN}.colours`);
+    await inDialog(async () => {
+      await s.wait(".part", null, 20000);
+      await s.click(".seg[data-mode=dark]");
+      await sleep(500);
+      await s.click(".part[data-part=specHeading]");
+      await sleep(300);
+      await s.click("#inherit");
+      await sleep(500);
+      await s.run("const e = document.querySelector('#hex'); e.value = '#00C000'; e.dispatchEvent(new Event('change', { bubbles: true }));");
+      await sleep(700);
+      await s.click(".seg[data-mode=auto]");
+      await sleep(700);
+    });
+    await closeDialog();
+    const inLight = await touch();
     fs.cpSync(path.join(REPO, "integration", "gauge", "project", "specs"), path.join(PROJECT, "specs"), { recursive: true });
+    await open(`\n[plugins."${PLUGIN}"]\nmindMap = true\n`, DRIVER2, "dark");
+    await openFile(s, ["specs", "account"], "login.spec");
+    await s.wait("button.cm-plugin-gutter-action", null, 30000);
+    await sleep(3000);
+    const inDark = await tint();
+    const ide = await s.run("const f = document.querySelector(\"iframe[src*='web/theme']\"); return { paper: getComputedStyle(document.querySelector('.cm-editor')).backgroundColor, body: getComputedStyle(document.body).color, sensor: !!f, through: f ? getComputedStyle(f).pointerEvents + '/' + getComputedStyle(f.parentElement).pointerEvents : '', pages: document.querySelectorAll(\"iframe[src*='web/colours'], iframe[src*='web/preview'], iframe[src*='web/mindmap']\").length };");
+    await step(
+      s,
+      "In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened.",
+      [
+        ["In the light IDE the heading kept the IDE's light colour (the colour was for Dark only)", inLight[0] === auto[0], JSON.stringify(inLight)],
+        ["In the dark IDE the heading has the colour given for Dark, by itself", inDark[0] === "rgb(0, 192, 0)", JSON.stringify([inDark, ide])],
+        ["The other parts have the colours of the IDE's dark scheme, not the light ones", inDark[1] !== auto[1] && inDark[2] !== auto[2], JSON.stringify(inDark)],
+        ["What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open", ide.sensor && /none/.test(ide.through) && ide.pages === 0, JSON.stringify(ide)],
+      ],
+      "colours-dark-ide",
+    );
+    await action(s, `plugin.${PLUGIN}.colours`);
+    await inDialog(async () => {
+      await s.wait(".part", null, 20000);
+      await sleep(400);
+      await s.clickText("Reset all to the IDE's colours", "button");
+      await sleep(900);
+    });
+    await closeDialog();
 
     await open(`\n[plugins."${PLUGIN}"]\ngaugeHome = "${path.join(TOOLS, "home")}"\n`);
     said = await version();

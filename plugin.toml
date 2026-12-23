@@ -117,6 +117,17 @@ schema = "settings/run.json"
 # a form of fields the IDE draws, without a preview, and a button on it cannot open a dialog
 # when Settings is a window of its own. It opens from the editor's menu (Gauge › Syntax
 # Colours…) and from Find Action.
+# Nothing to see: a page that is in the window all the time and tells the plugin the theme
+# of the IDE (light or dark), which the IDE gives to pages only. The syntax colours of the
+# user follow it. Transparent, and every click goes through to the IDE.
+[[contributes.overlays]]
+id = "theme"
+web = "web/theme/index.html"
+width = 40
+height = 40
+anchor = "bottom-left"
+interactive = false
+
 [[contributes.dialogs]]
 id = "colours"
 title = "Gauge Syntax Colours"
