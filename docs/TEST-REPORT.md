@@ -1,25 +1,33 @@
 # Test report
 
-**✅ All passed** — 598/598 checks in 5 suites.
+**✅ All passed** — 599/599 checks in 5 suites.
 
-Plugin 0.9.2 · commit `8bf1f1d` + 40 uncommitted file(s) · 2026-12-22 22:46 UTC
+Plugin 0.9.2 · commit `89636d5` + 95 uncommitted file(s) · 2026-12-23 06:14 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 159 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 545s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 203 | 0 | 1178s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 512s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 204 | 0 | 1104s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `f70a1dc` (plugin 0.9.2). Source changed: 5 files changed, 49 insertions(+), 10 deletions(-).
+Compared with commit `8bf1f1d` (plugin 0.9.2). Source changed: 11 files changed, 189 insertions(+), 172 deletions(-).
 
-**✅ Failed before, pass now (2)**
+**➕ New tests (4)**
 
-- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
-- Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- Unit tests — A concept no concept uses has no problem
+- Unit tests — Keeps no step of a specification
+- Desktop: the plugin in OpenIDEA's window — one lens per concept, `Find usages`: who uses a concept is not read when the project is opened
+- Desktop: the plugin in OpenIDEA's window — both specifications are listed with the line that uses it, found by the IDE's search
+
+**➖ Tests removed (3)**
+
+- Unit tests — A concept nothing uses is not faded
+- Unit tests — Keeps the text of a step once
+- Desktop: the plugin in OpenIDEA's window — one lens per concept: `Used in N files` or `No usages`, never a count beside it
 
 ## Unit tests
 
@@ -56,19 +64,19 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The ide installs the package and lists it without warnings
-- ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
+- ✅ Every contribution of the manifest is registered
+- ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Format lays a specification out like gauge format
 - ✅ Files open in the plugins languages
-- ✅ Run buttons lenses and quick fixes
-- ✅ Structure and folds
 - ✅ Problems are reported like gauge validate
+- ✅ Structure and folds
+- ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
@@ -82,19 +90,19 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **4 Running**
 
-- ✅ A project that is not trusted runs nothing
 - ✅ Run anything suggests and runs gauge lines
-- ✅ The gutter button runs the scenario under it
+- ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
+- ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
+- ✅ The plugin stays within the ides limits
 - ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
-- ✅ The plugin stays within the ides limits
 
 **gauge**
 
@@ -105,18 +113,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
+- ✅ Go steps of a package of another module
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
 - ✅ Python steps of a shared folder
-- ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ A gradle project gets the same from gradle
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ A gradle project gets the same from gradle
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -492,7 +500,8 @@ Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separa
 - ✅ the whole step is the link, not a word of the parameter
 - ✅ the implementation of the step opens, at its line
 - ✅ every concept heading has the same colour, the unused ones too
-- ✅ one lens per concept: `Used in N files` or `No usages`, never a count beside it
+- ✅ one lens per concept, `Find usages`: who uses a concept is not read when the project is opened
+- ✅ both specifications are listed with the line that uses it, found by the IDE's search
 - ✅ the whole step is the link
 - ✅ the parameter alone is the link: it leads to the heading that declares it
 - ✅ the file has its colours
@@ -518,21 +527,25 @@ open `homepage.cpt`: six concepts, two of them used by nothing
 
 ![D14 Colours of specifications and concepts](desktop-ide/53-colours-concept.png)
 
+press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use
+
+![D14 Colours of specifications and concepts](desktop-ide/54-colours-concept-usages.png)
+
 hold Ctrl on a step with five parameters
 
-![D14 Colours of specifications and concepts](desktop-ide/54-colours-concept-ctrl.png)
+![D14 Colours of specifications and concepts](desktop-ide/55-colours-concept-ctrl.png)
 
 hold Ctrl on `<tên ứng dụng>`, a parameter of the concept
 
-![D14 Colours of specifications and concepts](desktop-ide/55-colours-concept-param.png)
+![D14 Colours of specifications and concepts](desktop-ide/56-colours-concept-param.png)
 
 a project of 1,286 specifications: open one as soon as the window is there
 
-![D14 Colours of specifications and concepts](desktop-ide/56-colours-big-first.png)
+![D14 Colours of specifications and concepts](desktop-ide/57-colours-big-first.png)
 
 leave the IDE alone for 6 minutes, then open another specification
 
-![D14 Colours of specifications and concepts](desktop-ide/57-colours-big-idle.png)
+![D14 Colours of specifications and concepts](desktop-ide/58-colours-big-idle.png)
 
 **D15 A data table of a scenario**
 
@@ -551,23 +564,23 @@ leave the IDE alone for 6 minutes, then open another specification
 
 open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading
 
-![D15 A data table of a scenario](desktop-ide/58-scenario-table-editor.png)
+![D15 A data table of a scenario](desktop-ide/59-scenario-table-editor.png)
 
 Ctrl+click on `<name>`
 
-![D15 A data table of a scenario](desktop-ide/59-scenario-table-column.png)
+![D15 A data table of a scenario](desktop-ide/60-scenario-table-column.png)
 
 press **Gauge: Preview Specification**, then **›** on the row bar of the scenario
 
-![D15 A data table of a scenario](desktop-ide/60-scenario-table-preview.png)
+![D15 A data table of a scenario](desktop-ide/61-scenario-table-preview.png)
 
 ▶ in the gutter of the specification: Gauge runs it
 
-![D15 A data table of a scenario](desktop-ide/61-scenario-table-run.png)
+![D15 A data table of a scenario](desktop-ide/62-scenario-table-run.png)
 
 choose the failed test
 
-![D15 A data table of a scenario](desktop-ide/62-scenario-table-failed-row.png)
+![D15 A data table of a scenario](desktop-ide/63-scenario-table-failed-row.png)
 
 **D16 A new line under an indented table**
 
@@ -583,28 +596,28 @@ choose the failed test
 
 open `typing.spec`, put the caret at the end of the last row of the table and press **Enter**
 
-![D16 A new line under an indented table](desktop-ide/63-typing-enter.png)
+![D16 A new line under an indented table](desktop-ide/64-typing-enter.png)
 
 press **Shift+Tab**, type a step (`* Sign out`) and press **Enter**
 
-![D16 A new line under an indented table](desktop-ide/64-typing-shift-tab.png)
+![D16 A new line under an indented table](desktop-ide/65-typing-shift-tab.png)
 
 the same new line, and **Backspace** instead, with the IDE's settings as installed
 
-![D16 A new line under an indented table](desktop-ide/65-typing-backspace-default.png)
+![D16 A new line under an indented table](desktop-ide/66-typing-backspace-default.png)
 
 set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace**
 
-![D16 A new line under an indented table](desktop-ide/66-typing-backspace-nearest.png)
+![D16 A new line under an indented table](desktop-ide/67-typing-backspace-nearest.png)
 
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 409, 236, 307
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 229, 189, 116
 
-![D17 The preview follows the typing](desktop-ide/67-preview-follows-typing.png)
+![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
 **D18 Dashes where a tear down was meant**
 
@@ -617,15 +630,15 @@ open `login.spec` with the preview beside it and type a word at the end of the l
 
 open `dashes.spec`, whose last scenario ends with `---` and one more step
 
-![D18 Dashes where a tear down was meant](desktop-ide/68-dashes-warning.png)
+![D18 Dashes where a tear down was meant](desktop-ide/69-dashes-warning.png)
 
 put the caret on the line and press **Alt+Enter**
 
-![D18 Dashes where a tear down was meant](desktop-ide/69-dashes-quick-fix.png)
+![D18 Dashes where a tear down was meant](desktop-ide/70-dashes-quick-fix.png)
 
 choose it, then open the preview
 
-![D18 Dashes where a tear down was meant](desktop-ide/70-dashes-fixed.png)
+![D18 Dashes where a tear down was meant](desktop-ide/71-dashes-fixed.png)
 
 **D19 The popup of a cell in the table of a step**
 
@@ -636,11 +649,11 @@ choose it, then open the preview
 
 open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named
 
-![D19 The popup of a cell in the table of a step](desktop-ide/71-table-hover-popup.png)
+![D19 The popup of a cell in the table of a step](desktop-ide/72-table-hover-popup.png)
 
 move the pointer from the cell into the popup and press **More actions…**
 
-![D19 The popup of a cell in the table of a step](desktop-ide/72-table-hover-actions.png)
+![D19 The popup of a cell in the table of a step](desktop-ide/73-table-hover-actions.png)
 
 **D20 A table of one to five rows from a few keys**
 
@@ -650,11 +663,11 @@ move the pointer from the cell into the popup and press **More actions…**
 
 in an empty line of `rows.spec`, type `table`
 
-![D20 A table of one to five rows from a few keys](desktop-ide/73-table-snippets-list.png)
+![D20 A table of one to five rows from a few keys](desktop-ide/74-table-snippets-list.png)
 
 type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
-![D20 A table of one to five rows from a few keys](desktop-ide/74-table-snippets-three-rows.png)
+![D20 A table of one to five rows from a few keys](desktop-ide/75-table-snippets-three-rows.png)
 
 **D21 Reformat Code**
 
@@ -664,15 +677,15 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing
 
-![D21 Reformat Code](desktop-ide/75-reformat-not-chosen.png)
+![D21 Reformat Code](desktop-ide/76-reformat-not-chosen.png)
 
 press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*
 
-![D21 Reformat Code](desktop-ide/76-format-own-shortcut.png)
+![D21 Reformat Code](desktop-ide/77-format-own-shortcut.png)
 
 choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**
 
-![D21 Reformat Code](desktop-ide/77-reformat-chosen.png)
+![D21 Reformat Code](desktop-ide/78-reformat-chosen.png)
 
 **D23 The preview in a zoomed IDE**
 
@@ -682,15 +695,15 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 
 open a specification and its preview at 100 %
 
-![D23 The preview in a zoomed IDE](desktop-ide/78-zoom-100.png)
+![D23 The preview in a zoomed IDE](desktop-ide/79-zoom-100.png)
 
 set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
 
-![D23 The preview in a zoomed IDE](desktop-ide/79-zoom-110.png)
+![D23 The preview in a zoomed IDE](desktop-ide/80-zoom-110.png)
 
 with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
-![D23 The preview in a zoomed IDE](desktop-ide/80-zoom-changed.png)
+![D23 The preview in a zoomed IDE](desktop-ide/81-zoom-changed.png)
 
 **D22 A project of 20,000 specifications**
 
@@ -707,27 +720,27 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
 open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D22 A project of 20,000 specifications](desktop-ide/81-huge-project.png)
+![D22 A project of 20,000 specifications](desktop-ide/82-huge-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/82-huge-project-folder.png)
+![D22 A project of 20,000 specifications](desktop-ide/83-huge-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/83-huge-project-spec.png)
+![D22 A project of 20,000 specifications](desktop-ide/84-huge-project-spec.png)
 
 open one of the specifications
 
-![D22 A project of 20,000 specifications](desktop-ide/84-huge-project-file.png)
+![D22 A project of 20,000 specifications](desktop-ide/85-huge-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/85-huge-project-map.png)
+![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D22 A project of 20,000 specifications](desktop-ide/86-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/87-huge-project-again.png)
 
 **D24 A project of 2,500 specifications**
 
@@ -743,27 +756,27 @@ close the IDE, start it again on the same project and open the Gauge tool window
 
 open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D24 A project of 2,500 specifications](desktop-ide/87-mid-project.png)
+![D24 A project of 2,500 specifications](desktop-ide/88-mid-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/88-mid-project-folder.png)
+![D24 A project of 2,500 specifications](desktop-ide/89-mid-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/89-mid-project-spec.png)
+![D24 A project of 2,500 specifications](desktop-ide/90-mid-project-spec.png)
 
 open one of the specifications
 
-![D24 A project of 2,500 specifications](desktop-ide/90-mid-project-file.png)
+![D24 A project of 2,500 specifications](desktop-ide/91-mid-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D24 A project of 2,500 specifications](desktop-ide/91-mid-project-map.png)
+![D24 A project of 2,500 specifications](desktop-ide/92-mid-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D24 A project of 2,500 specifications](desktop-ide/92-mid-project-again.png)
+![D24 A project of 2,500 specifications](desktop-ide/93-mid-project-again.png)
 
 ## Pages: preview and mind map
 

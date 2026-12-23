@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**203/203 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-22.
+**204/204 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -465,33 +465,39 @@ From a project of a user: files with Vietnamese steps that take several paramete
 **open `homepage.cpt`: six concepts, two of them used by nothing**
 
 - ✅ every concept heading has the same colour, the unused ones too
-- ✅ one lens per concept: `Used in N files` or `No usages`, never a count beside it
+- ✅ one lens per concept, `Find usages`: who uses a concept is not read when the project is opened
 
 ![Colours of specifications and concepts](53-colours-concept.png)
+
+**press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use**
+
+- ✅ both specifications are listed with the line that uses it, found by the IDE's search
+
+![Colours of specifications and concepts](54-colours-concept-usages.png)
 
 **hold Ctrl on a step with five parameters**
 
 - ✅ the whole step is the link
 
-![Colours of specifications and concepts](54-colours-concept-ctrl.png)
+![Colours of specifications and concepts](55-colours-concept-ctrl.png)
 
 **hold Ctrl on `<tên ứng dụng>`, a parameter of the concept**
 
 - ✅ the parameter alone is the link: it leads to the heading that declares it
 
-![Colours of specifications and concepts](55-colours-concept-param.png)
+![Colours of specifications and concepts](56-colours-concept-param.png)
 
 **a project of 1,286 specifications: open one as soon as the window is there**
 
 - ✅ the file has its colours
 
-![Colours of specifications and concepts](56-colours-big-first.png)
+![Colours of specifications and concepts](57-colours-big-first.png)
 
 **leave the IDE alone for 6 minutes, then open another specification**
 
 - ✅ the file has its colours
 
-![Colours of specifications and concepts](57-colours-big-idle.png)
+![Colours of specifications and concepts](58-colours-big-idle.png)
 
 ## D15 A data table of a scenario
 
@@ -504,13 +510,13 @@ Gauge lets a scenario have a data table of its own, right under its heading (its
 - ✅ `<name>` in a step is a parameter, in another colour than the text of the step
 - ✅ nothing is underlined as a problem: `<name>` and `<words>` are columns of the table
 
-![A data table of a scenario](58-scenario-table-editor.png)
+![A data table of a scenario](59-scenario-table-editor.png)
 
 **Ctrl+click on `<name>`**
 
 - ✅ the caret goes to the column `name` of the scenario's table
 
-![A data table of a scenario](59-scenario-table-column.png)
+![A data table of a scenario](60-scenario-table-column.png)
 
 **press **Gauge: Preview Specification**, then **›** on the row bar of the scenario**
 
@@ -518,7 +524,7 @@ Gauge lets a scenario have a data table of its own, right under its heading (its
 - ✅ › moves it to row 2: zed
 - ✅ the scenario without a table has no row bar and reads as written
 
-![A data table of a scenario](60-scenario-table-preview.png)
+![A data table of a scenario](61-scenario-table-preview.png)
 
 **▶ in the gutter of the specification: Gauge runs it**
 
@@ -526,13 +532,13 @@ Gauge lets a scenario have a data table of its own, right under its heading (its
 - ✅ the test tree has one test for each of those runs, named with its row
 - ✅ its totals are Gauge's: 3 passed, 1 failed
 
-![A data table of a scenario](61-scenario-table-run.png)
+![A data table of a scenario](62-scenario-table-run.png)
 
 **choose the failed test**
 
 - ✅ it is the row of zed, with the message of the runner
 
-![A data table of a scenario](62-scenario-table-failed-row.png)
+![A data table of a scenario](63-scenario-table-failed-row.png)
 
 ## D16 A new line under an indented table
 
@@ -543,7 +549,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 - ✅ There is one more line, right under the row
 - ✅ It starts under the row (three spaces), ready for one more row
 
-![A new line under an indented table](63-typing-enter.png)
+![A new line under an indented table](64-typing-enter.png)
 
 **press **Shift+Tab**, type a step (`* Sign out`) and press **Enter****
 
@@ -552,31 +558,31 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 - ✅ The step starts at the start of the line
 - ✅ The line after the step starts at column 0
 
-![A new line under an indented table](64-typing-shift-tab.png)
+![A new line under an indented table](65-typing-shift-tab.png)
 
 **the same new line, and **Backspace** instead, with the IDE's settings as installed**
 
 - ✅ A limit of the IDE, kept here to be noticed when it changes: Backspace joins the new line with the row, the caret is at the end of the row
 
-![A new line under an indented table](65-typing-backspace-default.png)
+![A new line under an indented table](66-typing-backspace-default.png)
 
 **set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace****
 
 - ✅ Backspace takes the indent back: the caret is at the start of the new, empty line
 - ✅ The row above is untouched
 
-![A new line under an indented table](66-typing-backspace-nearest.png)
+![A new line under an indented table](67-typing-backspace-nearest.png)
 
 ## D17 The preview follows the typing
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 409, 236, 307**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 229, 189, 116**
 
 - ✅ every word reaches the preview
 - ✅ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-![The preview follows the typing](67-preview-follows-typing.png)
+![The preview follows the typing](68-preview-follows-typing.png)
 
 ## D18 Dashes where a tear down was meant
 
@@ -587,13 +593,13 @@ A tear down starts with a line of underscores (`___`). A user who writes Markdow
 - ✅ the line of dashes is underlined as a warning
 - ✅ no other line is
 
-![Dashes where a tear down was meant](68-dashes-warning.png)
+![Dashes where a tear down was meant](69-dashes-warning.png)
 
 **put the caret on the line and press **Alt+Enter****
 
 - ✅ the IDE offers *Make this line the tear down (___)*
 
-![Dashes where a tear down was meant](69-dashes-quick-fix.png)
+![Dashes where a tear down was meant](70-dashes-quick-fix.png)
 
 **choose it, then open the preview**
 
@@ -601,7 +607,7 @@ A tear down starts with a line of underscores (`___`). A user who writes Markdow
 - ✅ nothing is underlined any more
 - ✅ the preview shows *Sign out* in the tear down, not in the scenario
 
-![Dashes where a tear down was meant](70-dashes-fixed.png)
+![Dashes where a tear down was meant](71-dashes-fixed.png)
 
 ## D19 The popup of a cell in the table of a step
 
@@ -612,14 +618,14 @@ A user rests the pointer on `<col>` in the table of a step to read what is wrong
 - ✅ a popup says what is wrong with `<col>`
 - ✅ the popup is at the line of that cell (at most 12 px from it), not at the text of the step three lines above
 
-![The popup of a cell in the table of a step](71-table-hover-popup.png)
+![The popup of a cell in the table of a step](72-table-hover-popup.png)
 
 **move the pointer from the cell into the popup and press **More actions…****
 
 - ✅ the popup is still there when the pointer is in it
 - ✅ *More actions…* opens the list of actions
 
-![The popup of a cell in the table of a step](72-table-hover-actions.png)
+![The popup of a cell in the table of a step](73-table-hover-actions.png)
 
 ## D20 A table of one to five rows from a few keys
 
@@ -629,14 +635,14 @@ A user who needs a table of three rows types the first one, then copies a row tw
 
 - ✅ the list offers `table1` to `table5` beside `table`
 
-![A table of one to five rows from a few keys](73-table-snippets-list.png)
+![A table of one to five rows from a few keys](74-table-snippets-list.png)
 
 **type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`**
 
 - ✅ a table of a heading, its rule and three rows is in the file
 - ✅ what was typed went into the two headings and the first cell
 
-![A table of one to five rows from a few keys](74-table-snippets-three-rows.png)
+![A table of one to five rows from a few keys](75-table-snippets-three-rows.png)
 
 ## D21 Reformat Code
 
@@ -646,19 +652,19 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language
 
-![Reformat Code](75-reformat-not-chosen.png)
+![Reformat Code](76-reformat-not-chosen.png)
 
 **press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification***
 
 - ✅ the file is what `gauge format` writes: the table lined up and indented, one space after each `*`
 
-![Reformat Code](76-format-own-shortcut.png)
+![Reformat Code](77-format-own-shortcut.png)
 
 **choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L****
 
 - ✅ Reformat Code formats the file the same way
 
-![Reformat Code](77-reformat-chosen.png)
+![Reformat Code](78-reformat-chosen.png)
 
 ## D23 The preview in a zoomed IDE
 
@@ -668,19 +674,19 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 - ✅ the page is as large as its frame
 
-![The preview in a zoomed IDE](78-zoom-100.png)
+![The preview in a zoomed IDE](79-zoom-100.png)
 
 **set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
 
 - ✅ the page still fills its frame
 
-![The preview in a zoomed IDE](79-zoom-110.png)
+![The preview in a zoomed IDE](80-zoom-110.png)
 
 **with the preview open, zoom the IDE out twice (Alt+Shift+-)**
 
 - ✅ the page fills the frame, which is larger now
 
-![The preview in a zoomed IDE](80-zoom-changed.png)
+![The preview in a zoomed IDE](81-zoom-changed.png)
 
 ## D22 A project of 20,000 specifications
 
@@ -691,27 +697,27 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
 
-![A project of 20,000 specifications](81-huge-project.png)
+![A project of 20,000 specifications](82-huge-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 20,000 specifications](82-huge-project-folder.png)
+![A project of 20,000 specifications](83-huge-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 20,000 specifications](83-huge-project-spec.png)
+![A project of 20,000 specifications](84-huge-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 20,000 specifications](84-huge-project-file.png)
+![A project of 20,000 specifications](85-huge-project-file.png)
 
 **look at the processes of the machine**
 
@@ -721,13 +727,13 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 20,000 specifications](85-huge-project-map.png)
+![A project of 20,000 specifications](86-huge-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 20,000 specifications](86-huge-project-again.png)
+![A project of 20,000 specifications](87-huge-project-again.png)
 
 ## D24 A project of 2,500 specifications
 
@@ -738,36 +744,36 @@ Between small and very large: the runner of such a project is asked for its step
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 2502 specifications
 
-![A project of 2,500 specifications](87-mid-project.png)
+![A project of 2,500 specifications](88-mid-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 2,500 specifications](88-mid-project-folder.png)
+![A project of 2,500 specifications](89-mid-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 2,500 specifications](89-mid-project-spec.png)
+![A project of 2,500 specifications](90-mid-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 2,500 specifications](90-mid-project-file.png)
+![A project of 2,500 specifications](91-mid-project-file.png)
 
 **open the **Gauge Mind Map** tool window**
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 2,500 specifications](91-mid-project-map.png)
+![A project of 2,500 specifications](92-mid-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 2,500 specifications](92-mid-project-again.png)
+![A project of 2,500 specifications](93-mid-project-again.png)
