@@ -59,7 +59,7 @@ const LARGE_RELISTS: u32 = 3;
 const LARGE_LIST: usize = 10_000;
 /// `manifest.json` files looked at when searching an IDE project for Gauge projects.
 const MAX_MANIFESTS: u32 = 64;
-const STORAGE_VERSION: u32 = 2;
+const STORAGE_VERSION: u32 = 3;
 
 /// What a file is to Gauge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -267,7 +267,6 @@ impl std::hash::Hasher for Quick {
 }
 
 type QuickMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
-type QuickSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<Quick>>;
 
 /// A step a file uses: its value and how it reads with named parameters.
 ///
@@ -321,22 +320,6 @@ impl Used {
             known.tidy();
             let new = Used(std::sync::Arc::new(UsedText { value: value.clone(), text: text() }));
             known.by_value.insert(value, new.clone());
-            new
-        })
-    }
-}
-
-impl Used {
-    /// [`Used::of_value`] without a text of its own to give: nothing is made for a step
-    /// that is known, which is nearly every step of a large project.
-    pub fn of_str(value: &str, text: impl FnOnce() -> String) -> Self {
-        USED.with_borrow_mut(|known| {
-            if let Some(same) = known.by_value.get(value) {
-                return same.clone();
-            }
-            known.tidy();
-            let new = Used(std::sync::Arc::new(UsedText { value: value.to_owned(), text: text() }));
-            known.by_value.insert(value.to_owned(), new.clone());
             new
         })
     }
@@ -479,6 +462,10 @@ pub struct SpecFacts {
     pub tags: Vec<Tag>,
     /// How many scenarios it has.
     pub count: u32,
+    /// Always empty. The steps a specification uses are not part of the catalog: a project
+    /// is opened without reading them, and the steps of a file are looked up among the
+    /// implementations and concepts when the file is opened. Who uses a step is asked of
+    /// the IDE's search when that is wanted (Find Usages).
     pub steps: Vec<Used>,
     /// Its scenarios, for the specifications a view shows: kept for the first [`DETAILED`]
     /// that are read and for those an editor has open, read from the file for any other.
@@ -614,7 +601,8 @@ pub fn spec_facts(doc: &Document) -> SpecFacts {
         line: doc.spec.heading.as_ref().map_or(0, |h| h.line as u32),
         tags,
         count: detail.scenarios.len() as u32,
-        steps: used(&doc.steps(), false),
+        // The steps of a specification are not kept: see [`SpecFacts::steps`].
+        steps: Vec::new(),
         detail: Some(Rc::new(detail)),
     }
 }
@@ -656,28 +644,13 @@ fn scanned(text: &str, options: Options) -> Option<SpecFacts> {
             tags.push(Tag::new(tag));
         }
     }
-    let mut steps: Vec<Used> = Vec::new();
-    let mut known = QuickSet::default();
-    let (mut value, mut signature) = (String::new(), String::new());
-    for text in &light.steps {
-        // An escape, a special parameter, a text Gauge refuses: the parser's.
-        scan::step(text, &mut value, None)?;
-        let step = Used::of_str(&value, || {
-            let _ = scan::step(text, &mut String::new(), Some(&mut signature));
-            std::mem::take(&mut signature)
-        });
-        if known.insert(std::sync::Arc::as_ptr(&step.0)) {
-            steps.push(step);
-        }
-    }
-    steps.shrink_to_fit();
     tags.shrink_to_fit();
     Some(SpecFacts {
         heading: light.heading.to_owned(),
         line: light.line,
         tags,
         count: light.scenarios,
-        steps,
+        steps: Vec::new(),
         detail: None,
     })
 }
@@ -1690,7 +1663,7 @@ impl GaugeProject {
         self.with_index(|index| index.defined.contains_key(value))
     }
 
-    /// Whether a specification or a concept uses the step with this value.
+    /// Whether a concept uses the step with this value.
     pub fn is_used(&self, value: &str) -> bool {
         self.tally.used.contains_key(value) || self.with_index(|index| index.used.contains_key(value))
     }
@@ -1715,7 +1688,8 @@ impl GaugeProject {
         })
     }
 
-    /// The specification and concept files that use the step with this value.
+    /// The concept files that use the step with this value. (Specifications are not in the
+    /// catalog with their steps: the IDE's search finds those.)
     pub fn files_using(&self, value: &str) -> Vec<String> {
         let uses = |steps: &[Used]| steps.iter().any(|s| s.value == value);
         let files = self.files.iter().filter(|(_, entry)| match &entry.facts {
@@ -1746,7 +1720,7 @@ impl GaugeProject {
         from.take_while(|(tag, _)| tag.starts_with(prefix)).take(limit).map(|(tag, _)| tag.to_string()).collect()
     }
 
-    /// How many specification and concept files use the step with this value.
+    /// How many concept files use the step with this value.
     pub fn usage_count(&self, value: &str) -> usize {
         let specs = self.tally.used.get(value).map_or(0, |(_, count)| *count as usize);
         specs + self.with_index(|index| index.files.get(value).map_or(0, |count| *count as usize))
@@ -2553,12 +2527,14 @@ mod tests {
                      * Sign in as \"an\" with <password>\n* Pay 12 > 10 with \"a <b> c\"\n\n## In cash\n* Open the shop\n\
                      * Sign in as \"binh\" with <other>\n___\n* Close the shop\n";
         assert!(same_as_the_parser(plain, Options::default()), "a plain file is read by the line");
-        // The signature of a step read by the line is the parser's.
-        let (mut value, mut signature) = (String::new(), String::new());
-        for text in ["Sign in as \"an\" with <password>", "Pay 12 > 10 with \"a <b> c\"", "A <b\"c> d", "\"x\""] {
-            let parsed = step::parse(text);
-            scan::step(text, &mut value, Some(&mut signature)).expect(text);
-            assert_eq!((value.as_str(), signature.as_str()), (parsed.value.as_str(), parsed.signature().as_str()));
+        // Whatever a step says: its text is not read, so no step sends a file to the parser.
+        for text in [
+            "# S\n## A\n* Pay \\\"x\\\" here\n",
+            "# S\n## A\n* Pay {x}\n",
+            "# S\n## A\n* Read <file:a.txt>\n",
+            "# S\n## A\n* Unfinished \"x\n",
+        ] {
+            assert!(same_as_the_parser(text, Options::default()), "read by the line:\n{text}");
         }
         // What the scanner leaves to the parser.
         for text in [
@@ -2566,10 +2542,6 @@ mod tests {
             "# S\n## A\n* Pay\n   |a|b|\n   |1|2|\n",
             "# S\ntable: data.csv\n## A\n* Pay <a>\n",
             "# S\n## A\n* Say\n\"\"\"\nwords\n\"\"\"\n",
-            "# S\n## A\n* Pay \\\"x\\\" here\n",
-            "# S\n## A\n* Pay {x}\n",
-            "# S\n## A\n* Read <file:a.txt>\n",
-            "# S\n## A\n* Unfinished \"x\n",
             "# S\ntags: a,\n  b\n## A\n* Open\n",
             "# S\ntags: a\ntags: b\n## A\n* Open\n",
             "# S\n## A\n* Open\n## a\n* Open\n",
@@ -2902,26 +2874,31 @@ mod tests {
         assert_eq!(gauge.dirty, 0);
     }
 
-    /// The text of a step was kept once for every specification that uses it: a hundred
-    /// thousand specifications went over the memory the IDE gives a plugin.
+    /// The text of a step was kept once for every specification that uses it (a hundred
+    /// thousand specifications went over the memory the IDE gives a plugin), then once for
+    /// the project. Now the steps of a specification are not kept at all: a project is
+    /// opened without them, by the line and by the parser alike.
     #[test]
-    fn keeps_the_text_of_a_step_once() {
+    fn keeps_no_step_of_a_specification() {
         let mock = MockHost::install();
         project(&mock);
         for n in 0..200 {
             mock.add_file(
                 &format!("specs/TC_{n:03}.spec"),
-                &format!("# Bill {n}\n\n## Pay {n}\n* Wait \"{n}\" seconds\n"),
+                &format!("# Bill {n}\n\n## Pay {n}\n* Wait \"{n}\" seconds\n* Nobody wrote this\n"),
             );
         }
+        // One the parser reads (a table).
+        mock.add_file("specs/table.spec", "# T\n\n|a|\n|-|\n|1|\n\n## One\n* Wait <a> seconds\n");
         let mut workspace = Workspace::default();
         let located = workspace.locate("/project/specs/search.spec").unwrap();
         let (host, gauge) = (located.host, located.gauge);
         while !gauge.pump(&host, far()) {}
-        let steps: Vec<&Used> =
-            gauge.specs().filter(|(file, _)| file.starts_with("specs/TC_")).map(|(_, spec)| &spec.steps[0]).collect();
-        assert_eq!(steps.len(), 200);
-        assert!(steps.iter().all(|step| std::sync::Arc::ptr_eq(&step.0, &steps[0].0)), "one text for all");
+        assert_eq!(gauge.specs().count(), 202);
+        assert!(gauge.specs().all(|(_, spec)| spec.steps.is_empty()));
+        assert!(!gauge.is_used("Wait {} seconds") && gauge.usage_count("Nobody wrote this") == 0);
+        // What a concept uses is known: concepts are read for what they are made of.
+        assert!(gauge.is_used("Type {}"));
     }
 
     /// Close to the memory the IDE gives a plugin (it stops one that asks for more),
@@ -3101,7 +3078,8 @@ mod tests {
         assert!(!gauge.is_defined("Undefined step"));
         assert!(gauge.is_used("Type {}"), "a step used by a concept is used");
         assert!(!gauge.is_used("Find {} on {}"));
-        assert_eq!(gauge.undefined_steps(), [("Undefined step".to_owned(), "Undefined step".to_owned())]);
+        // (A step only a specification uses is not in the catalog.)
+        assert!(gauge.undefined_steps().is_empty());
         assert_eq!(gauge.tags(), ["fast", "smoke", "web"]);
         let specs: Vec<_> =
             gauge.specs().map(|(file, spec)| (file, spec.heading.as_str(), spec.count as usize)).collect();

@@ -113,6 +113,7 @@ Details of every check, with screenshots from the IDE: [test report](docs/TEST-R
 
 ## Known limitations
 
+- The steps of specifications are not indexed when a project is opened. Find usages asks the IDE's search (10,000 lines at most); there is no count of usages on a concept and no hint for a concept nothing uses.
 - While the plugin reads a very large project (tens of thousands of specifications, for some seconds after it is opened), a file opened at that moment — also in another window — can stay without colours: the IDE waits 50 ms for a plugin's colours, once. Typing a character or reopening the tab brings them.
 - The test tree is built from Gauge's console log, which carries no per-scenario durations.
 - Only the *Gauge: …* run configurations the plugin provides report to the test tree; configurations added by hand run but show console output only.

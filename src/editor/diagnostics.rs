@@ -11,7 +11,6 @@ pub const UNIMPLEMENTED: &str = "gauge.step.unimplemented";
 pub const DUPLICATE_STEP: &str = "gauge.step.duplicate";
 pub const DUPLICATE_CONCEPT: &str = "gauge.concept.duplicate";
 pub const CIRCULAR: &str = "gauge.concept.circular";
-pub const UNUSED_CONCEPT: &str = "gauge.concept.unused";
 pub const PARSE: &str = "gauge.parse";
 pub const DASHES: &str = "gauge.teardown.dashes";
 
@@ -177,12 +176,9 @@ pub fn semantic(ctx: &Ctx) -> Vec<Diagnostic> {
                     path.join(" → ")
                 );
                 out.push(Diagnostic::new(range, Severity::Error, message).code(CIRCULAR));
-            } else if gauge.is_complete() && !gauge.is_used(value) {
-                let message = tr("Concept is never used", "Concept chưa được dùng ở đâu");
-                // Not faded as unused code is: a heading in another colour than the headings
-                // around it reads as a mistake of the colouring. The lens above it says it.
-                out.push(Diagnostic::new(range, Severity::Hint, message).code(UNUSED_CONCEPT));
             }
+            // (No "Concept is never used": the steps of the specifications are not read when
+            // a project is opened, so nothing knows that here. Find usages says it.)
         }
     }
     out
@@ -258,7 +254,7 @@ mod tests {
         let b = "# Second\n* First \"a\"\n\n# Unused one\n* Second\n";
         let got = check(&[("specs/a.cpt", a), ("specs/b.cpt", b)], "specs/a.cpt");
         let codes: Vec<&str> = got.iter().map(|(code, _)| code.as_str()).collect();
-        assert_eq!(codes, [CIRCULAR, DUPLICATE_CONCEPT, UNUSED_CONCEPT], "{got:?}");
+        assert_eq!(codes, [CIRCULAR, DUPLICATE_CONCEPT], "{got:?}");
     }
 
     /// The check for concepts that lead back to themselves made the graph of all concepts
@@ -277,22 +273,19 @@ mod tests {
         assert_eq!(GRAPHS.get(), 1);
     }
 
-    /// A concept nothing uses was faded as unused code is: among the other headings it read
-    /// as a mistake of the colouring. It is a hint, and not marked as code that does nothing.
+    /// A concept nothing uses was faded as unused code is, then marked with a hint. Which
+    /// specifications use a concept is no longer read when a project is opened: nothing is
+    /// said of a concept that only they may use.
     #[test]
-    fn a_concept_nothing_uses_is_not_faded() {
-        let host = MockHost::install();
-        host.add_file("manifest.json", "{\"Language\": \"java\"}");
-        let text = "# Nobody calls this\n* Do it\n";
-        host.add_file("specs/a.cpt", text);
-        let mut workspace = Workspace::default();
-        let mut cache = None;
-        let ctx = Ctx::open(&mut workspace, &mut cache, "/project/specs/a.cpt", Some(1), text, Duration::from_secs(5))
-            .unwrap();
-        let unused: Vec<Diagnostic> =
-            semantic(&ctx).into_iter().filter(|d| d.code.as_deref() == Some(UNUSED_CONCEPT)).collect();
-        assert_eq!(unused.len(), 1);
-        assert!(!unused[0].unnecessary && unused[0].severity == Severity::Hint);
+    fn a_concept_no_concept_uses_has_no_problem() {
+        let got = check(
+            &[
+                ("specs/a.cpt", "# Nobody calls this\n* Do it\n"),
+                ("src/A.java", "class A { @Step(\"Do it\") public void d() {} }"),
+            ],
+            "specs/a.cpt",
+        );
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]

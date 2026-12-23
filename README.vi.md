@@ -113,6 +113,7 @@ Chi tiết từng kiểm tra, kèm ảnh chụp trong IDE: [báo cáo kiểm th�
 
 ## Giới hạn đã biết
 
+- Step trong file spec không được index khi mở project. Find usages hỏi bộ tìm kiếm của IDE (tối đa 10.000 dòng); concept không còn số lần dùng và không còn gợi ý "chưa được dùng".
 - Trong lúc plugin đọc một dự án rất lớn (hàng chục nghìn spec, vài giây sau khi mở), file được mở đúng lúc đó — kể cả ở cửa sổ khác — có thể không có màu: IDE chỉ chờ màu của plugin 50 ms, một lần. Gõ một ký tự hoặc mở lại tab là có màu.
 - Cây test được dựng từ log console của Gauge, vốn không có thời gian của từng scenario.
 - Chỉ các run configuration *Gauge: …* do plugin cung cấp mới đổ kết quả vào cây test; cấu hình tự thêm vẫn chạy nhưng chỉ có output ở console.

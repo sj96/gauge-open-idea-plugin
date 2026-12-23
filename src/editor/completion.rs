@@ -391,7 +391,9 @@ mod tests {
 
         let all = complete_at(&files, "specs/a.spec", "# S\n## A\n* ^\n");
         let labels: Vec<&str> = all.items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(labels, ["Close the browser", "Open <page> page", "Wait a bit"]);
+        // (A step another specification uses and nobody implements is not offered: the
+        // steps of the specifications are not read when a project is opened.)
+        assert_eq!(labels, ["Close the browser", "Open <page> page"]);
     }
 
     #[test]

@@ -367,10 +367,24 @@ async function colours(s) {
     "open `homepage.cpt`: six concepts, two of them used by nothing",
     [
       ["every concept heading has the same colour, the unused ones too", names.length === 6 && new Set(names.map((n) => n[1])).size === 1, JSON.stringify(names)],
-      ["one lens per concept: `Used in N files` or `No usages`, never a count beside it", lenses.length === 6 && lenses.every((l) => /^(Used in \d+ files?|No usages)$/.test(l.trim())), JSON.stringify(lenses)],
+      ["one lens per concept, `Find usages`: who uses a concept is not read when the project is opened", lenses.length === 6 && lenses.every((l) => /^Find usages$/.test(l.trim())), JSON.stringify(lenses)],
     ],
     "colours-concept",
   );
+  // The lens asks the IDE's search for the specifications that use the concept.
+  const pressed = await s.run("const l = [...document.querySelectorAll('.cm-content *')].filter((e) => e.childElementCount === 0 && e.textContent.trim() === 'Find usages')[2]; if (!l) return false; const r = l.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
+  if (pressed) await s.clickAt(pressed[0], pressed[1]);
+  await until("the usages", async () => /Usages of|No usages of/.test(await body(s)) || /\.spec/.test(await s.run("return document.querySelector('[role=tab][aria-selected=true]')?.textContent ?? '';")), 30000).catch(() => {});
+  await sleep(1500);
+  const usages = await s.run("return document.body.innerText.match(/specs\\/\\S+\\.spec:\\d+/g) ?? [];");
+  await step(
+    s,
+    "press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use",
+    [["both specifications are listed with the line that uses it, found by the IDE's search", usages.length === 2 && usages.some((u) => /Tim_Kiem_Ve_Thanh_Cong\.spec:7$/.test(u)) && usages.some((u) => /Error_Message\.spec:9$/.test(u)), JSON.stringify(usages)]],
+    "colours-concept-usages",
+  );
+  await s.keys(KEY.escape ?? "\uE00C").catch(() => {});
+  await openFile(s, ["specs", "concepts"], "homepage.cpt").catch(() => {});
   const five = '* cuộn "lên trên"';
   at = await lineAt(five, 60);
   await hold(at[0] + 420, at[1]);

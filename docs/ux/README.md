@@ -577,3 +577,26 @@ Các cách đã xem và loại: `on-schedule` của IDE chỉ gọi plugin đang
 Cách làm: trong lúc có việc đang chờ (runner đang được hỏi, hoặc danh sách file chưa được xác nhận lần hai), plugin ghi một file trong thư mục riêng của nó và theo dõi chính file đó; IDE báo thay đổi một lát sau, và đó là lần gọi cần có. Đo ở 3.500 spec: 3–4 lần gọi mỗi giây, chuỗi dài 6 s và 18 s (25 và 61 lần gọi), rồi dừng hẳn. Không có việc chờ thì không ghi gì. Sau khi sửa, gạch chân hiện cùng lúc với màu của file ở 2.500 và 3.500 spec.
 
 Cảnh mới D24 (2.500 spec, chờ không thao tác) chạy trong mỗi lần báo cáo, vì cảnh D22 mặc định (20.500 spec) không hỏi runner nên không thấy được lỗi này.
+
+## 31. Mở project không index step của spec
+
+Yêu cầu của chủ dự án: khi mở project không cần index step trong file spec; khi mở file thì đọc toàn bộ nội dung và đối chiếu với các step implementation đã index.
+
+| Lúc | Việc plugin làm |
+| --- | --- |
+| Mở project | Index step implementation, concept (kể cả step bên trong concept) và thư viện. Mỗi spec chỉ giữ tiêu đề, tag, số scenario. |
+| Mở file | Phân tích cả file; từng step được tra trong danh mục implementation/concept: gạch chân nếu thiếu, dấu ở gutter, Ctrl+click, hover. |
+| Find usages | Concept: từ danh mục. Spec: hỏi bộ tìm kiếm của IDE theo mẫu của step, rồi parser xác nhận từng dòng. |
+
+Hệ quả, vì không còn biết spec nào dùng step nào:
+
+- Lens của concept ghi "Find usages" thay cho "Used in N files".
+- Bỏ gợi ý "Concept is never used".
+- Completion không còn gợi ý step "chưa có cài đặt" mà spec khác đang dùng.
+- Tool `gauge_list_steps` chỉ liệt kê step đã có cài đặt.
+- Khi runner không nói rõ step nào thiếu cài đặt, plugin không coi step nào của runner là step thư viện.
+
+Đo trong cửa sổ thật, 100.002 spec × 10 scenario × 4 step: lần đầu 42 s → 33 s, mở lại 28 s → 22 s (một lần đo mỗi bên, khác ngày).
+
+Bằng chứng: desktop D14, bấm lens "Find usages" của concept `tìm và mở ứng dụng Vé máy bay` ra danh sách hai spec kèm dòng (`colours-concept-usages`).
+

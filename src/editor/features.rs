@@ -407,7 +407,9 @@ pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
 }
 
 pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
-    let Some(gauge) = ctx.gauge else { return Vec::new() };
+    if ctx.gauge.is_none() {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     let mut lens = |line: usize, title: String, command: &str| {
         out.push(CodeLens {
@@ -425,13 +427,9 @@ pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
         }
     }
     for concept in ctx.doc.concepts.iter().filter(|c| c.is_valid()) {
-        let files = gauge.usage_count(&concept.text.value);
-        let title = match files {
-            0 => tr("No usages", "Chưa được dùng").to_owned(),
-            1 => tr("Used in 1 file", "Dùng trong 1 file").to_owned(),
-            n => format!("{} {n} {}", tr("Used in", "Dùng trong"), tr("files", "file")),
-        };
-        lens(concept.heading.line, title, FIND_USAGES_AT);
+        // Without a number: who uses a concept is not known until it is asked (the steps
+        // of the specifications are not read when a project is opened).
+        lens(concept.heading.line, tr("Find usages", "Tìm chỗ dùng").to_owned(), FIND_USAGES_AT);
     }
     out
 }
@@ -498,13 +496,14 @@ mod tests {
     }
 
     /// A concept had two lenses that disagreed (`1 usage` and `No usages`), and one that
-    /// nothing uses had none of its own: every concept has one, with what is known.
+    /// nothing uses had none of its own: every concept has one. It has no number: who uses
+    /// a concept is found when the lens is pressed.
     #[test]
     fn every_concept_has_one_lens_also_one_nothing_uses() {
         let text = format!("{CPT}\n# Nobody calls this\n* Open \"x\" page\n");
         with("specs/c.cpt", &text, |ctx| {
             let got: Vec<(u32, String)> = lenses(ctx).into_iter().map(|l| (l.range.start.line, l.title)).collect();
-            assert_eq!(got, [(0, "Used in 1 file".to_owned()), (3, "No usages".to_owned())]);
+            assert_eq!(got, [(0, "Find usages".to_owned()), (3, "Find usages".to_owned())]);
         });
     }
 
@@ -596,7 +595,7 @@ mod tests {
         with("specs/c.cpt", CPT, |ctx| {
             let lenses = lenses(ctx);
             assert_eq!(lenses.len(), 1);
-            assert_eq!(lenses[0].title, "Used in 1 file");
+            assert_eq!(lenses[0].title, "Find usages");
         });
     }
 }

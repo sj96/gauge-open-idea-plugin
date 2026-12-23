@@ -398,7 +398,8 @@ impl Gauge {
             }
             // Gauge also offers steps that are only used so far. Without its word on which of
             // them lack an implementation, a step in use is not taken for one of a library.
-            if !answer.diagnosed && gauge.is_used(&parsed.value) {
+            // (Which steps the specifications use is not known: none of them is taken.)
+            if !answer.diagnosed {
                 continue;
             }
             // Nor is what the plugin read from the sources the step files load.
@@ -939,6 +940,33 @@ impl Gauge {
                 found.push((gauge.absolute(&file), at.line, at.character, format!("{file}:{}", at.line + 1)));
             }
         }
+        // The specifications: their steps are not in the catalog, the IDE's search finds
+        // the lines and the parser says which of them are this step.
+        let include = gauge.config.spec_extensions.iter().map(|e| format!("**/*.{e}")).collect();
+        let query = openidea_plugin::TextQuery {
+            pattern: usage_pattern(&value),
+            regex: true,
+            case_sensitive: false,
+            whole_word: false,
+            include,
+            exclude: Vec::new(),
+        };
+        let search = project.search_text(&query, USAGES_LIMIT)?;
+        for hit in &search.matches {
+            let path = paths::normalize(&hit.location.path);
+            let Some(rel) = gauge.relative(&path) else { continue };
+            if gauge.config.kind_of(rel) != Some(Kind::Spec) {
+                continue;
+            }
+            let Some(text) = hit.line.trim().strip_prefix('*') else { continue };
+            let parsed = step::parse(text.trim());
+            if parsed.error.is_none() && parsed.value == value {
+                let (line, column) = (hit.location.range.start.line, hit.location.range.start.character);
+                found.push((path.clone(), line, column, format!("{rel}:{}", line + 1)));
+            }
+        }
+        found.sort();
+        found.dedup();
         match found.len() {
             0 => Ok(Some(format!("{} '{shown}'", tr("No usages of", "Không có chỗ nào dùng")))),
             1 => {
@@ -1340,6 +1368,34 @@ impl libs::Tree for ProjectTree<'_> {
     fn find(&self, glob: &str) -> Vec<String> {
         self.0.find_files(glob, 5000).unwrap_or_default()
     }
+}
+
+/// The most lines the IDE's search is asked for (it gives 10,000 at most).
+const USAGES_LIMIT: u32 = 10_000;
+
+/// The pattern that finds the lines of the step with this value: its words, any
+/// parameter where the value has one, any space where it has a space.
+fn usage_pattern(value: &str) -> String {
+    let mut pattern = String::from(r"\*\s*");
+    for (number, part) in value.split("{}").enumerate() {
+        if number > 0 {
+            pattern.push_str(r#"(?:"[^"]*"|<[^>]*>)"#);
+        }
+        for (word, text) in part.split(' ').enumerate() {
+            if word > 0 {
+                pattern.push_str(r"\s+");
+            }
+            for c in text.chars() {
+                // (Only what a pattern reads as a sign: a backslash before a letter or before
+                // an accent written as a mark of its own is an error to the search.)
+                if c.is_ascii_punctuation() && c != '_' {
+                    pattern.push('\\');
+                }
+                pattern.push(c);
+            }
+        }
+    }
+    pattern
 }
 
 /// The call the plugin asked the IDE for, by changing a file it watches.
@@ -2318,13 +2374,7 @@ impl McpProvider for Gauge {
                             })
                         })
                         .collect();
-                    let missing: Vec<_> = gauge
-                        .undefined_steps()
-                        .into_iter()
-                        .map(|(_, text)| text)
-                        .filter(|t| t.to_lowercase().contains(&wanted))
-                        .collect();
-                    serde_json::json!({ "root": gauge.root(), "steps": steps, "unimplemented": missing })
+                    serde_json::json!({ "root": gauge.root(), "steps": steps })
                 }
                 _ => return Err(Error::NotFound(format!("tool {tool}"))),
             };
@@ -2503,8 +2553,7 @@ mod tests {
         assert!(list.incomplete && list.items.len() <= 500, "{}", list.items.len());
 
         let gauge = &*plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
-        assert_eq!(gauge.usage_count("Sign in as {}"), 1200);
-        assert_eq!(gauge.usage_count("Sign in as {}"), gauge.files_using("Sign in as {}").len());
+        assert!(gauge.specs().all(|(_, spec)| spec.steps.is_empty()), "no step of a specification is kept");
         // The box for a tag expression names a few tags, not the thousand of the project.
         let prompt = Gauge::tags_prompt(gauge);
         assert_eq!(prompt.split(", ").count(), TAGS_PROMPTED, "{prompt}");
@@ -2554,11 +2603,11 @@ mod tests {
         assert!(found.iter().any(|l| l.path.ends_with("specs/sign.cpt")), "{at}: {found:?}");
         let gauge = plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
         assert!(gauge.is_complete(), "{at}");
-        assert_eq!(gauge.usage_count("Sign in as {}"), specs, "{at}");
-        assert_eq!(gauge.files_using("Sign in as {}").len(), specs, "{at}");
-        // (login.spec of the project uses it once, the concept once.)
-        assert_eq!(gauge.usage_count("Open {} page"), specs + 2, "{at}");
-        assert_eq!(gauge.usage_count("Nobody wrote this"), 1, "{at}");
+        // The steps of the specifications are not in the catalog, at any size; what the
+        // concept uses is.
+        assert!(gauge.specs().all(|(_, spec)| spec.steps.is_empty()), "{at}");
+        assert_eq!(gauge.usage_count("Sign in as {}"), 0, "{at}");
+        assert_eq!(gauge.files_using("Open {} page"), ["specs/sign.cpt"], "{at}");
 
         // The run: the scenarios of the file and their lines, the whole project counted.
         let one = run::catalog(&gauge, &[rel.clone()]);
@@ -2614,8 +2663,6 @@ mod tests {
         let (_, status) = tree(&mut plugin);
         let counted = format!("{} specifications, {} scenarios", specs + 1, specs * 2 + 3);
         assert!(status.starts_with(&counted), "{at}: {status}");
-        let gauge = plugin.workspace.locate("/project/manifest.json").unwrap().gauge;
-        assert_eq!(gauge.usage_count("Sign in as {}"), specs, "{at}: a file counts once");
     }
 
     #[test]
@@ -2954,13 +3001,14 @@ mod tests {
         let offer = list.items.iter().find(|i| i.label == "Close the shop").expect("the step of the library");
         assert_eq!(offer.detail.as_deref(), Some("Library"));
 
-        // Without Gauge's word on what lacks an implementation, a step in use is not taken
-        // for one of a library.
+        // Without Gauge's word on what lacks an implementation, no step is taken for one of
+        // a library: Gauge also names steps that are only used, and which steps the
+        // specifications use is not known.
         let located = plugin.workspace.locate("/project/specs/shop.spec").unwrap();
         located.gauge.set_runner(RunnerFacts::default());
         let unsure = runner::Answer { diagnosed: false, missing: Vec::new(), ..answer };
         let facts = Gauge::runner_facts(&located.host, located.gauge, &unsure, None, Vec::new());
-        assert_eq!(facts.library.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["Close the shop"]);
+        assert!(facts.library.is_empty());
     }
 
     #[test]
@@ -3264,7 +3312,7 @@ mod tests {
         let specs = plugin.call("gauge_list_specs", "{}", &host.invocation()).unwrap();
         assert!(specs.contains("\"name\": \"Login\"") && specs.contains("\"Bad\""), "{specs}");
         let steps = plugin.call("gauge_list_steps", "{\"query\": \"\"}", &host.invocation()).unwrap();
-        assert!(steps.contains("Open <page> page") && steps.contains("Missing step"), "{steps}");
+        assert!(steps.contains("Open <page> page") && !steps.contains("unimplemented"), "{steps}");
 
         let offered = plugin.suggest("/project", "gauge", "gauge run log");
         assert!(offered.iter().any(|i| i.label == "gauge run specs/login.spec"));
@@ -3278,9 +3326,31 @@ mod tests {
     #[test]
     fn finds_usages_from_an_implementation() {
         let (host, mut plugin) = project();
+        // The steps of the specifications are not in the catalog: the IDE's search is asked
+        // for the lines, with any parameter where the step has one, and gives what its
+        // pattern matches. Which of the lines are this step is the parser's word.
+        host.on_search(|query, _| {
+            assert!(query.regex && query.include == ["**/*.spec", "**/*.md"], "{query:?}");
+            assert_eq!(query.pattern, r#"\*\s*Open\s+(?:"[^"]*"|<[^>]*>)\s+page"#);
+            let hit = |line: u32, text: &str| openidea_plugin::TextMatch {
+                location: openidea_plugin::Location {
+                    path: "/project/specs/login.spec".to_owned(),
+                    range: Range::new(Position::new(line, 0), Position::new(line, 1)),
+                },
+                line: text.to_owned(),
+            };
+            let matches = vec![hit(4, "* Open \"home\" page"), hit(9, "* Open \"home\" page of another step")];
+            Ok(openidea_plugin::TextSearch { matches, limit_hit: false })
+        });
         let argument = features::place_argument("/project/src/A.java", 1);
         plugin.run_command("usages-at", &host.invocation(), Some(&argument)).unwrap();
-        assert_eq!(host.opened_locations().len(), 1);
+        assert_eq!(host.opened_locations().len(), 1, "the one line that is this step");
+        // Accents written as marks of their own (as macOS writes names) are not signs of the
+        // pattern: escaped, the search refused the pattern and no usage was found.
+        assert_eq!(
+            usage_pattern("mo\u{31b}\u{309} {} (a.b)"),
+            "\\*\\s*mo\u{31b}\u{309}\\s+(?:\"[^\"]*\"|<[^>]*>)\\s+\\(a\\.b\\)"
+        );
         assert_eq!(split_line("gauge refactor \"a b\" 'c d' e"), ["gauge", "refactor", "a b", "c d", "e"]);
     }
 }

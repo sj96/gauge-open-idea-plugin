@@ -1,5 +1,6 @@
 //! What a catalog keeps of a specification, read without building the document: the heading,
-//! the tags, the number of scenarios and the steps it uses.
+//! the tags and the number of scenarios. Not its steps: those are looked up when the file is
+//! opened.
 //!
 //! The parser makes everything an editor asks about a file (tokens, spans, tables, problems),
 //! and going through a hundred thousand files that way is most of what reading a large
@@ -20,56 +21,6 @@ pub struct Light<'a> {
     /// Of the specification and of its scenarios, in the order written.
     pub tags: Vec<&'a str>,
     pub scenarios: u32,
-    /// The text after the `*` of every step, trimmed.
-    pub steps: Vec<&'a str>,
-}
-
-/// The value of a step text and how it reads with named parameters, for a text without
-/// escapes, braces or special parameters. `None` for any other: the parser decides those.
-pub fn step(text: &str, value: &mut String, mut signature: Option<&mut String>) -> Option<()> {
-    value.clear();
-    if let Some(signature) = signature.as_deref_mut() {
-        signature.clear();
-    }
-    let bytes = text.as_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
-        // The text up to the next parameter, in one piece.
-        let stop = bytes[at..].iter().position(|b| matches!(b, b'"' | b'<' | b'\\' | b'{' | b'}'));
-        let end = stop.map_or(bytes.len(), |stop| at + stop);
-        value.push_str(&text[at..end]);
-        if let Some(signature) = signature.as_deref_mut() {
-            signature.push_str(&text[at..end]);
-        }
-        if end == bytes.len() {
-            break;
-        }
-        let close = match bytes[end] {
-            b'"' => b'"',
-            b'<' => b'>',
-            _ => return None,
-        };
-        let inner = end + 1;
-        let length = bytes[inner..].iter().position(|b| *b == close || matches!(b, b'\\' | b'{' | b'}'))?;
-        let argument = &text[inner..inner + length];
-        if bytes[inner + length] != close || (close == b'>' && argument.contains(':')) {
-            return None;
-        }
-        value.push_str("{}");
-        if let Some(signature) = signature.as_deref_mut() {
-            signature.push('<');
-            signature.push_str(argument);
-            signature.push('>');
-        }
-        at = inner + length + 1;
-    }
-    for text in std::iter::once(&mut *value).chain(signature) {
-        let trimmed = text.trim();
-        if trimmed.len() != text.len() {
-            *text = trimmed.to_owned();
-        }
-    }
-    (!value.is_empty()).then_some(())
 }
 
 fn is_underline(text: &str) -> bool {
@@ -144,7 +95,6 @@ pub fn spec(text: &str, options: Options) -> Option<Light<'_>> {
             if !has_heading || step.is_empty() {
                 return None;
             }
-            out.steps.push(step);
             after_step = true;
         } else if let Some(rest) = is_tags(line) {
             if tagged || !has_heading || line.ends_with(',') {
