@@ -1303,7 +1303,7 @@ impl Gauge {
                 Ok(())
             }
             // The button of the map that is turned off: Settings at the plugin's page.
-            "settings" if view == MINDMAP_VIEW => host::open_settings(None),
+            "settings" if view == MINDMAP_VIEW => host::open_settings(Some("general")),
             "look" if view == MINDMAP_VIEW => {
                 let look = message["look"].as_str().unwrap_or_default();
                 // Only a name comes from the page; what the name means is the page's.
@@ -1386,8 +1386,8 @@ fn mind_map_on() -> bool {
 
 fn mind_map_off() -> &'static str {
     tr(
-        "The mind map is turned off. Turn it on in Settings › Plugins › Gauge › Enable mind map.",
-        "Mind map đang tắt. Bật ở Settings › Plugins › Gauge › Enable mind map.",
+        "The mind map is turned off. Turn it on in Settings › Plugins › Gauge › General › Enable mind map.",
+        "Mind map đang tắt. Bật ở Settings › Plugins › Gauge › General › Enable mind map.",
     )
 }
 
@@ -1596,8 +1596,8 @@ impl Plugin for Gauge {
                 let root = self.workspace.locate(&path).map(|l| l.gauge.root()).ok_or_else(not_gauge)?;
                 if self.offline || !host::setting_bool("askRunner").unwrap_or(true) {
                     return Err(failed(
-                        "Asking Gauge's runner is turned off (Settings › Plugins › Gauge › Ask the runner for its steps).",
-                        "Việc hỏi runner của Gauge đang tắt (Settings › Plugins › Gauge › Ask the runner for its steps).",
+                        "Asking Gauge's runner is turned off (Settings › Plugins › Gauge › General › Ask the runner for its steps).",
+                        "Việc hỏi runner của Gauge đang tắt (Settings › Plugins › Gauge › General › Ask the runner for its steps).",
                     ));
                 }
                 self.ask_again.insert(root.clone());
@@ -1696,6 +1696,7 @@ impl Plugin for Gauge {
                 // The mind map turned on or off, another home for Gauge: the views and
                 // the run configurations are made again.
                 Event::Other { kind, .. } if kind == "settings-changed" => {
+                    syntax::forget_colours();
                     self.cache = None;
                     refresh = true;
                 }
@@ -3353,9 +3354,12 @@ mod tests {
         assert_eq!(map["settings"], "Open Settings…");
         let press = ViewEvent::Message(r#"{"op":"settings"}"#.to_owned());
         plugin.handle(MINDMAP_VIEW, press, &host.invocation()).unwrap();
-        assert_eq!(host.opened_settings(), [None]);
+        assert_eq!(host.opened_settings(), [Some("general".to_owned())]);
         let said = plugin.run_command("mindmap", &host.invocation(), None).unwrap();
-        assert!(said.is_some_and(|s| s.contains("Settings › Plugins › Gauge")) && host.revealed_views().is_empty());
+        assert!(
+            said.is_some_and(|s| s.contains("Settings › Plugins › Gauge › General"))
+                && host.revealed_views().is_empty()
+        );
         let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
         assert!(view.toolbar.iter().all(|b| b.id != "mindmap") && view.toolbar.len() == 5);
 

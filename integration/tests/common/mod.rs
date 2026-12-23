@@ -18,7 +18,7 @@ pub const WINDOW: &str = "main";
 /// What the package ships, as `openidea-plugin pack` takes it.
 const PACKAGE: &[&str] = &[
     "plugin.toml",
-    "settings.schema.json",
+    "settings",
     "README.md",
     "dist",
     "icons",

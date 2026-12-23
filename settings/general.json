@@ -1,0 +1,37 @@
+{
+  "properties": {
+    "gaugeHome": {
+      "type": "string",
+      "title": "Gauge home (GAUGE_HOME)",
+      "group": "General",
+      "default": "",
+      "description": "Folder with Gauge's plugins and configuration, e.g. /home/me/.gauge. Empty: Gauge's default. Ignored when the IDE itself was started with GAUGE_HOME."
+    },
+    "mindMap": {
+      "type": "boolean",
+      "title": "Enable mind map",
+      "group": "General",
+      "default": false,
+      "description": "Draws the specifications of the project as a map in the Gauge Mind Map tool window."
+    },
+    "askRunner": {
+      "type": "boolean",
+      "title": "Ask the runner for its steps",
+      "group": "General",
+      "default": true,
+      "description": "Finds steps implemented in libraries the project depends on. A Maven or Gradle project of the Java runner is compiled first."
+    },
+    "codeLens": {
+      "type": "boolean",
+      "title": "Show Run, Debug and Find usages above scenarios and concepts",
+      "group": "Editor",
+      "default": true
+    },
+    "formatSkipEmptyLines": {
+      "type": "boolean",
+      "title": "Format without inserting empty lines",
+      "group": "Editor",
+      "default": false
+    }
+  }
+}

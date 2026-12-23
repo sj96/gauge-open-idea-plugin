@@ -1,56 +1,23 @@
 {
   "properties": {
-    "gaugeHome": {
-      "type": "string",
-      "title": "Gauge home (GAUGE_HOME)",
-      "group": "General",
-      "default": "",
-      "description": "Folder with Gauge's plugins and configuration, e.g. /home/me/.gauge. Empty: Gauge's default. Ignored when the IDE itself was started with GAUGE_HOME."
-    },
-    "mindMap": {
-      "type": "boolean",
-      "title": "Enable mind map",
-      "group": "General",
-      "default": false,
-      "description": "Draws the specifications of the project as a map in the Gauge Mind Map tool window."
-    },
-    "askRunner": {
-      "type": "boolean",
-      "title": "Ask the runner for its steps",
-      "group": "General",
-      "default": true,
-      "description": "Finds steps implemented in libraries the project depends on. A Maven or Gradle project of the Java runner is compiled first."
-    },
-    "codeLens": {
-      "type": "boolean",
-      "title": "Show Run, Debug and Find usages above scenarios and concepts",
-      "group": "Editor",
-      "default": true
-    },
-    "formatSkipEmptyLines": {
-      "type": "boolean",
-      "title": "Format without inserting empty lines",
-      "group": "Editor",
-      "default": false
-    },
     "environment": {
       "type": "string",
       "title": "Environments",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "default": "",
       "description": "Separated by commas, e.g. ci,chrome (--env). Empty: default."
     },
     "tags": {
       "type": "string",
       "title": "Tags",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "default": "",
       "description": "Runs only what matches, e.g. smoke & !slow (--tags). Empty: everything."
     },
     "sort": {
       "type": "string",
       "title": "Order of specifications",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "enum": [
         "default",
         "alpha",
@@ -61,7 +28,7 @@
     "logLevel": {
       "type": "string",
       "title": "Log level",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "enum": [
         "debug",
         "info",
@@ -74,20 +41,20 @@
     "arguments": {
       "type": "string",
       "title": "More arguments",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "default": "",
       "description": "Added to every run, e.g. --table-rows 1-3."
     },
     "installPlugins": {
       "type": "boolean",
       "title": "Install missing Gauge plugins before a run",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "default": false
     },
     "debugPort": {
       "type": "integer",
       "title": "Debug port",
-      "group": "Run defaults — not for configurations edited in Edit Configurations",
+      "group": "For every run — a configuration edited in Run › Edit Configurations… keeps its own",
       "default": 5005,
       "description": "Where Java, Kotlin and Ruby runners wait for the debugger."
     },

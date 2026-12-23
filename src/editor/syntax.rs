@@ -15,9 +15,101 @@ pub fn parse(language: &str, text: &str, options: Options) -> Document {
     Document::parse(kind_of_language(language), text, options, &NoFiles)
 }
 
+/// The colours of the parts of a file, as the user chose them in Settings › Plugins ›
+/// Gauge › Syntax Colours. Every choice is a kind of the IDE's editor scheme, so the colour
+/// itself is the scheme's and follows the light or dark theme; Auto is the plugin's choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Colours {
+    spec: Highlight,
+    scenario: Highlight,
+    mark: Highlight,
+    text: Highlight,
+    dynamic: Highlight,
+    /// The prefix and the path of `<file:…>`: two kinds unless the user chose one.
+    file: (Highlight, Highlight),
+    tag: Highlight,
+    table_header: Highlight,
+    table_border: Highlight,
+    comment: Highlight,
+}
+
+impl Default for Colours {
+    /// Chosen for the IDE's own schemes: there `type`, `variable`, `operator` and
+    /// `punctuation` have the colour of plain text, so nothing that has to stand out is
+    /// given one of them.
+    fn default() -> Self {
+        Self {
+            spec: Highlight::Macro,
+            scenario: Highlight::Function,
+            mark: Highlight::Keyword,
+            text: Highlight::String,
+            dynamic: Highlight::Property,
+            file: (Highlight::Builtin, Highlight::StringSpecial),
+            tag: Highlight::Tag,
+            table_header: Highlight::Attribute,
+            table_border: Highlight::Punctuation,
+            comment: Highlight::Comment,
+        }
+    }
+}
+
+/// The kind a choice of the settings page names; nothing for Auto or an unknown word.
+fn chosen(key: &str) -> Option<Highlight> {
+    Some(match openidea_plugin::host::setting_string(key)?.as_str() {
+        "Keyword" => Highlight::Keyword,
+        "Function" => Highlight::Function,
+        "Macro" => Highlight::Macro,
+        "String" => Highlight::String,
+        "String (special)" => Highlight::StringSpecial,
+        "Number" => Highlight::Number,
+        "Constant" => Highlight::Constant,
+        "Comment" => Highlight::Comment,
+        "Property" => Highlight::Property,
+        "Attribute" => Highlight::Attribute,
+        "Tag" => Highlight::Tag,
+        "Built-in" => Highlight::Builtin,
+        "Label" => Highlight::Label,
+        "Type" => Highlight::Type,
+        "Plain text" => Highlight::Variable,
+        _ => return None,
+    })
+}
+
+thread_local! {
+    /// Read once: the editor asks for colours with every change, and has 50 ms for it.
+    static COLOURS: std::cell::Cell<Option<Colours>> = const { std::cell::Cell::new(None) };
+}
+
+/// The settings changed: the colours are read again.
+pub fn forget_colours() {
+    COLOURS.set(None);
+}
+
+fn colours() -> Colours {
+    if let Some(known) = COLOURS.get() {
+        return known;
+    }
+    let auto = Colours::default();
+    let read = Colours {
+        spec: chosen("colourSpecHeading").unwrap_or(auto.spec),
+        scenario: chosen("colourScenarioHeading").unwrap_or(auto.scenario),
+        mark: chosen("colourStepMark").unwrap_or(auto.mark),
+        text: chosen("colourTextParameter").unwrap_or(auto.text),
+        dynamic: chosen("colourDynamicParameter").unwrap_or(auto.dynamic),
+        file: chosen("colourFileParameter").map_or(auto.file, |one| (one, one)),
+        tag: chosen("colourTag").unwrap_or(auto.tag),
+        table_header: chosen("colourTableHeader").unwrap_or(auto.table_header),
+        table_border: chosen("colourTableBorder").unwrap_or(auto.table_border),
+        comment: chosen("colourComment").unwrap_or(auto.comment),
+    };
+    COLOURS.set(Some(read));
+    read
+}
+
 struct Painter<'a> {
     text: &'a str,
     out: Vec<Colored>,
+    colours: Colours,
 }
 
 impl Painter<'_> {
@@ -32,18 +124,18 @@ impl Painter<'_> {
         for part in &step.parts {
             match part.kind {
                 PartKind::Text => {}
-                PartKind::Static => self.paint(part.span.clone(), Highlight::String),
-                PartKind::Dynamic => self.paint(part.span.clone(), Highlight::Property),
+                PartKind::Static => self.paint(part.span.clone(), self.colours.text),
+                PartKind::Dynamic => self.paint(part.span.clone(), self.colours.dynamic),
                 PartKind::Special => {
                     let source = self.text.get(part.span.clone()).unwrap_or_default();
                     match source.find(':') {
                         Some(colon) if part.span.len() >= 2 => {
                             let split = part.span.start + colon + 1;
-                            self.paint(part.span.start..split, Highlight::Builtin);
-                            self.paint(split..part.span.end - 1, Highlight::StringSpecial);
-                            self.paint(part.span.end - 1..part.span.end, Highlight::Builtin);
+                            self.paint(part.span.start..split, self.colours.file.0);
+                            self.paint(split..part.span.end - 1, self.colours.file.1);
+                            self.paint(part.span.end - 1..part.span.end, self.colours.file.0);
                         }
-                        _ => self.paint(part.span.clone(), Highlight::Property),
+                        _ => self.paint(part.span.clone(), self.colours.dynamic),
                     }
                 }
             }
@@ -53,13 +145,13 @@ impl Painter<'_> {
     fn pipes(&mut self, token: &Token) {
         for cell in &token.cells {
             if cell.raw.start > 0 {
-                self.paint(cell.raw.start - 1..cell.raw.start, Highlight::Punctuation);
+                self.paint(cell.raw.start - 1..cell.raw.start, self.colours.table_border);
             }
         }
         if let Some(last) = token.cells.last()
             && self.text.as_bytes().get(last.raw.end) == Some(&b'|')
         {
-            self.paint(last.raw.end..last.raw.end + 1, Highlight::Punctuation);
+            self.paint(last.raw.end..last.raw.end + 1, self.colours.table_border);
         }
     }
 }
@@ -71,13 +163,14 @@ impl Painter<'_> {
 /// out is given one of them: headings and bullets are `keyword` and `function`, dynamic
 /// parameters `property`, the head of a table `attribute`.
 /// The colour of a heading: of a specification, or of a scenario or a concept.
-fn heading_colour(role: Role) -> Highlight {
-    if role == Role::SpecHeading { Highlight::Macro } else { Highlight::Function }
+fn heading_colour(colours: &Colours, role: Role) -> Highlight {
+    if role == Role::SpecHeading { colours.spec } else { colours.scenario }
 }
 
 pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
     let index = LineIndex::new(text);
-    let mut painter = Painter { text, out: Vec::new() };
+    let colours = colours();
+    let mut painter = Painter { text, out: Vec::new(), colours };
     let trimmed_line = |line: usize| {
         let span = index.line_span(line);
         let raw = &text[span.clone()];
@@ -90,7 +183,7 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
                 // A heading is one colour, its mark or its rule included, and the name of the
                 // specification is another colour than the names of its scenarios: in the light
                 // scheme of the IDE a keyword and a function are two dark blues.
-                let name = heading_colour(*role);
+                let name = heading_colour(&colours, *role);
                 match token.underline {
                     Some(line) => painter.paint(trimmed_line(line), name),
                     None => painter.paint(token.start..token.text.start.max(token.start), name),
@@ -111,43 +204,43 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
                 }
             }
             Role::Step => {
-                painter.paint(token.start..token.start + 1, Highlight::Keyword);
+                painter.paint(token.start..token.start + 1, colours.mark);
                 if let Some(step) = &token.step {
                     painter.step(step);
                 }
                 if let Some(block) = &token.block {
                     let from = index.line_span(block.open_line).start;
                     let to = index.line_span(block.close_line).end;
-                    painter.paint(from..to, Highlight::String);
+                    painter.paint(from..to, colours.text);
                 }
             }
             Role::Tags => {
-                painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword);
+                painter.paint(token.start..token.text.start.max(token.start), colours.mark);
                 for tag in &token.tags {
-                    painter.paint(tag.span.clone(), Highlight::Tag);
+                    painter.paint(tag.span.clone(), colours.tag);
                 }
             }
             Role::TableHeader(_) => {
                 painter.pipes(token);
                 for cell in &token.cells {
-                    painter.paint(cell.span.clone(), Highlight::Attribute);
+                    painter.paint(cell.span.clone(), colours.table_header);
                 }
             }
-            Role::TableSeparator(_) => painter.paint(trimmed_line(token.line), Highlight::Punctuation),
+            Role::TableSeparator(_) => painter.paint(trimmed_line(token.line), colours.table_border),
             Role::TableRow(_) => {
                 painter.pipes(token);
                 for cell in &token.cells {
                     let source = text.get(cell.span.clone()).unwrap_or_default();
                     if source.len() > 2 && source.starts_with('<') && source.ends_with('>') {
-                        painter.paint(cell.span.clone(), Highlight::Property);
+                        painter.paint(cell.span.clone(), colours.dynamic);
                     }
                 }
             }
             Role::DataTable => {
-                painter.paint(token.start..token.text.start.max(token.start), Highlight::Keyword);
-                painter.paint(token.text.clone(), Highlight::StringSpecial);
+                painter.paint(token.start..token.text.start.max(token.start), colours.mark);
+                painter.paint(token.text.clone(), colours.file.1);
             }
-            Role::TearDown => painter.paint(trimmed_line(token.line), Highlight::Keyword),
+            Role::TearDown => painter.paint(trimmed_line(token.line), colours.mark),
             Role::Comment => {
                 // `====` under a `# heading` is a comment to Gauge, and part of the heading to
                 // who wrote it: it has the colour it has under a heading without `#`.
@@ -161,7 +254,10 @@ pub fn highlights(doc: &Document, text: &str) -> Vec<Colored> {
                         line.len() >= 3 && (line.bytes().all(|b| b == b'=') || line.bytes().all(|b| b == b'-'))
                     };
                 for line in token.line..=token.end_line {
-                    painter.paint(trimmed_line(line), if ruled { heading_colour(above) } else { Highlight::Comment });
+                    painter.paint(
+                        trimmed_line(line),
+                        if ruled { heading_colour(&colours, above) } else { colours.comment },
+                    );
                 }
             }
             Role::Blank => {}
@@ -284,6 +380,8 @@ mod tests {
 
     #[test]
     fn a_rule_under_a_heading_has_the_colour_of_the_heading_and_a_concept_is_named_from_its_mark() {
+        let _host = openidea_plugin::mock::MockHost::install();
+        forget_colours();
         let text = "# Go home\n=======\n* Tap \"x\"\n\nprose\n-----\n";
         let got = coloured("gauge-concept", text);
         assert!(got.contains(&("=======".to_owned(), Highlight::Function)), "{got:?}");
@@ -301,8 +399,36 @@ mod tests {
         assert_eq!(outline(&doc, text)[0].name_range, 0..9);
     }
 
+    /// Settings › Plugins › Gauge › Syntax Colours: a part of a file gets the kind of the
+    /// editor scheme the user chose for it; Auto and what is not chosen keep the plugin's.
+    #[test]
+    fn the_colours_of_the_settings_are_used() {
+        let host = openidea_plugin::mock::MockHost::install();
+        forget_colours();
+        let auto = coloured("gauge", SPEC);
+        host.set_setting("colourSpecHeading", "\"Number\"");
+        host.set_setting("colourTextParameter", "\"Comment\"");
+        host.set_setting("colourFileParameter", "\"Label\"");
+        host.set_setting("colourTag", "\"Auto\"");
+        // Read once: nothing changes until the settings are said to have changed.
+        assert_eq!(coloured("gauge", SPEC), auto);
+        forget_colours();
+        let got = coloured("gauge", SPEC);
+        let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
+        assert!(has("Login", Highlight::Number) && has("\"home\"", Highlight::Comment), "{got:?}");
+        assert!(has("<file:", Highlight::Label) && has("a.txt", Highlight::Label), "{got:?}");
+        assert!(has("smoke", Highlight::Tag) && has("Signs in", Highlight::Function), "{got:?}");
+        host.set_setting("colourSpecHeading", "\"Auto\"");
+        host.set_setting("colourTextParameter", "\"Auto\"");
+        host.set_setting("colourFileParameter", "\"Auto\"");
+        forget_colours();
+        assert_eq!(coloured("gauge", SPEC), auto);
+    }
+
     #[test]
     fn colours_a_specification() {
+        let _host = openidea_plugin::mock::MockHost::install();
+        forget_colours();
         let got = coloured("gauge", SPEC);
         let has = |text: &str, kind: Highlight| got.iter().any(|(t, k)| t == text && *k == kind);
         // The name of the specification and its mark are one colour, those of a scenario another.
@@ -323,6 +449,8 @@ mod tests {
 
     #[test]
     fn colours_a_concept_heading_around_its_parameters() {
+        let _host = openidea_plugin::mock::MockHost::install();
+        forget_colours();
         let got = coloured("gauge-concept", "# Sign in as <user> now\n* Open \"x\"\n");
         assert!(got.contains(&("Sign in as ".to_owned(), Highlight::Function)), "{got:?}");
         assert!(got.contains(&("<user>".to_owned(), Highlight::Property)));

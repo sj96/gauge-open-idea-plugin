@@ -623,3 +623,15 @@ Thiết kế theo đó: nhóm **General** (Gauge home, Enable mind map, Ask the 
 Giới hạn: bố cục (một cột, ô nhập rộng) là của IDE; plugin chỉ quyết định thứ tự, nhóm, tên và mô tả.
 
 Bằng chứng: desktop D25, ảnh `settings-mind-map-box`.
+
+## 34. Trang Syntax Colours và ba trang con của Settings
+
+Yêu cầu của chủ dự án: thêm tab con cấu hình màu cho syntax; mặc định auto theo theme hệ thống; mã màu dùng màu editor của IDE. Kèm rule: UI xuất phát từ sự thuận tiện của người dùng — hiểu ngay, dễ thao tác, rõ các bước.
+
+Người dùng muốn gì: "heading của tôi khó phân biệt với scenario" hoặc "tham số nhạt quá" → đổi màu **một phần** của file, không phải học tên token. Vì vậy trang liệt kê các phần bằng lời của người viết spec, mỗi phần kèm ví dụ (`# Checkout`, `<user>`, `"gold"`), chia ba nhóm Headings / Steps / Tables, tags and comments; mỗi phần một danh sách chọn. Mặc định **Auto**. Lựa chọn là tên màu trong bảng màu editor của IDE (Keyword, String, Comment…): plugin không tự đặt mã màu, nên màu luôn theo theme sáng/tối của IDE.
+
+Vì IDE không cho trộn trang đơn với trang con, Settings › Plugins › Gauge giờ có ba trang: **General**, **Run Defaults**, **Syntax Colours**. Nút Open Settings… của mind map mở trang General.
+
+Giới hạn: IDE không có cách để plugin yêu cầu tô lại file đang mở, nên file đang mở nhận màu mới từ lần sửa kế tiếp (ghi ngay trên trang). Trang không có ô xem thử màu: IDE chỉ vẽ mẫu cho mức cảnh báo, không cho màu token.
+
+Bằng chứng: desktop D25 (`settings-colours`, `settings-colours-chosen`, `settings-colours-editor`): chọn String cho Specification heading, OK, gõ một phím trong `login.spec` thì heading có đúng màu của tham số text.
