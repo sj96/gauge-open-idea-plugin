@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 629, 438, 308"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 694, 365, 533"
    }
   ]
  },

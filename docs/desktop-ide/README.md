@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**232/235 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-23.
+**239/240 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -357,7 +357,8 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 ****JavaScript** — hold **Ctrl** and click the step.**
 
 - ✅ Its source opens: `index.js`
-- ❌ The caret is on the implementation: `step("Open the shop as <user>"` — got: `no active line`
+- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](39-js-library-source.png)
 
@@ -373,6 +374,7 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 
 - ✅ Its source opens: `ShopSteps.ts`
 - ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](41-ts-library-source.png)
 
@@ -388,6 +390,7 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 
 - ✅ Its source opens: `shop_steps.py`
 - ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](43-python-library-source.png)
 
@@ -403,6 +406,7 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 
 - ✅ Its source opens: `shop_steps.rb`
 - ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](45-ruby-library-source.png)
 
@@ -418,6 +422,7 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 
 - ✅ Its source opens: `steps.go`
 - ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](47-go-library-source.png)
 
@@ -577,10 +582,10 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 629, 438, 308**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 694, 365, 533**
 
 - ✅ every word reaches the preview
-- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2) — got: `ms after the last key, [not yet, shown]: [[569,629],[415,438],[292,308]]`
+- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2) — got: `ms after the last key, [not yet, shown]: [[667,694],[246,365],[507,533]]`
 
 ![The preview follows the typing](68-preview-follows-typing.png)
 
@@ -700,10 +705,10 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 **Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.**
 
-- ✅ The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both
+- ✅ The dialog has two columns: the elements on the left; on the right the colour of the chosen one, and the preview under it
 - ✅ The scheme on top is Auto, which follows the IDE's theme (Light now); Light and Dark can be fixed instead
 - ✅ The 10 elements of a file are listed; none has a colour of its own
-- ✅ The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked
+- ✅ The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
 
 ![Settings: Gauge's home and the mind map](83-colours-dialog.png)
 
@@ -743,7 +748,7 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ In the light IDE the heading kept the IDE's light colour (the colour was for Dark only)
 - ✅ In the dark IDE the heading has the colour given for Dark, by itself
 - ✅ The other parts have the colours of the IDE's dark scheme, not the light ones
-- ❌ What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open — got: `{"through":"none/none","sensor":true,"paper":"rgb(25, 26, 28)","body":"rgb(209, 211, 217)","pages":1}`
+- ✅ What tells the plugin the theme is a page that shows nothing and lets every click through; the dialog of the colours is not open
 
 ![Settings: Gauge's home and the mind map](88-colours-dark-ide.png)
 

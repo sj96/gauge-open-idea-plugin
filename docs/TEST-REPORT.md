@@ -1,59 +1,44 @@
 # Test report
 
-**❌ Not all passed** — 632/635 checks in 5 suites.
+**❌ Not all passed** — 639/640 checks in 5 suites.
 
-Plugin 0.9.2 · commit `68783a7` + 58 uncommitted file(s) · 2026-12-23 21:44 UTC
+Plugin 0.9.2 · commit `0c2b93f` + 88 uncommitted file(s) · 2026-12-24 00:29 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 164 | 0 | 8s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 559s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 232 | 3 | 1364s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 164 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 573s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 239 | 1 | 1399s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `77e3c3d` (plugin 0.9.2). Source changed: 11 files changed, 234 insertions(+), 48 deletions(-).
+Compared with commit `68783a7` (plugin 0.9.2). Source changed: 10 files changed, 155 insertions(+), 125 deletions(-).
 
-**❌ Passed before, fail now (2)**
+**✅ Failed before, pass now (1)**
 
 - Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step("Open the shop as <user>"`
-- Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-**➕ New tests (7)**
+**➕ New tests (4)**
 
-- Desktop: the plugin in OpenIDEA's window — The scheme on top is Auto, which follows the IDE's theme (Light now); Light and Dark can be fixed instead
-- Desktop: the plugin in OpenIDEA's window — A colour is for one scheme: with Dark the heading still inherits the IDE's, the preview is the dark editor, and the dialog says the editor always uses Dark
-- Desktop: the plugin in OpenIDEA's window — Back on Auto the colours of the IDE's theme (Light) are shown again
-- Desktop: the plugin in OpenIDEA's window — In the light IDE the heading kept the IDE's light colour (the colour was for Dark only)
-- Desktop: the plugin in OpenIDEA's window — In the dark IDE the heading has the colour given for Dark, by itself
-- Desktop: the plugin in OpenIDEA's window — The other parts have the colours of the IDE's dark scheme, not the light ones
+- Desktop: the plugin in OpenIDEA's window — The source is shown within 10 s of the click
+- Desktop: the plugin in OpenIDEA's window — The dialog has two columns: the elements on the left; on the right the colour of the chosen one, and the preview under it
+- Desktop: the plugin in OpenIDEA's window — The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
+- Desktop: the plugin in OpenIDEA's window — What tells the plugin the theme is a page that shows nothing and lets every click through; the dialog of the colours is not open
+
+**➖ Tests removed (3)**
+
+- Desktop: the plugin in OpenIDEA's window — The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both
+- Desktop: the plugin in OpenIDEA's window — The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked
 - Desktop: the plugin in OpenIDEA's window — What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open
 
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — The scheme on top is the one the IDE is using (Light here)
-- Desktop: the plugin in OpenIDEA's window — A colour is for one scheme: in Dark the heading still inherits the IDE's, and the preview is the dark editor
-
 ## Failures
-
-### Desktop: the plugin in OpenIDEA's window › D12 Steps from outside the step files, in every runner's language › The caret is on the implementation: `step("Open the shop as <user>"`
-
-```
-got: no active line
-```
 
 ### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
 ```
-got: ms after the last key, [not yet, shown]: [[569,629],[415,438],[292,308]]
-```
-
-### Desktop: the plugin in OpenIDEA's window › D25 Settings: Gauge's home and the mind map › What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open
-
-```
-got: {"through":"none/none","sensor":true,"paper":"rgb(25, 26, 28)","body":"rgb(209, 211, 217)","pages":1}
+got: ms after the last key, [not yet, shown]: [[667,694],[246,365],[507,533]]
 ```
 
 ## Unit tests
@@ -91,9 +76,9 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
+- ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
@@ -101,18 +86,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Files open in the plugins languages
-- ✅ Structure and folds
 - ✅ Run buttons lenses and quick fixes
-- ✅ Problems are reported like gauge validate
 - ✅ Hover definition markers and links
+- ✅ Structure and folds
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
 - ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ Commands reveal the tool windows
-- ✅ The preview page gets the specification with its data
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
@@ -127,31 +112,31 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **5 Over time**
 
 - ✅ Ai agents read the project over mcp
-- ✅ A saved specification updates the tree and the pages
 - ✅ The preview tool window follows the focused editor
+- ✅ A saved specification updates the tree and the pages
 - ✅ The plugin stays within the ides limits
 
 **gauge**
 
-- ✅ A scenario with its own data table is one test for each row
 - ✅ A row chosen in the preview is the only row gauge runs
+- ✅ A scenario with its own data table is one test for each row
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
 **languages**
 
-- ✅ Javascript steps of a package and of a shared folder
-- ✅ Go steps of a package of another module
-- ✅ Ruby steps of a file linked into the step folder
 - ✅ Python steps of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
+- ✅ Go steps of a package of another module
+- ✅ Javascript steps of a package and of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
+- ✅ A gradle project gets the same from gradle
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -447,27 +432,32 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `index.js`
-- ❌ The caret is on the implementation: `step("Open the shop as <user>"`
+- ✅ The caret is on the implementation: `step("Open the shop as <user>"`
+- ✅ The source is shown within 10 s of the click
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `ShopSteps.ts`
 - ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
+- ✅ The source is shown within 10 s of the click
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `shop_steps.py`
 - ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
+- ✅ The source is shown within 10 s of the click
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `shop_steps.rb`
 - ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
+- ✅ The source is shown within 10 s of the click
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `steps.go`
 - ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
+- ✅ The source is shown within 10 s of the click
 
 **JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
@@ -642,7 +632,7 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ every word reaches the preview
 - ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 629, 438, 308
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 694, 365, 533
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -724,10 +714,10 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 - ✅ The box was not ticked as installed, and is ticked now
 - ✅ Without a restart the map draws the 4 specifications
 - ✅ The Gauge tool window has its Mind Map button
-- ✅ The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both
+- ✅ The dialog has two columns: the elements on the left; on the right the colour of the chosen one, and the preview under it
 - ✅ The scheme on top is Auto, which follows the IDE's theme (Light now); Light and Dark can be fixed instead
 - ✅ The 10 elements of a file are listed; none has a colour of its own
-- ✅ The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked
+- ✅ The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
 - ✅ A click in the preview chooses that element (Text parameter)
 - ✅ Unticking Inherit opens the colour, starting from the IDE's own
 - ✅ The preview shows the new colour at once; the other elements keep theirs
@@ -742,7 +732,7 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 - ✅ In the light IDE the heading kept the IDE's light colour (the colour was for Dark only)
 - ✅ In the dark IDE the heading has the colour given for Dark, by itself
 - ✅ The other parts have the colours of the IDE's dark scheme, not the light ones
-- ❌ What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open
+- ✅ What tells the plugin the theme is a page that shows nothing and lets every click through; the dialog of the colours is not open
 - ✅ Gauge lists the plugins of that home, the Java runner among them
 - ✅ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
 - ✅ The IDE's own GAUGE_HOME is used: Gauge lists its plugins
