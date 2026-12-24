@@ -2509,7 +2509,7 @@ async function main() {
     }
 
     // ------------------------------------------------------------ D13
-    if (!ONLY) {
+    if (!ONLY || ONLY === "names") {
     heading(
       "D13",
       "Vietnamese names typed with separate accent marks",
@@ -2528,8 +2528,15 @@ async function main() {
       await s.clickText("Trust Project").catch(() => {});
       await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
       await openFile(s, ["specs"], "pho-bien.spec");
-      const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.normalize('NFC').startsWith('* Thanh toán')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];");
-      await s.clickAt(at[0], at[1]);
+      // The lines move when the Run | Debug links above the headings arrive: the click is
+      // aimed again until the caret is in the scenario (the status bar says line 7).
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        await sleep(attempt ? 1000 : 1500);
+        const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.normalize('NFC').startsWith('* Thanh toán')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];");
+        await s.clickAt(at[0], at[1]);
+        await sleep(500);
+        if (/\b7:\d+/.test(await body(s))) break;
+      }
       await openPane(s, "specs");
       await until("the specification in the Gauge tree", async () => (await text(s, pane("specs"))).normalize("NFC").includes("Phổ biến"), 30000).catch(() => {});
       await sleep(1500);
