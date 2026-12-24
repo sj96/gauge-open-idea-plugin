@@ -1841,12 +1841,15 @@ impl Gauge {
         if !matches!(language, "gauge" | "gauge-concept") {
             return;
         }
+        // While a project is read (in any window) the IDE may have dropped the colours of
+        // the file: every part is painted then.
+        let all = self.workspace.known().any(|g| !(g.is_settled() && g.is_complete()));
         let marks = match syntax::dark_scheme() {
-            Some(dark) => {
+            Some(dark) if all || !syntax::own_colours().is_empty() => {
                 let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
-                syntax::own_marks(&doc, text, dark)
+                syntax::own_marks(&doc, text, dark, all)
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         if marks.is_empty() {
             if PAINTED.replace(false) {
@@ -3561,10 +3564,10 @@ mod tests {
         assert_eq!(first["sample"][0][1][1], "specHeading");
         let painted =
             || host.styled_decorations().get(&(OWN_COLOURS.to_owned(), file.to_owned())).cloned().unwrap_or_default();
-        // The file is open and the theme known: its parts are painted as the IDE's default
-        // (dark) scheme has them, under the IDE's own colours.
+        // The project is read to its end, so the IDE has its colours for the file: nothing
+        // is painted while the user gave no colour.
         plugin.handle_events(&[Event::FileOpened(file.into())], &host.invocation());
-        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#cf8e6d"));
+        assert!(painted().is_empty());
 
         // A colour for the light scheme only, the IDE dark: kept; the dark IDE draws the
         // part as its default dark scheme does.
@@ -3574,7 +3577,7 @@ mod tests {
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"dark","colour":"#ff8800"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": "#ff8800" }));
         let marks = painted();
-        assert!(marks.len() > 2, "{marks:?}");
+        assert_eq!(marks.len(), 2, "{marks:?}");
         assert_eq!(marks[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#ff8800"));
         assert_eq!((marks[1].range.start.line, marks[1].range.start.character), (0, 2));
         // The IDE goes light, as the page that is always in the window says: the colour of
@@ -3598,7 +3601,7 @@ mod tests {
 
         let reset = say(&mut plugin, r#"{"op":"reset"}"#);
         assert_eq!(reset["parts"][0]["own"], json!({ "light": null, "dark": null }));
-        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#0033b3"));
+        assert!(painted().is_empty());
     }
 
     /// A step written with separate accent marks (as macOS types them): the popup over it

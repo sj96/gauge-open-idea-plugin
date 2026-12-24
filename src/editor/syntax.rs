@@ -263,12 +263,19 @@ pub fn dark_scheme() -> Option<bool> {
 /// too late and is dropped, and the file would stay without colours until the next edit.
 /// The IDE draws its own colours inside a decoration, so where it has them these do not show.
 /// (Parts that have the colour of plain text in the default schemes are left out.)
-pub fn own_marks(doc: &Document, text: &str, dark: bool) -> Vec<(Range<usize>, String)> {
+///
+/// `all` is false where the IDE is known to have its colours (no project is being read):
+/// then only the parts with a colour of the user are given, and the editor is not handed
+/// thousands of decorations with every key.
+pub fn own_marks(doc: &Document, text: &str, dark: bool, all: bool) -> Vec<(Range<usize>, String)> {
     let own = own_colours();
     let plain = if dark { "#bcbec4" } else { "#080808" };
     parts(doc, text)
         .into_iter()
         .filter_map(|(range, part)| {
+            if !all && !own.contains_key(part) {
+                return None;
+            }
             let auto = PARTS.iter().find(|p| p.0 == part)?;
             let default = if dark { auto.4 } else { auto.3 };
             let given = own.get(part).and_then(|(light, in_dark)| if dark { in_dark.clone() } else { light.clone() });
@@ -629,7 +636,8 @@ mod tests {
         let auto = coloured("gauge", SPEC);
         // Nothing given yet: every part as the IDE's default scheme has it (shown only where
         // the IDE itself has no colours for the file); what is plain text there is left out.
-        let plain: Vec<(&str, String)> = own_marks(&doc, SPEC, false).into_iter().map(|(r, c)| (&SPEC[r], c)).collect();
+        let plain: Vec<(&str, String)> =
+            own_marks(&doc, SPEC, false, true).into_iter().map(|(r, c)| (&SPEC[r], c)).collect();
         assert!(
             plain.contains(&("Login", "#0033b3".to_owned())) && plain.contains(&("\"home\"", "#067d17".to_owned())),
             "{plain:?}"
@@ -642,7 +650,7 @@ mod tests {
         set_own_colour(Some("comment"), false, Some("red")).unwrap();
         assert_eq!(own_colours().len(), 2);
         let marks = |dark: bool| -> Vec<(&str, String)> {
-            own_marks(&doc, SPEC, dark).into_iter().map(|(r, c)| (&SPEC[r], c)).collect()
+            own_marks(&doc, SPEC, dark, true).into_iter().map(|(r, c)| (&SPEC[r], c)).collect()
         };
         let has =
             |marks: &[(&str, String)], text: &str, colour: &str| marks.iter().any(|m| *m == (text, colour.to_owned()));
@@ -665,7 +673,13 @@ mod tests {
         set_own_colour(Some("tag"), false, None).unwrap();
         assert_eq!(own_colours().len(), 1);
         set_own_colour(None, false, None).unwrap();
-        assert!(own_marks(&doc, SPEC, false).iter().all(|m| m.1 != "#aa0000"));
+        assert!(own_marks(&doc, SPEC, false, true).iter().all(|m| m.1 != "#aa0000"));
+        // No project being read: nothing but the colours of the user is painted.
+        assert!(own_marks(&doc, SPEC, false, false).is_empty());
+        set_own_colour(Some("tag"), false, Some("#0000cc")).unwrap();
+        let only: Vec<&str> = own_marks(&doc, SPEC, false, false).into_iter().map(|(r, _)| &SPEC[r]).collect();
+        assert_eq!(only, ["smoke", "auth"]);
+        set_own_colour(None, false, None).unwrap();
         // The theme, as a page saw it: kept.
         assert!(set_theme(true) && !set_theme(true));
         forget_colours();
