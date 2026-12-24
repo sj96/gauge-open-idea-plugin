@@ -418,6 +418,16 @@ Nguyên nhân nằm ở IDE: *Reformat Code* chỉ gọi formatter của plugin 
 
 Cả ba bước (chưa chọn → IDE từ chối; phím riêng → format; đã chọn → Ctrl+Alt+L format) đều kiểm ở D21. Bước "đã chọn" ghi thẳng vào file settings như cửa sổ Settings sẽ ghi, không bấm qua giao diện Settings.
 
+**Sửa lại ở 0.9.2.** Người dùng báo lần nữa: "dùng lệnh format của ide không định dạng lại file spec, concept với gauge format". Từ góc người dùng, cách trên chưa đạt: họ bấm đúng phím quen và không có gì xảy ra; không ai đi tìm một mục sâu trong Settings để một phím quen hoạt động. Giờ plugin nghe việc lệnh *Reformat Code* của IDE chạy (sự kiện `action-performed`, quyền `events.input`) và tự định dạng file spec hoặc concept đang mở. Người dùng bấm Ctrl+Alt+L, file ra như `gauge format`, không cấu hình gì.
+
+- Một quyền mới lúc cài (biết lệnh nào của IDE vừa chạy); plugin chỉ xét lệnh `code.reformat`.
+- Cả file được định dạng, kể cả khi đang chọn một đoạn (`gauge format` cũng chỉ làm cả file).
+- File đang có lỗi cú pháp: không định dạng, có thông báo "The file has errors: fix them before formatting."
+- Đã chọn Gauge ở Plugin Formatters: IDE định dạng trước, plugin thấy không còn gì để đổi.
+- Đo trong cửa sổ thật: file đổi sau 590–825 ms kể từ lúc bấm phím (IDE gom sự kiện rồi mới gửi cho plugin).
+
+D21 kiểm: chưa chọn gì → Ctrl+Alt+L định dạng spec; concept cũng vậy; phím riêng; đã chọn ở Settings → vẫn đúng.
+
 ## 23. "activation exceeded its CPU budget" (báo từ Windows)
 
 Người dùng gửi ảnh Notifications: *Plugin "Gauge" crashed — activation exceeded its CPU budget (5000000000 fuel per call)*, ba lần liên tiếp rồi plugin bị tắt; kèm *Plugin navigation indexing incomplete*.

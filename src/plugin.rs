@@ -54,6 +54,8 @@ const SPEC_ICON: &str = "ext:fileIcon/sj96.gauge/spec";
 const OUTPUT: &str = "Gauge";
 
 /// Time an editor request gives to reading the project on.
+/// The IDE's action Reformat Code (Ctrl+Alt+L).
+const REFORMAT_CODE: &str = "code.reformat";
 const SLICE: Duration = Duration::from_millis(12);
 /// What an event of the editor (a file opened, saved, focused, typed in) may read of a project.
 const EVENT_SLICE: Duration = Duration::from_millis(15);
@@ -1076,6 +1078,20 @@ impl Gauge {
         Ok(None)
     }
 
+    /// The IDE's Reformat Code ran in a specification or a concept: the file is formatted as
+    /// `gauge format` writes it. (The IDE itself asks a plugin's formatter only once the user
+    /// chose it in Settings › Editor › Code Style › Formatter › Plugin Formatters; when they
+    /// did, the file is already formatted here and nothing changes.)
+    fn reformat_code(&mut self, ctx: &Invocation) {
+        let Some(editor) = ctx.editor() else { return };
+        if !matches!(editor.language().as_str(), "gauge" | "gauge-concept") {
+            return;
+        }
+        if let Err(Error::Failed(why)) = self.format_editor(ctx) {
+            host::notify(NotificationLevel::Warning, "Gauge", &why);
+        }
+    }
+
     fn open_report(&mut self, path: &str) -> Result<Option<String>, Error> {
         let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
         let reports = props::value(&located.gauge.config.properties, props::REPORTS_DIR).unwrap_or("reports");
@@ -1508,6 +1524,9 @@ impl Plugin for Gauge {
         ] {
             let _ = host::subscribe(kind);
         }
+        // The IDE's Reformat Code asks a plugin's formatter only once the user chose it in
+        // Settings; the plugin hears the action instead and formats the file itself.
+        let _ = host::subscribe(EventKind::ActionPerformed);
         self.index_open_projects();
         Ok(())
     }
@@ -1749,6 +1768,7 @@ impl Plugin for Gauge {
                     own += 1;
                 }
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
+                Event::ActionPerformed(done) if done.action == REFORMAT_CODE => self.reformat_code(ctx),
                 // The mind map turned on or off, another home for Gauge: the views and
                 // the run configurations are made again.
                 Event::Other { kind, .. } if kind == "settings-changed" => {
@@ -1813,19 +1833,20 @@ thread_local! {
 }
 
 impl Gauge {
-    /// Paints the colours the user gave parts of a file (Gauge Syntax Colours) over the
-    /// colours of the scheme, as decorations of the editor. Nothing is parsed while every
-    /// part inherits.
+    /// Paints the colours of a file as decorations of the editor, under the colours of the
+    /// IDE's scheme: those the user gave parts of it (Gauge Syntax Colours), and for the
+    /// rest what the default scheme has, which shows only where the IDE has no colours for
+    /// the file (it dropped the plugin's answer, see `syntax::own_marks`).
     fn paint_own_colours(&self, path: &str, language: &str, text: &str) {
         if !matches!(language, "gauge" | "gauge-concept") {
             return;
         }
         let marks = match syntax::dark_scheme() {
-            Some(dark) if !syntax::own_colours().is_empty() => {
+            Some(dark) => {
                 let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
                 syntax::own_marks(&doc, text, dark)
             }
-            _ => Vec::new(),
+            None => Vec::new(),
         };
         if marks.is_empty() {
             if PAINTED.replace(false) {
@@ -1852,9 +1873,6 @@ impl Gauge {
     /// The same for every Gauge file open in the window: after a colour was given, the
     /// theme changed, or a file was opened.
     fn paint_open_editors(&self) {
-        if syntax::own_colours().is_empty() && !PAINTED.get() {
-            return;
-        }
         let projects = host::projects().unwrap_or_default();
         for editor in host::open_editors().unwrap_or_default() {
             if !matches!(editor.language.as_str(), "gauge" | "gauge-concept") {
@@ -2604,6 +2622,44 @@ mod tests {
         let edits = edits.unwrap();
         assert_eq!(edits.len(), 1);
         assert!(edits[0].text.starts_with("# Login\n"), "{:?}", edits[0].text);
+    }
+
+    /// The IDE's Reformat Code (Ctrl+Alt+L) in a specification: the IDE asks no formatter of
+    /// a plugin the user did not choose in Settings, so the plugin formats on the action.
+    #[test]
+    fn the_reformat_code_of_the_ide_formats_a_specification() {
+        let granted = ["project.read", "editor.read", "editor.write", "storage", "events", "events.input"];
+        let host = MockHost::install().with_capabilities(&granted);
+        host.add_file("manifest.json", "{\"Language\": \"java\"}");
+        let mut plugin = Gauge::default();
+        plugin.activate(&host.context("sj96.gauge")).unwrap();
+        let action = |id: &str| {
+            Event::ActionPerformed(openidea_plugin::ActionPerformed {
+                action: id.into(),
+                title: String::new(),
+                source: openidea_plugin::ActionSource::Keyboard,
+                shortcut: None,
+            })
+        };
+        let messy = "#Format\n\n|name|words|\n|-|-|\n|amy|Hello, amy|\n\n##Greets\n*   Sign in as <name>\n";
+        host.add_file("specs/format.spec", messy);
+        host.open_editor("/project/specs/format.spec", "gauge", messy, &[]);
+        // Another action of the IDE changes nothing.
+        plugin.handle_events(&[action("editor.duplicate-line")], &host.invocation());
+        assert_eq!(host.editor_text(), messy);
+        plugin.handle_events(&[action("code.reformat")], &host.invocation());
+        let tidy = "# Format\n\n   |name|words     |\n   |----|----------|\n   |amy |Hello, amy|\n\n## Greets\n* Sign in as <name>\n";
+        assert_eq!(host.editor_text(), tidy);
+        // Once more (the IDE's own formatter may have run too): nothing changes.
+        plugin.handle_events(&[action("code.reformat")], &host.invocation());
+        assert_eq!(host.editor_text(), tidy);
+        // A concept too; a file of another language is left alone.
+        host.open_editor("/project/specs/a.cpt", "gauge-concept", "#Sign in as <name>\n*   Open \"home\" page\n", &[]);
+        plugin.handle_events(&[action("code.reformat")], &host.invocation());
+        assert_eq!(host.editor_text(), "# Sign in as <name>\n* Open \"home\" page\n");
+        host.open_editor("/project/src/A.java", "java", "class  A {}\n", &[]);
+        plugin.handle_events(&[action("code.reformat")], &host.invocation());
+        assert_eq!(host.editor_text(), "class  A {}\n");
     }
 
     #[test]
@@ -3505,7 +3561,10 @@ mod tests {
         assert_eq!(first["sample"][0][1][1], "specHeading");
         let painted =
             || host.styled_decorations().get(&(OWN_COLOURS.to_owned(), file.to_owned())).cloned().unwrap_or_default();
-        assert!(painted().is_empty());
+        // The file is open and the theme known: its parts are painted as the IDE's default
+        // (dark) scheme has them, under the IDE's own colours.
+        plugin.handle_events(&[Event::FileOpened(file.into())], &host.invocation());
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#cf8e6d"));
 
         // A colour for the light scheme only, the IDE dark: kept; the dark IDE draws the
         // part as its default dark scheme does.
@@ -3515,7 +3574,7 @@ mod tests {
         let given = say(&mut plugin, r##"{"op":"set","part":"specHeading","scheme":"dark","colour":"#ff8800"}"##);
         assert_eq!(given["parts"][0]["own"], json!({ "light": "#0000aa", "dark": "#ff8800" }));
         let marks = painted();
-        assert_eq!(marks.len(), 2, "{marks:?}");
+        assert!(marks.len() > 2, "{marks:?}");
         assert_eq!(marks[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#ff8800"));
         assert_eq!((marks[1].range.start.line, marks[1].range.start.character), (0, 2));
         // The IDE goes light, as the page that is always in the window says: the colour of
@@ -3539,7 +3598,7 @@ mod tests {
 
         let reset = say(&mut plugin, r#"{"op":"reset"}"#);
         assert_eq!(reset["parts"][0]["own"], json!({ "light": null, "dark": null }));
-        assert!(painted().is_empty());
+        assert_eq!(painted()[0].colors.as_ref().and_then(|c| c.foreground.as_deref()), Some("#0033b3"));
     }
 
     /// A step written with separate accent marks (as macOS types them): the popup over it

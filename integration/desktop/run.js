@@ -999,6 +999,9 @@ async function reformat(s) {
   for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
   const messy = ["# Format", "", "|name|words|", "|-|-|", "|amy|Hello, amy|", "|bo|Hi|", "", "## Greets", "*   Sign in as <name>", "*The greeting reads <words>", ""];
   fs.writeFileSync(path.join(root, "specs", "account", "format.spec"), messy.join("\n"));
+  fs.writeFileSync(path.join(root, "specs", "account", "format2.spec"), messy.join("\n"));
+  fs.mkdirSync(path.join(root, "specs", "concepts"), { recursive: true });
+  fs.writeFileSync(path.join(root, "specs", "concepts", "format.cpt"), ["#Greet <name> twice", "*   Sign in as <name>", "*Sign in as <name>", ""].join("\n"));
   await s.end();
   s = await Session.start(DRIVER, APP, [root]);
   await s.wait("body", "format-shop", 60000);
@@ -1016,23 +1019,49 @@ async function reformat(s) {
   const before = await lines();
   await focus();
   await s.chord(KEY.control, KEY.alt, "l");
+  const pressed = Date.now();
+  await until("the formatted text", async () => same(await lines()), 8000).catch(() => {});
+  const took = Date.now() - pressed;
+  const plain = await lines();
+  // The colours of the new text come with the editor's next look at the file.
   await sleep(2000);
-  const untouched = await lines();
-  const said = (await body(s)).includes("No language server available");
+  const tinted = await s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].slice(7, 10).map((l) => [...l.querySelectorAll('span')].map((e) => getComputedStyle(e).color).filter((c, i, a) => a.indexOf(c) === i).length);");
   await step(
     s,
-    "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing",
-    [["A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language", JSON.stringify(before) === JSON.stringify(untouched) && said, JSON.stringify(untouched)]],
+    "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing (no formatter chosen in Settings)",
+    [
+      ["the file was not formatted before", !same(before), JSON.stringify(before)],
+      ["Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`", same(plain), JSON.stringify(plain)],
+      [`within 3 s of the key (took ${took} ms)`, took < 3000, `${took} ms`],
+      ["the formatted text keeps its colours (scenario heading and parameters)", tinted.every((n) => n > 0), JSON.stringify(tinted)],
+    ],
     "reformat-not-chosen",
   );
+  // A concept, the same way.
+  await openFile(s, ["specs", "concepts"], "format.cpt");
+  await sleep(2500);
+  await focus();
+  await s.chord(KEY.control, KEY.alt, "l");
+  const tidyConcept = ["# Greet <name> twice", "* Sign in as <name>", "* Sign in as <name>"];
+  const sameConcept = (got) => JSON.stringify(got.slice(0, 3)) === JSON.stringify(tidyConcept);
+  await until("the formatted concept", async () => sameConcept(await lines()), 8000).catch(() => {});
+  const concept = await lines();
+  await step(
+    s,
+    "open the concept file `format.cpt` (no space after `#`, uneven spaces after `*`) and press **Ctrl+Alt+L**",
+    [["the concept is formatted the same way", sameConcept(concept), JSON.stringify(concept)]],
+    "reformat-concept",
+  );
+  await openFile(s, ["specs", "account"], "format2.spec");
+  await sleep(2500);
   await focus();
   await s.chord(KEY.control, KEY.alt, KEY.shift, "f");
   await until("the formatted text", async () => same(await lines()), 8000).catch(() => {});
   const own = await lines();
   await step(
     s,
-    "press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*",
-    [["the file is what `gauge format` writes: the table lined up and indented, one space after each `*`", same(own), JSON.stringify(own)]],
+    "open `format2.spec` (the same unformatted text) and press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*",
+    [["the file is what `gauge format` writes", same(own), JSON.stringify(own)]],
     "format-own-shortcut",
   );
   // The choice, as Settings › Editor › Code Style › Formatter › Plugin Formatters writes it.
@@ -1481,8 +1510,11 @@ async function hugeProject(s, mid = false) {
   const still = await trouble();
   await step(s, "open the first specification of the folder (double click)", [[`its ${PER} scenarios are shown under it, and the plugin is still running`, scenarios === PER && still === "", `${scenarios} scenarios; ${still}`]], shot("huge-project-spec"));
   await openFile(s, ["specs", "module-07"], "TC_00007.spec").catch(() => {});
-  await until("the colours", async () => (await count(s, ".cm-content .cm-line span[class]")) > 8, 20000).catch(() => {});
-  const coloured = await count(s, ".cm-content .cm-line span[class]");
+  // Pieces of text drawn in another colour than plain text, whoever coloured them: the
+  // IDE with the kinds the plugin gave, or the plugin itself where that answer came too late.
+  const tintedPieces = () => s.run("const plain = getComputedStyle(document.querySelector('.cm-content')).color; return [...document.querySelectorAll('.cm-content .cm-line span')].filter((e) => !e.querySelector('span') && e.textContent.trim() && getComputedStyle(e).color !== plain).length;");
+  await until("the colours", async () => (await tintedPieces()) > 8, 20000).catch(() => {});
+  const coloured = await tintedPieces();
   const after = await trouble();
   // Steps are checked in a project of any size: the step nobody wrote is underlined, the
   // steps the project implements are not.
@@ -1686,7 +1718,7 @@ async function main() {
       [
         ["The IDE asks before installing: “Install Gauge <version>?”", /Install Gauge \d+\.\d+\.\d+\?/.test(consent), consent.slice(-400)],
         ["It lists running `gauge` as a permission", consent.includes("process:gauge"), ""],
-        ["It lists reading the project, the editor, events and storage", ["project.read", "editor.read", "events", "storage"].every((c) => consent.includes(c)), ""],
+        ["It lists reading the project, the editor, events (also the actions of the IDE, for Reformat Code) and storage", ["project.read", "editor.read", "events", "events.input", "storage"].every((c) => consent.includes(c)), ""],
       ],
       "install-consent",
     );

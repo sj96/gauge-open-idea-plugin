@@ -23,7 +23,7 @@ Dự án Gauge là thư mục có `manifest.json`. Mở thư mục đó trong ID
 - **Điều hướng**: tới cài đặt của step hoặc concept, tìm nơi sử dụng, dấu ở lề, hover xem cài đặt hoặc các dòng đầu của file dữ liệu.
 - **Tái cấu trúc**: đổi tên step ở mọi nơi dùng và nơi định nghĩa, tách concept từ các step đang chọn.
 - **Sửa nhanh**: tạo cài đặt step (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) hoặc concept; đổi dòng gạch ngang (`---`) viết nhầm ở chỗ tear down (`___`) thành tear down. Gauge coi dòng đó là chú thích mà không báo gì, nên trình soạn thảo cảnh báo ngay trên dòng.
-- **Định dạng** như `gauge format`: **Ctrl+Alt+Shift+F** (⌘⌥⇧F), hoặc *Gauge › Format Specification* trong menu của editor. Để *Reformat Code* của IDE (Ctrl+Alt+L) dùng được, chọn **Gauge** cho `gauge` và `gauge-concept` ở *Settings › Editor › Code Style › Formatter › Plugin Formatters*; khi chưa chọn, IDE báo *No language server available*.
+- **Định dạng** như `gauge format`, cho specification và concept: dùng chính *Reformat Code* của IDE (**Ctrl+Alt+L**, ⌘⌥L), không cần cấu hình gì; hoặc **Ctrl+Alt+Shift+F** (⌘⌥⇧F), hoặc *Gauge › Format Specification* trong menu của editor. Cả file được định dạng, kể cả khi đang chọn một đoạn. (Để làm được, plugin xin quyền biết lệnh nào của IDE vừa chạy; plugin chỉ nghe lệnh Reformat Code.)
 - Structure view, gập mã và snippet; `table1` đến `table5` tạo bảng có sẵn 1 đến 5 dòng.
 
 ### Step trong thư viện

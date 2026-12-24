@@ -23,7 +23,7 @@ A Gauge project is any folder with a `manifest.json`. Open that folder in the ID
 - **Navigation**: go to a step's implementation or concept, find usages, gutter markers, hover with the implementation or the first rows of a data file.
 - **Refactoring**: rename a step everywhere it is used and defined, extract a concept from selected steps.
 - **Quick fixes**: create a step implementation (Java, Kotlin, C#, JavaScript, TypeScript, Python, Ruby, Go) or a concept; turn a line of dashes (`---`) written where a tear down (`___`) was meant into the tear down. Gauge reads such a line as a comment without a word, so the editor warns on it.
-- **Formatting** as `gauge format`: **Ctrl+Alt+Shift+F** (⌘⌥⇧F), or *Gauge › Format Specification* in the editor's menu. For the IDE's own *Reformat Code* (Ctrl+Alt+L) to use it, choose **Gauge** for `gauge` and `gauge-concept` in *Settings › Editor › Code Style › Formatter › Plugin Formatters*; until then the IDE answers *No language server available*.
+- **Formatting** as `gauge format`, of specifications and concepts: the IDE's own *Reformat Code* (**Ctrl+Alt+L**, ⌘⌥L) with nothing to set up, or **Ctrl+Alt+Shift+F** (⌘⌥⇧F), or *Gauge › Format Specification* in the editor's menu. The whole file is formatted, also when text is selected. (For this the plugin asks for the permission to hear the IDE's actions; it listens for Reformat Code only.)
 - Structure view, folding and snippets; `table1` to `table5` write a table with one to five rows.
 
 ### Steps from libraries

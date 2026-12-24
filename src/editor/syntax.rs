@@ -253,26 +253,30 @@ pub fn dark_scheme() -> Option<bool> {
     fixed_scheme().or_else(dark_theme)
 }
 
-/// The ranges of a file whose part has a colour of the user, with the colour for the
-/// scheme in use. A part with a colour in the other scheme only is drawn as the IDE's
-/// default scheme draws it: its ranges get no kind of the scheme in either theme (see
-/// [`highlights`]), so that a change of theme shows at once, without an edit.
+/// The colour of every part of a file in the scheme in use, for the decorations the plugin
+/// paints under the colours of the IDE: the colour of the user where there is one, else what
+/// the IDE's default scheme has for the part.
+///
+/// Two things rest on it. A part with a colour of the user gets no kind of the scheme (see
+/// [`highlights`]), so this is all that colours it, in both themes. And the IDE waits 50 ms
+/// for the kinds of a file, once: while the plugin reads a large project the answer comes
+/// too late and is dropped, and the file would stay without colours until the next edit.
+/// The IDE draws its own colours inside a decoration, so where it has them these do not show.
+/// (Parts that have the colour of plain text in the default schemes are left out.)
 pub fn own_marks(doc: &Document, text: &str, dark: bool) -> Vec<(Range<usize>, String)> {
     let own = own_colours();
-    if own.is_empty() {
-        return Vec::new();
-    }
+    let plain = if dark { "#bcbec4" } else { "#080808" };
     parts(doc, text)
         .into_iter()
         .filter_map(|(range, part)| {
-            let (light, in_dark) = own.get(part)?;
             let auto = PARTS.iter().find(|p| p.0 == part)?;
-            let colour = if dark {
-                in_dark.clone().unwrap_or_else(|| auto.4.to_owned())
-            } else {
-                light.clone().unwrap_or_else(|| auto.3.to_owned())
-            };
-            Some((range, colour))
+            let default = if dark { auto.4 } else { auto.3 };
+            let given = own.get(part).and_then(|(light, in_dark)| if dark { in_dark.clone() } else { light.clone() });
+            match given {
+                Some(colour) => Some((range, colour)),
+                None if default == plain && !own.contains_key(part) => None,
+                None => Some((range, default.to_owned())),
+            }
         })
         .collect()
 }
@@ -623,7 +627,14 @@ mod tests {
         forget_colours();
         let doc = parse("gauge", SPEC, Options::default());
         let auto = coloured("gauge", SPEC);
-        assert!(own_marks(&doc, SPEC, false).is_empty());
+        // Nothing given yet: every part as the IDE's default scheme has it (shown only where
+        // the IDE itself has no colours for the file); what is plain text there is left out.
+        let plain: Vec<(&str, String)> = own_marks(&doc, SPEC, false).into_iter().map(|(r, c)| (&SPEC[r], c)).collect();
+        assert!(
+            plain.contains(&("Login", "#0033b3".to_owned())) && plain.contains(&("\"home\"", "#067d17".to_owned())),
+            "{plain:?}"
+        );
+        assert!(plain.iter().all(|m| m.0 != "*" && m.0 != "|"), "{plain:?}");
         set_own_colour(Some("specHeading"), false, Some("#AA0000")).unwrap();
         set_own_colour(Some("tag"), true, Some("#00bb00")).unwrap();
         set_own_colour(Some("tag"), false, Some("#0000cc")).unwrap();
@@ -639,7 +650,7 @@ mod tests {
         assert!(has(&light, "Login", "#aa0000") && has(&light, "smoke", "#0000cc"), "{light:?}");
         // (Login has a colour for light only: in dark, the IDE's default dark colour.)
         assert!(has(&dark, "smoke", "#00bb00") && has(&dark, "Login", "#cf8e6d"), "{dark:?}");
-        assert!(light.iter().all(|m| !m.0.contains("Signs in")), "{light:?}");
+        assert!(has(&light, "Signs in", "#00627a") && has(&dark, "Signs in", "#56a8f5"), "{light:?}");
         // No theme known yet: the kinds given to the editor are as before. With the theme,
         // the parts that have a colour in it are left to the decoration.
         assert_eq!(coloured("gauge", SPEC), auto);
@@ -654,7 +665,7 @@ mod tests {
         set_own_colour(Some("tag"), false, None).unwrap();
         assert_eq!(own_colours().len(), 1);
         set_own_colour(None, false, None).unwrap();
-        assert!(own_marks(&doc, SPEC, false).is_empty());
+        assert!(own_marks(&doc, SPEC, false).iter().all(|m| m.1 != "#aa0000"));
         // The theme, as a page saw it: kept.
         assert!(set_theme(true) && !set_theme(true));
         forget_colours();
