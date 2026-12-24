@@ -80,8 +80,16 @@
       return;
     }
     // At once: the IDE has already gathered what was typed into one message.
-    if (message.op === "changed") return loadSoon(0);
-    if (message.op !== "data" || message.id !== `${session}:${request}`) return;
+    if (message.op === "changed") {
+      marks.push(["changed", Date.now()]);
+      return loadSoon(0);
+    }
+    // Sent by the plugin with the change itself: newer than any answer still on its way.
+    if (message.op === "data" && message.pushed) {
+      marks.push(["changed", Date.now()]);
+      clearTimeout(loadTimer);
+      request += 1;
+    } else if (message.op !== "data" || message.id !== `${session}:${request}`) return;
     // Beside the code, another kind of file has the focus: what is shown stays.
     if (message.idle && state.model && !state.model.idle) return;
     if (state.model?.path !== message.path) {
@@ -97,7 +105,12 @@
       retries = 0;
     }
     render();
+    marks.push(["shown", Date.now()]);
+    if (marks.length > 40) marks.splice(0, marks.length - 40);
   };
+  // When the page heard of a change and when it showed the answer (the last ones): what
+  // the desktop tests read to say where the time after a key goes.
+  const marks = (window.gaugePreviewMarks = []);
 
   // ---------------------------------------------------------------- data
 

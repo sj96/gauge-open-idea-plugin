@@ -1703,7 +1703,7 @@ impl Plugin for Gauge {
         }
     }
 
-    fn handle_events(&mut self, events: &[Event], _ctx: &Invocation) {
+    fn handle_events(&mut self, events: &[Event], ctx: &Invocation) {
         let mut refresh = false;
         let mut follow = false;
         // How many of the events are calls the plugin asked for itself.
@@ -1784,7 +1784,19 @@ impl Plugin for Gauge {
         } else if follow {
             // Not an error when the tool window is not open: nothing follows the typing then,
             // and the caret is no longer listened to.
-            if host::post_view_message(PANEL_VIEW, r#"{"op":"changed"}"#).is_err() && self.following {
+            // The new text goes with the word of the change when the window's editor is
+            // known here: the page then shows it without asking back (one round less).
+            let pushed =
+                if self.following && ctx.editor().is_some() { self.preview_model(true, ctx).ok() } else { None };
+            let message = match pushed {
+                Some(mut model) => {
+                    model["op"] = json!("data");
+                    model["pushed"] = json!(true);
+                    model.to_string()
+                }
+                None => r#"{"op":"changed"}"#.to_owned(),
+            };
+            if host::post_view_message(PANEL_VIEW, &message).is_err() && self.following {
                 host::unsubscribe(EventKind::CaretMoved);
                 self.following = false;
             }
@@ -1927,7 +1939,12 @@ impl HoverProvider for Gauge {
             );
         }
         let ctx = self.ctx(doc, SLICE)?;
-        features::hover(&ctx, at)
+        // The popup has the IDE's font, not the editor's: letters composed, as in the tree.
+        let mut hover = features::hover(&ctx, at)?;
+        if let std::borrow::Cow::Owned(composed) = shown(&hover.markdown) {
+            hover.markdown = composed;
+        }
+        Some(hover)
     }
 }
 
@@ -3523,6 +3540,22 @@ mod tests {
         let reset = say(&mut plugin, r#"{"op":"reset"}"#);
         assert_eq!(reset["parts"][0]["own"], json!({ "light": null, "dark": null }));
         assert!(painted().is_empty());
+    }
+
+    /// A step written with separate accent marks (as macOS types them): the popup over it
+    /// names it with composed letters. The popup has the IDE's font, which draws a separate
+    /// mark beside its letter.
+    #[test]
+    fn the_hover_names_a_step_with_composed_letters() {
+        use unicode_normalization::UnicodeNormalization;
+        let (host, mut plugin) = project();
+        let text: String = "# Phổ biến\n\n## Chọn điểm đến\n* Thanh toán bằng nguồn tiền\n".nfd().collect();
+        assert!(text.contains('\u{300}'));
+        host.add_file("specs/pho-bien.spec", &text);
+        let doc = Document { path: "/project/specs/pho-bien.spec".into(), language: "gauge".into(), version: 1, text };
+        let hover = plugin.hover(&doc, Position::new(3, 6)).expect("a hover over the step");
+        assert!(hover.markdown.contains("Thanh toán bằng nguồn tiền"), "{}", hover.markdown);
+        assert!(!hover.markdown.chars().any(|c| ('\u{300}'..='\u{36f}').contains(&c)), "{}", hover.markdown);
     }
 
     /// The mind map is a setting, off until the user turns it on: off, the map is not made —

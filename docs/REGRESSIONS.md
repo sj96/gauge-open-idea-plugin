@@ -97,6 +97,8 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | Kiểm tra tham chiếu vòng dựng lại đồ thị cho từng concept | 0.9.2 | unit `makes_the_graph_of_the_concepts_once_for_a_file` | |
 | Lens của concept duyệt cả danh mục; gợi ý tag gửi mọi tag; danh sách cấu hình giữ mọi spec | 0.9.2 | unit `a_large_project_answers_with_a_part_of_what_it_knows` | |
 | Kết quả khác nhau theo cỡ dự án (hai bên các ngưỡng 1.000, 2.000, 3.000) | 0.9.2 | unit `answers_the_same_in_a_small_project`, `…_around_a_thousand_files`, `…_around_two_thousand_specifications`, `…_around_three_thousand_specifications`; desktop D22 | |
+| Popup khi rê chuột lên step viết bằng dấu rời (macOS) hiện dấu lệch khỏi chữ — tìm ra từ một lần kiểm thử desktop D13 trượt không đều | 0.9.2 | unit `the_hover_names_a_step_with_composed_letters` | ✓ |
+| Preview chậm hơn cần thiết sau khi gõ: trang phải hỏi lại plugin để lấy nội dung mới (thêm một vòng, khoảng 15–70 ms) | 0.9.2 | desktop D17 (phần của plugin ≤ 100 ms, đo bằng đồng hồ của chính trang) | |
 
 ## Không phải lỗi của plugin, vẫn có kiểm tra giữ nguyên hiện trạng
 
