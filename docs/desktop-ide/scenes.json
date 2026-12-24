@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 320, 348, 351; of which the IDE took 296, 292, 273 to hand the change over and the plugin 18, 10, 49 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 291, 208, 196; of which the IDE took 242, 167, 175 to hand the change over and the plugin 14, 8, 15 to show it"
    }
   ]
  },
@@ -404,14 +404,18 @@
   "pictures": [
    {
     "file": "76-reformat-not-chosen.png",
-    "did": "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing"
+    "did": "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing (no formatter chosen in Settings)"
    },
    {
-    "file": "77-format-own-shortcut.png",
-    "did": "press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*"
+    "file": "77-reformat-concept.png",
+    "did": "open the concept file `format.cpt` (no space after `#`, uneven spaces after `*`) and press **Ctrl+Alt+L**"
    },
    {
-    "file": "78-reformat-chosen.png",
+    "file": "78-format-own-shortcut.png",
+    "did": "open `format2.spec` (the same unformatted text) and press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*"
+   },
+   {
+    "file": "79-reformat-chosen.png",
     "did": "choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**"
    }
   ]
@@ -420,51 +424,51 @@
   "title": "D25 Settings: Gauge's home and the mind map",
   "pictures": [
    {
-    "file": "79-settings-no-home.png",
+    "file": "80-settings-no-home.png",
     "did": "With nothing set, run **Gauge: Show Version**."
    },
    {
-    "file": "80-settings-mind-map-off.png",
+    "file": "81-settings-mind-map-off.png",
     "did": "Still with nothing set, open the **Gauge Mind Map** tool window."
    },
    {
-    "file": "81-settings-mind-map-box.png",
+    "file": "82-settings-mind-map-box.png",
     "did": "Press **Open Settings…** on that page and tick **Enable mind map**."
    },
    {
-    "file": "82-settings-mind-map-on.png",
+    "file": "83-settings-mind-map-on.png",
     "did": "Press **OK**."
    },
    {
-    "file": "83-colours-dialog.png",
+    "file": "84-colours-dialog.png",
     "did": "Right-click in `login.spec` › **Gauge** › **Syntax Colours…**."
    },
    {
-    "file": "84-colours-dialog-chosen.png",
+    "file": "85-colours-dialog-chosen.png",
     "did": "Click `\"1200\"` in the preview; then choose **Specification heading**, untick **Inherit** and give the foreground `#D00000`."
    },
    {
-    "file": "85-colours-editor.png",
+    "file": "86-colours-editor.png",
     "did": "Close the dialog and go on writing in `login.spec` (a space is typed)."
    },
    {
-    "file": "86-colours-dialog-reset.png",
+    "file": "87-colours-dialog-reset.png",
     "did": "Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**."
    },
    {
-    "file": "87-colours-editor-reset.png",
+    "file": "88-colours-editor-reset.png",
     "did": "Close the dialog and write on in `login.spec`."
    },
    {
-    "file": "88-colours-dark-ide.png",
+    "file": "89-colours-dark-ide.png",
     "did": "In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened."
    },
    {
-    "file": "89-settings-home.png",
+    "file": "90-settings-home.png",
     "did": "Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
    },
    {
-    "file": "90-settings-home-of-the-ide.png",
+    "file": "91-settings-home-of-the-ide.png",
     "did": "The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**."
    }
   ]
@@ -473,15 +477,15 @@
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "91-zoom-100.png",
+    "file": "92-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "92-zoom-110.png",
+    "file": "93-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "93-zoom-changed.png",
+    "file": "94-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -490,27 +494,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "94-huge-project.png",
+    "file": "95-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "95-huge-project-folder.png",
+    "file": "96-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "96-huge-project-spec.png",
+    "file": "97-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "97-huge-project-file.png",
+    "file": "98-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "98-huge-project-map.png",
+    "file": "99-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "99-huge-project-again.png",
+    "file": "100-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -519,27 +523,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "100-mid-project.png",
+    "file": "101-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "101-mid-project-folder.png",
+    "file": "102-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "102-mid-project-spec.png",
+    "file": "103-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "103-mid-project-file.png",
+    "file": "104-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "104-mid-project-map.png",
+    "file": "105-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "105-mid-project-again.png",
+    "file": "106-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]

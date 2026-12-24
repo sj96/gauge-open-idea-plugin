@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**240/241 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
+**245/245 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -18,7 +18,7 @@ A user gets the package folder and installs it: the IDE must say what the plugin
 
 - ✅ The IDE asks before installing: “Install Gauge <version>?”
 - ✅ It lists running `gauge` as a permission
-- ✅ It lists reading the project, the editor, events and storage
+- ✅ It lists reading the project, the editor, events (also the actions of the IDE, for Reformat Code) and storage
 
 ![Install the plugin from disk](01-install-consent.png)
 
@@ -582,7 +582,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 320, 348, 351; of which the IDE took 296, 292, 273 to hand the change over and the plugin 18, 10, 49 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 291, 208, 196; of which the IDE took 242, 167, 175 to hand the change over and the plugin 14, 8, 15 to show it**
 
 - ✅ every word reaches the preview
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
@@ -654,23 +654,32 @@ A user who needs a table of three rows types the first one, then copies a row tw
 
 A user types a table without lining it up and steps with uneven spaces, then presses the IDE's own Reformat Code (Ctrl+Alt+L), as in any other file. The file has to come out as `gauge format` writes it.
 
-**open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing**
+**open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing (no formatter chosen in Settings)**
 
-- ✅ A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language
+- ✅ the file was not formatted before
+- ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
+- ✅ within 3 s of the key (took 781 ms)
+- ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](76-reformat-not-chosen.png)
 
-**press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification***
+**open the concept file `format.cpt` (no space after `#`, uneven spaces after `*`) and press **Ctrl+Alt+L****
 
-- ✅ the file is what `gauge format` writes: the table lined up and indented, one space after each `*`
+- ✅ the concept is formatted the same way
 
-![Reformat Code](77-format-own-shortcut.png)
+![Reformat Code](77-reformat-concept.png)
+
+**open `format2.spec` (the same unformatted text) and press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification***
+
+- ✅ the file is what `gauge format` writes
+
+![Reformat Code](78-format-own-shortcut.png)
 
 **choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L****
 
 - ✅ Reformat Code formats the file the same way
 
-![Reformat Code](78-reformat-chosen.png)
+![Reformat Code](79-reformat-chosen.png)
 
 ## D25 Settings: Gauge's home and the mind map
 
@@ -680,21 +689,21 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 - ✅ Gauge finds no plugins: its default home has none
 
-![Settings: Gauge's home and the mind map](79-settings-no-home.png)
+![Settings: Gauge's home and the mind map](80-settings-no-home.png)
 
 **Still with nothing set, open the **Gauge Mind Map** tool window.**
 
 - ✅ The mind map is off as installed: the page says so and where to turn it on, with a button **Open Settings…**; nothing is drawn
 - ✅ The Gauge tool window has no Mind Map button
 
-![Settings: Gauge's home and the mind map](80-settings-mind-map-off.png)
+![Settings: Gauge's home and the mind map](81-settings-mind-map-off.png)
 
 **Press **Open Settings…** on that page and tick **Enable mind map**.**
 
 - ✅ The IDE's Settings window opens at Plugins › Gauge › General
 - ✅ The page is short, what is set most first: Gauge home, Enable mind map
 
-![Settings: Gauge's home and the mind map](81-settings-mind-map-box.png)
+![Settings: Gauge's home and the mind map](82-settings-mind-map-box.png)
 
 **Press **OK**.**
 
@@ -702,7 +711,7 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ Without a restart the map draws the 4 specifications
 - ✅ The Gauge tool window has its Mind Map button
 
-![Settings: Gauge's home and the mind map](82-settings-mind-map-on.png)
+![Settings: Gauge's home and the mind map](83-settings-mind-map-on.png)
 
 **Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.**
 
@@ -711,7 +720,7 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ The 10 elements of a file are listed; none has a colour of its own
 - ✅ The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
 
-![Settings: Gauge's home and the mind map](83-colours-dialog.png)
+![Settings: Gauge's home and the mind map](84-colours-dialog.png)
 
 **Click `"1200"` in the preview; then choose **Specification heading**, untick **Inherit** and give the foreground `#D00000`.**
 
@@ -720,14 +729,14 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ The preview shows the new colour at once; the other elements keep theirs
 - ✅ The list marks the element that has a colour of its own
 
-![Settings: Gauge's home and the mind map](84-colours-dialog-chosen.png)
+![Settings: Gauge's home and the mind map](85-colours-dialog-chosen.png)
 
 **Close the dialog and go on writing in `login.spec` (a space is typed).**
 
 - ✅ Before, the heading of the specification had the colour of the IDE's scheme
 - ✅ Now it has the colour given in the dialog; the scenario heading and the parameter are as before
 
-![Settings: Gauge's home and the mind map](85-colours-editor.png)
+![Settings: Gauge's home and the mind map](86-colours-editor.png)
 
 **Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**.**
 
@@ -736,13 +745,13 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ Back on Auto the colours of the IDE's theme (Light) are shown again
 - ✅ After the reset every element inherits again and the preview has the IDE's colours
 
-![Settings: Gauge's home and the mind map](86-colours-dialog-reset.png)
+![Settings: Gauge's home and the mind map](87-colours-dialog-reset.png)
 
 **Close the dialog and write on in `login.spec`.**
 
 - ✅ The heading has the IDE's colour again
 
-![Settings: Gauge's home and the mind map](87-colours-editor-reset.png)
+![Settings: Gauge's home and the mind map](88-colours-editor-reset.png)
 
 **In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened.**
 
@@ -751,21 +760,21 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 - ✅ The other parts have the colours of the IDE's dark scheme, not the light ones
 - ✅ What tells the plugin the theme is a page that shows nothing and lets every click through; the dialog of the colours is not open
 
-![Settings: Gauge's home and the mind map](88-colours-dark-ide.png)
+![Settings: Gauge's home and the mind map](89-colours-dark-ide.png)
 
 **Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.**
 
 - ✅ Gauge lists the plugins of that home, the Java runner among them
 - ✅ The run finds the Java runner too: Gauge's json-report has 10 passed, 1 failed, and the test tree says the same
 
-![Settings: Gauge's home and the mind map](89-settings-home.png)
+![Settings: Gauge's home and the mind map](90-settings-home.png)
 
 **The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**.**
 
 - ✅ The IDE's own GAUGE_HOME is used: Gauge lists its plugins
 - ✅ The run starts and passes as before (a second GAUGE_HOME would have stopped it): 10 passed, 1 failed
 
-![Settings: Gauge's home and the mind map](90-settings-home-of-the-ide.png)
+![Settings: Gauge's home and the mind map](91-settings-home-of-the-ide.png)
 
 ## D23 The preview in a zoomed IDE
 
@@ -775,19 +784,19 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 - ✅ the page is as large as its frame
 
-![The preview in a zoomed IDE](91-zoom-100.png)
+![The preview in a zoomed IDE](92-zoom-100.png)
 
 **set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
 
 - ✅ the page still fills its frame
 
-![The preview in a zoomed IDE](92-zoom-110.png)
+![The preview in a zoomed IDE](93-zoom-110.png)
 
 **with the preview open, zoom the IDE out twice (Alt+Shift+-)**
 
 - ✅ the page fills the frame, which is larger now
 
-![The preview in a zoomed IDE](93-zoom-changed.png)
+![The preview in a zoomed IDE](94-zoom-changed.png)
 
 ## D22 A project of 20,000 specifications
 
@@ -798,27 +807,27 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
 
-![A project of 20,000 specifications](94-huge-project.png)
+![A project of 20,000 specifications](95-huge-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 20,000 specifications](95-huge-project-folder.png)
+![A project of 20,000 specifications](96-huge-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 20,000 specifications](96-huge-project-spec.png)
+![A project of 20,000 specifications](97-huge-project-spec.png)
 
 **open one of the specifications**
 
-- ❌ it has its colours, and the plugin is still running — got: `1 coloured pieces; `
+- ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 20,000 specifications](97-huge-project-file.png)
+![A project of 20,000 specifications](98-huge-project-file.png)
 
 **look at the processes of the machine**
 
@@ -828,13 +837,13 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 20,000 specifications](98-huge-project-map.png)
+![A project of 20,000 specifications](99-huge-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 20,000 specifications](99-huge-project-again.png)
+![A project of 20,000 specifications](100-huge-project-again.png)
 
 ## D24 A project of 2,500 specifications
 
@@ -845,36 +854,36 @@ Between small and very large: the runner of such a project is asked for its step
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 2502 specifications
 
-![A project of 2,500 specifications](100-mid-project.png)
+![A project of 2,500 specifications](101-mid-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 2,500 specifications](101-mid-project-folder.png)
+![A project of 2,500 specifications](102-mid-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 2,500 specifications](102-mid-project-spec.png)
+![A project of 2,500 specifications](103-mid-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 2,500 specifications](103-mid-project-file.png)
+![A project of 2,500 specifications](104-mid-project-file.png)
 
 **open the **Gauge Mind Map** tool window**
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 2,500 specifications](104-mid-project-map.png)
+![A project of 2,500 specifications](105-mid-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 2,500 specifications](105-mid-project-again.png)
+![A project of 2,500 specifications](106-mid-project-again.png)
