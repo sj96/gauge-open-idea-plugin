@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**239/240 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
+**240/241 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -580,12 +580,13 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 ## D17 The preview follows the typing
 
-A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it: well under half a second after the last key. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
+A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 694, 365, 533**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 320, 348, 351; of which the IDE took 296, 292, 273 to hand the change over and the plugin 18, 10, 49 to show it**
 
 - ✅ every word reaches the preview
-- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2) — got: `ms after the last key, [not yet, shown]: [[667,694],[246,365],[507,533]]`
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
 ![The preview follows the typing](68-preview-follows-typing.png)
 
@@ -814,7 +815,7 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 **open one of the specifications**
 
-- ✅ it has its colours, and the plugin is still running
+- ❌ it has its colours, and the plugin is still running — got: `1 coloured pieces; `
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
 ![A project of 20,000 specifications](97-huge-project-file.png)

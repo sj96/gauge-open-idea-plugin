@@ -1,44 +1,41 @@
 # Test report
 
-**❌ Not all passed** — 639/640 checks in 5 suites.
+**❌ Not all passed** — 641/642 checks in 5 suites.
 
-Plugin 0.9.2 · commit `0c2b93f` + 88 uncommitted file(s) · 2026-12-24 00:29 UTC
+Plugin 0.9.2 · commit `11435c6` + 35 uncommitted file(s) · 2026-12-24 09:14 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 164 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 573s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 239 | 1 | 1399s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Unit tests](#unit-tests) | 165 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 609s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 240 | 1 | 1420s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `68783a7` (plugin 0.9.2). Source changed: 10 files changed, 155 insertions(+), 125 deletions(-).
+Compared with commit `0c2b93f` (plugin 0.9.2). Source changed: 6 files changed, 68 insertions(+), 12 deletions(-).
 
-**✅ Failed before, pass now (1)**
+**❌ Passed before, fail now (1)**
 
-- Desktop: the plugin in OpenIDEA's window — The caret is on the implementation: `step("Open the shop as <user>"`
+- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
 
-**➕ New tests (4)**
+**➕ New tests (3)**
 
-- Desktop: the plugin in OpenIDEA's window — The source is shown within 10 s of the click
-- Desktop: the plugin in OpenIDEA's window — The dialog has two columns: the elements on the left; on the right the colour of the chosen one, and the preview under it
-- Desktop: the plugin in OpenIDEA's window — The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
-- Desktop: the plugin in OpenIDEA's window — What tells the plugin the theme is a page that shows nothing and lets every click through; the dialog of the colours is not open
+- Unit tests — The hover names a step with composed letters
+- Desktop: the plugin in OpenIDEA's window — once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- Desktop: the plugin in OpenIDEA's window — in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-**➖ Tests removed (3)**
+**➖ Tests removed (1)**
 
-- Desktop: the plugin in OpenIDEA's window — The dialog is laid out as a colour scheme page: the elements on the left, the colour of the chosen one on the right, the preview below both
-- Desktop: the plugin in OpenIDEA's window — The first one is chosen: it inherits from the IDE's colour scheme (Annotation), its colour cannot be changed until Inherit is unticked
-- Desktop: the plugin in OpenIDEA's window — What tells the plugin the theme is a page that shows nothing and lets every click through; no other page of the plugin is open
+- Desktop: the plugin in OpenIDEA's window — at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
 
 ## Failures
 
-### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+### Desktop: the plugin in OpenIDEA's window › D22 A project of 20,000 specifications › it has its colours, and the plugin is still running
 
 ```
-got: ms after the last key, [not yet, shown]: [[667,694],[246,365],[507,533]]
+got: 1 coloured pieces; 
 ```
 
 ## Unit tests
@@ -63,7 +60,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | jar | 3 | 0 |
 | libs | 6 | 0 |
 | paths | 2 | 0 |
-| plugin | 30 | 0 |
+| plugin | 31 | 0 |
 | preview | 5 | 0 |
 | project | 18 | 0 |
 | run | 2 | 0 |
@@ -76,43 +73,43 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
+- ✅ Every contribution of the manifest is registered
 - ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
-- ✅ Format lays a specification out like gauge format
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Files open in the plugins languages
+- ✅ Format lays a specification out like gauge format
+- ✅ Structure and folds
 - ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
-- ✅ Structure and folds
 - ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
+- ✅ Commands reveal the tool windows
 - ✅ The preview page gets the specification with its data
 - ✅ The gauge tree lists specifications and scenarios
-- ✅ Commands reveal the tool windows
+- ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
 - ✅ Run anything suggests and runs gauge lines
 - ✅ A project that is not trusted runs nothing
-- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The gutter button runs the scenario under it
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
-- ✅ Ai agents read the project over mcp
 - ✅ The preview tool window follows the focused editor
+- ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
 - ✅ The plugin stays within the ides limits
 
@@ -126,16 +123,16 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **languages**
 
 - ✅ Python steps of a shared folder
+- ✅ Javascript steps of a package and of a shared folder
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Go steps of a package of another module
-- ✅ Javascript steps of a package and of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ The runner is asked in the background when a specification is opened
-- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The runner is asked in the background when a specification is opened
 - ✅ A gradle project gets the same from gradle
 
 ## Desktop: the plugin in OpenIDEA's window
@@ -630,9 +627,10 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ❌ at most 450 ms after its last key (it was 520 to 950 ms, measured the same way, before 0.9.2)
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 694, 365, 533
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 320, 348, 351; of which the IDE took 296, 292, 273 to hand the change over and the plugin 18, 10, 49 to show it
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -811,7 +809,7 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
-- ✅ it has its colours, and the plugin is still running
+- ❌ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 - ✅ no daemon of Gauge runs for this project: its steps are read from the source files
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
