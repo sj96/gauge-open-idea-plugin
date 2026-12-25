@@ -1066,6 +1066,205 @@ async function tableEdit(s) {
   return s;
 }
 
+async function dataFiles(s) {
+  heading(
+    "D27",
+    "Special parameters: the file a step takes",
+    "A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The user reads the specification and wants to know what the step gets; changes a value of the CSV file; meets a file that is not there, and one that Gauge refuses. Each is done from the step, without looking for the file in the project.",
+  );
+  const root = path.join(WORK, "data-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const data = (name) => path.join(root, "data", name);
+  fs.writeFileSync(data("users.csv"), 'name,words\namy,"Hello, amy"\nbo,Hi\n');
+  fs.writeFileSync(data("uneven.csv"), "name,words\namy,Hello\nbo\n");
+  fs.writeFileSync(data("mail.txt"), "Dear customer,\nyour order is on its way.\n");
+  const spec = ["# Greetings", "", "## Greets", "* Sign in as <table:users.csv>", "* The greeting reads <file:mail.txt>", "* Sign in as <table:members.csv>", "* Sign in as <table:uneven.csv>", "* Sign in each of", "   |name|", "   |----|", "   |amy |", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "greetings.spec"), spec.join("\n"));
+  await s.end();
+  await sleep(1000);
+  sweep();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "data-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "greetings.spec");
+  await s.wait("button.cm-plugin-gutter-action", null, 30000);
+  // The buttons in the gutter (other than Run) with the text of their line, and what is
+  // written after the lines.
+  const buttons = () => s.run("const lines = [...document.querySelectorAll('.cm-content > .cm-line')]; return [...document.querySelectorAll('button.cm-plugin-gutter-action')].filter((b) => !/^Run /.test(b.title)).map((b) => { const r = b.getBoundingClientRect(); const y = r.top + r.height / 2; const line = lines.find((l) => { const q = l.getBoundingClientRect(); return q.top <= y && y < q.bottom; }); const copy = line?.cloneNode(true); copy?.querySelectorAll('.cm-plugin-after').forEach((n) => n.remove()); return { title: b.title, line: copy?.textContent ?? '', at: [Math.round(r.left + r.width / 2), Math.round(y)] }; }).sort((a, b) => a.at[1] - b.at[1]);");
+  const notes = () => s.run("return [...document.querySelectorAll('.cm-plugin-after')].map((n) => n.textContent.trim());");
+  const lensOf = async (name) => (await buttons()).find((b) => b.title.includes(name));
+  const lenses = async () => notes();
+  await until("the buttons of the steps", async () => (await buttons()).length >= 5 && (await notes()).length >= 4, 20000).catch(() => {});
+  await sleep(2500);
+  const first = { buttons: (await buttons()).map((b) => [b.title, b.line]), notes: await notes(), lenses: await s.run("return [...document.querySelectorAll('.cm-openidea-lensAction')].map((b) => b.innerText.trim()).filter((t) => !/^(Run|Debug)$/.test(t));") };
+  const wrong = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.querySelector('.cm-lintRange-error') && /<(table|file):/.test(l.textContent)).map((l) => { const copy = l.cloneNode(true); copy.querySelectorAll('.cm-plugin-after').forEach((n) => n.remove()); return copy.textContent; });");
+  const marked = await wrong();
+  await step(
+    s,
+    "open `greetings.spec`, whose steps take `users.csv`, `mail.txt`, `members.csv` (not there) and `uneven.csv` (a row with a value too few); its last step has a table of its own",
+    [
+      ["after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*", JSON.stringify(first.notes) === JSON.stringify(["2 columns × 2 rows", "2 lines", "file not found", "2 columns × 2 rows · Gauge cannot read it"]), JSON.stringify(first.notes)],
+      ["in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step", JSON.stringify(first.buttons) === JSON.stringify([["Edit Table: users.csv", spec[3]], ["Open mail.txt", spec[4]], ["Create members.csv", spec[5]], ["Edit Table: uneven.csv", spec[6]], ["Edit Table", spec[8]]]), JSON.stringify(first.buttons)],
+      ["no line is put above the steps (the IDE would draw them all above the first step)", first.lenses.length === 0, JSON.stringify(first.lenses)],
+      ["the two steps Gauge would refuse are marked as errors, the two others are not", JSON.stringify(marked) === JSON.stringify([spec[5], spec[6]]), JSON.stringify(marked)],
+    ],
+    "data-lines",
+  );
+  // What is wrong is said with the place the file was looked for, and with the row.
+  const tipOf = async (name) => {
+    const at = await s.run(`const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(${JSON.stringify(name)})); const m = line.querySelector('.cm-lintRange-error'); const r = (m ?? line).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];`);
+    await s.hover(700, 20);
+    await until("the popup gone", async () => (await count(s, ".cm-tooltip")) === 0, 5000).catch(() => {});
+    await s.hover(at[0] - 60, at[1] + 140);
+    await s.hover(at[0], at[1]);
+    await s.wait(".cm-tooltip", name, 8000).catch(() => {});
+    await sleep(500);
+    return text(s, ".cm-tooltip");
+  };
+  const missingTip = await tipOf("members.csv");
+  await step(s, "rest the pointer on `<table:members.csv>`", [["the popup has Gauge's sentence and where the file was looked for", /Dynamic parameter <table:members\.csv> could not be resolved: File .*data-shop\/data\/members\.csv doesn't exist/.test(missingTip), missingTip.slice(0, 300)]], "data-missing");
+  const unevenTip = await tipOf("uneven.csv");
+  await step(s, "rest the pointer on `<table:uneven.csv>`", [["the popup says which row of the file does not fit", /could not be resolved: data\/uneven\.csv: row 2 has 1 value for 2 columns/.test(unevenTip), unevenTip.slice(0, 300)]], "data-uneven");
+  await s.hover(700, 20);
+  await sleep(600);
+
+  const inDialog = (work) => inPage(s, "table", work);
+  const grid = () => s.run("return { header: [...document.querySelectorAll('thead input')].map((i) => i.value), rows: [...document.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('input')].map((i) => i.value)), top: document.querySelector('.top')?.innerText, notes: [...document.querySelectorAll('.note')].map((n) => n.innerText), status: document.querySelector('.status')?.innerText, apply: document.querySelector('.apply')?.innerText, on: !document.querySelector('.apply')?.disabled };");
+  const open = async (name) => {
+    const lens = await lensOf(name);
+    if (lens) await s.clickAt(lens.at[0], lens.at[1]);
+    await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
+    return inDialog(async () => {
+      await s.wait("thead input", null, 20000);
+      await sleep(600);
+      return grid();
+    }).catch((error) => ({ error: String(error) }));
+  };
+  const type = async (row, column, value) => {
+    await s.click(`input[data-row="${row}"][data-column="${column}"]`);
+    await s.run(`document.querySelector('input[data-row="${row}"][data-column="${column}"]').select();`);
+    await s.keys(value);
+  };
+  const apply = async () => {
+    await inDialog(async () => s.click(".apply")).catch(() => {});
+    await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+    await sleep(1500);
+  };
+
+  // A value changed and a row added, in the file the step names.
+  const users = await open("users.csv");
+  const edited = await inDialog(async () => {
+    await type(1, 1, "Good morning, bo");
+    await s.keys(KEY.tab);
+    await sleep(300);
+    await s.keys("chi");
+    await s.keys(KEY.tab);
+    await s.keys("Xin chào");
+    await sleep(300);
+    return grid();
+  }).catch((error) => ({ error: String(error) }));
+  await step(
+    s,
+    "click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row",
+    [
+      ["one click opens the file as a grid: the dialog names the file and says it is a CSV file", JSON.stringify(users.header) === JSON.stringify(["name", "words"]) && JSON.stringify(users.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Hi"]]) && /data\/users\.csv/.test(users.top ?? "") && /CSV file/.test(users.top ?? ""), JSON.stringify(users)],
+      ["the grid holds what was typed", JSON.stringify(edited.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Good morning, bo"], ["chi", "Xin chào"]]), JSON.stringify(edited.rows)],
+    ],
+    "data-grid",
+  );
+  await apply();
+  const written = fs.readFileSync(data("users.csv"), "utf8");
+  await until("the new size", async () => (await notes())[0]?.includes("3 rows"), 10000).catch(() => {});
+  const after = await notes();
+  await step(
+    s,
+    "press **Apply**",
+    [
+      ["the file is written as Gauge reads it: a value with a comma is quoted", written === 'name,words\namy,"Hello, amy"\nbo,"Good morning, bo"\nchi,Xin chào\n', JSON.stringify(written)],
+      ["the text after the step says the new size", after[0] === "2 columns × 3 rows", JSON.stringify(after)],
+    ],
+    "data-applied",
+  );
+
+  // From the keyboard: Alt+Enter on the step names the same thing first.
+  const param = await s.run("const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes('members.csv')); const m = line.querySelector('.cm-lintRange-error') ?? line; const r = m.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
+  await s.clickAt(param[0], param[1]);
+  await sleep(400);
+  await s.chord(KEY.alt, KEY.enter);
+  await sleep(1200);
+  const quick = await s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').trim().split('\\n')[0]).filter(Boolean);");
+  await step(s, "put the caret in `<table:members.csv>`, which is marked as an error, and press **Alt+Enter**", [["the first thing offered is *Create members.csv…*", /^Create members\.csv…/.test(quick[0] ?? ""), JSON.stringify(quick)]], "data-alt-enter");
+  await s.keys(KEY.escape);
+  await sleep(400);
+
+  // The file that is not there: named, made and filled from the step.
+  const fresh = await open("members.csv");
+  const filled = await inDialog(async () => {
+    const before = await grid();
+    await type(-1, 0, "name");
+    await s.click(".add-row");
+    await sleep(300);
+    await s.keys("dung");
+    await sleep(300);
+    return { before, ...(await grid()) };
+  }).catch((error) => ({ error: String(error) }));
+  await step(
+    s,
+    "click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`",
+    [
+      ["the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*", (fresh.notes ?? []).some((n) => /data\/members\.csv does not exist yet: Apply creates it/.test(n)) && fresh.apply === "Create file", JSON.stringify(fresh)],
+      ["the button is off until the column has a name, and on after", filled.before?.on === false && filled.on === true, JSON.stringify([filled.before?.on, filled.on, filled.status])],
+    ],
+    "data-create",
+  );
+  await apply();
+  const made = fs.existsSync(data("members.csv")) ? fs.readFileSync(data("members.csv"), "utf8") : null;
+  await until("the error gone", async () => !(await wrong()).some((l) => l.includes("members.csv")), 15000).catch(() => {});
+  await until("the new note", async () => (await notes()).includes("1 column × 1 row"), 10000).catch(() => {});
+  const afterMade = { notes: await notes(), buttons: (await buttons()).map((b) => b.title), wrong: await wrong() };
+  await step(
+    s,
+    "press **Create file**",
+    [
+      ["the file is there with what was typed", made === "name\ndung\n", JSON.stringify(made)],
+      ["the step is not an error any more, without a key pressed in the specification; its button reads *Edit Table: members.csv* and its line the size", !afterMade.wrong.some((l) => l.includes("members.csv")) && afterMade.notes.includes("1 column × 1 row") && afterMade.buttons.includes("Edit Table: members.csv"), JSON.stringify(afterMade)],
+    ],
+    "data-created",
+  );
+
+  // The file Gauge refuses: the grid shows the hole, Apply writes a file that fits.
+  const uneven = await open("uneven.csv");
+  await inDialog(async () => type(1, 1, "Hi")).catch(() => {});
+  await step(
+    s,
+    "click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2",
+    [["the dialog says why Gauge does not read the file, and shows the missing value as an empty cell", (uneven.notes ?? []).some((n) => /Gauge does not read this file as it is \(row 2 has 1 value for 2 columns\)/.test(n)) && JSON.stringify(uneven.rows) === JSON.stringify([["amy", "Hello"], ["bo", ""]]), JSON.stringify(uneven)]],
+    "data-refused",
+  );
+  await apply();
+  await until("the error gone", async () => (await wrong()).length === 0, 15000).catch(() => {});
+  await sleep(1500);
+  const mended = { file: fs.readFileSync(data("uneven.csv"), "utf8"), wrong: await wrong(), lenses: await notes() };
+  // The text file: its line opens it.
+  const mail = await lensOf("mail.txt");
+  if (mail) await s.clickAt(mail.at[0], mail.at[1]);
+  await s.wait("[role=tab][aria-selected=true]", "mail.txt", 10000).catch(() => {});
+  const tab = await text(s, "[role=tab][aria-selected=true]");
+  await step(
+    s,
+    "press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)",
+    [
+      ["the file fits now, no step of the specification is an error, and the line does not warn any more", mended.file === "name,words\namy,Hello\nbo,Hi\n" && mended.wrong.length === 0 && JSON.stringify(mended.lenses) === JSON.stringify(["2 columns × 3 rows", "2 lines", "1 column × 1 row", "2 columns × 2 rows"]), JSON.stringify(mended)],
+      ["the text file opens in an editor", tab.includes("mail.txt"), tab],
+    ],
+    "data-mended",
+  );
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -2793,6 +2992,7 @@ async function main() {
     // (The large project is the last scene: it leaves the IDE on a project of its own.)
     if (!ONLY || ONLY === "settings") s = await settingsScene(s);
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
+    if (!ONLY || ONLY === "data") s = await dataFiles(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
     if (!ONLY || ONLY === "mid" || ONLY === "sizes") s = await hugeProject(s, true);

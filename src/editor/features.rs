@@ -15,10 +15,73 @@ pub const RUN_AT: &str = "run-at";
 pub const DEBUG_AT: &str = "debug-at";
 pub const FIND_USAGES_AT: &str = "usages-at";
 pub const EDIT_TABLE: &str = "edit-table";
+pub const OPEN_DATA: &str = "open-data";
 
 /// The argument of the commands that act on a place of a file.
 pub fn place_argument(path: &str, line: usize) -> String {
     serde_json::json!({ "path": path, "line": line }).to_string()
+}
+
+/// The data files a step takes: `("table", "users.csv")` for `<table:users.csv>`.
+pub fn data_files(step: &crate::gauge::parse::Step) -> Vec<(&'static str, String)> {
+    let known = |part: &Part| match step::special(&part.value)? {
+        ("file", path) => Some(("file", path.to_owned())),
+        ("table", path) => Some(("table", path.to_owned())),
+        _ => None,
+    };
+    step.text.parts.iter().filter(|p| p.kind == PartKind::Special).filter_map(known).collect()
+}
+
+thread_local! {
+    /// What was said of a data file, by its path: for as long as its size and time are the same.
+    static SUMMARIES: std::cell::RefCell<std::collections::HashMap<String, (u64, Option<u64>, String)>> =
+        std::cell::RefCell::default();
+}
+
+/// What the line above a step says of the file it names: `Some(Some("3 columns × 12 rows"))`,
+/// `Some(None)` when the file is not there, `None` when nothing can be said (no project, a
+/// file outside it, one too large to read).
+fn data_summary(ctx: &Ctx, table: bool, path: &str) -> Option<Option<String>> {
+    let (gauge, host) = (ctx.gauge?, ctx.host.as_ref()?);
+    let rel = gauge.data_path(path)?;
+    let host_path = gauge.host_path(&rel);
+    let stat = match host.stat(&host_path) {
+        Ok(stat) => stat,
+        Err(openidea_plugin::Error::NotFound(_)) => return Some(None),
+        Err(_) => return None,
+    };
+    let key = format!("{}\n{table}", gauge.absolute(&rel));
+    let known = SUMMARIES.with_borrow(|all| {
+        all.get(&key)
+            .filter(|(size, modified, _)| *size == stat.size && *modified == stat.modified && modified.is_some())
+            .map(|k| k.2.clone())
+    });
+    if let Some(known) = known {
+        return Some(Some(known));
+    }
+    let (_, text) = gauge.read_data(host, path).ok()?;
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let said = if table {
+        let csv = super::table::csv_read(&text, &gauge.config.csv_delimiter);
+        let size = format!(
+            "{} × {}",
+            plural(csv.header.len(), tr("column", "cột"), tr("columns", "cột")),
+            plural(csv.rows.len(), tr("row", "dòng"), tr("rows", "dòng"))
+        );
+        match csv.refused {
+            Some(_) => format!("{size} · {}", tr("Gauge cannot read it", "Gauge không đọc được")),
+            None => size,
+        }
+    } else {
+        plural(text.lines().count(), tr("line", "dòng"), tr("lines", "dòng"))
+    };
+    SUMMARIES.with_borrow_mut(|all| {
+        if all.len() > 256 {
+            all.clear();
+        }
+        all.insert(key, (stat.size, stat.modified, said.clone()));
+    });
+    Some(Some(said))
 }
 
 fn point(line: u32, start: u32, end: u32) -> Range {
@@ -384,11 +447,103 @@ pub fn symbols(ctx: &Ctx) -> Vec<DocumentSymbol> {
 }
 
 /// Run buttons beside the specification and its scenarios.
-pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
-    if ctx.kind != FileKind::Spec || ctx.gauge.is_none() {
-        return Vec::new();
-    }
+/// A file a step takes, and what is known of it.
+pub struct DataMark {
+    pub line: usize,
+    pub table: bool,
+    /// As written in the step.
+    pub path: String,
+    pub name: String,
+    /// `None` when the file is not there.
+    pub about: Option<String>,
+}
+
+/// The files the steps of the file take (`<table:users.csv>`, `<file:mail.txt>`), in the
+/// order of the text. Without those nothing can be said of (outside the project, too large).
+pub fn data_marks(ctx: &Ctx) -> Vec<DataMark> {
     let mut out = Vec::new();
+    for step in ctx.doc.steps() {
+        for (kind, path) in data_files(step) {
+            let Some(about) = data_summary(ctx, kind == "table", &path) else { continue };
+            let name = paths::name(&path).to_owned();
+            out.push(DataMark { line: step.line, table: kind == "table", path, name, about });
+        }
+    }
+    out
+}
+
+/// What is written after the line of a step that takes a file: the file and its size, seen
+/// without the pointer and without opening it.
+pub fn data_notes(ctx: &Ctx) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    let marks = data_marks(ctx);
+    for mark in &marks {
+        let about = match &mark.about {
+            Some(size) => size.clone(),
+            None => tr("file not found", "không tìm thấy file").to_owned(),
+        };
+        // The name is in the step, just before: said again only to tell two files apart.
+        let said = match marks.iter().filter(|m| m.line == mark.line).count() {
+            1 => about,
+            _ => format!("{}: {about}", mark.name),
+        };
+        match out.last_mut().filter(|(line, _)| *line == mark.line) {
+            Some((_, text)) => *text = format!("{text}   {said}"),
+            None => out.push((mark.line, said)),
+        }
+    }
+    out
+}
+
+/// Whether a lens on `line` is drawn above that line. The IDE takes the lines above that
+/// look like the comment or the annotations of a declaration (`* …`, `@…`, `///`) for a part
+/// of it, and draws the lens above the first of them: above the first step of a scenario.
+fn lens_stays(ctx: &Ctx, line: usize) -> bool {
+    let Some(above) = line.checked_sub(1) else { return true };
+    let text = ctx.text[ctx.index.line_span(above)].trim_start();
+    let star = text.strip_prefix('*').is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+    let word =
+        text.strip_prefix('@').is_some_and(|rest| rest.starts_with(|c: char| c.is_alphanumeric() || "_.".contains(c)));
+    !(star || word || ["#[", "#![", "///", "//!", "/**", "*/"].iter().any(|start| text.starts_with(start)))
+}
+
+pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
+    let mut out = Vec::new();
+    // A table: the button to edit it as a grid, on its first line.
+    for grid in super::table::all(&ctx.doc) {
+        out.push(GutterAction {
+            line: grid.start as u32,
+            icon: Some("db-table".to_owned()),
+            tooltip: tr("Edit Table", "Sửa bảng").to_owned(),
+            command: EDIT_TABLE.to_owned(),
+            argument: Some(place_argument(&ctx.path, grid.start)),
+        });
+    }
+    // A step that takes a file: the button to edit the CSV file as a grid, to open the
+    // text file, or to make the file that is not there. One a line: the first file.
+    let mut last = None;
+    for mark in data_marks(ctx) {
+        if last.replace(mark.line) == Some(mark.line) {
+            continue;
+        }
+        let (tooltip, command) = match (mark.table, &mark.about) {
+            (true, Some(_)) => (format!("{}: {}", tr("Edit Table", "Sửa bảng"), mark.name), EDIT_TABLE),
+            (false, Some(_)) => (format!("{} {}", tr("Open", "Mở"), mark.name), OPEN_DATA),
+            (table, None) => {
+                (format!("{} {}", tr("Create", "Tạo"), mark.name), if table { EDIT_TABLE } else { OPEN_DATA })
+            }
+        };
+        out.push(GutterAction {
+            line: mark.line as u32,
+            icon: Some(if mark.table { "db-table" } else { "file-text" }.to_owned()),
+            tooltip,
+            command: command.to_owned(),
+            argument: Some(serde_json::json!({ "path": ctx.path, "line": mark.line, "data": mark.path }).to_string()),
+        });
+    }
+    if ctx.kind != FileKind::Spec || ctx.gauge.is_none() {
+        return out;
+    }
     let mut run = |line: usize, tooltip: String| {
         out.push(GutterAction {
             line: line as u32,
@@ -410,7 +565,9 @@ pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
 pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
     let mut out = Vec::new();
     // Above every table, the way to edit it as a grid: seen without the pointer, one click.
-    for grid in super::table::all(&ctx.doc) {
+    // (Where the IDE leaves the line: it moves a lens above the lines of a `*` list, as above
+    // the lines of a comment, so the table of a step has the button in the gutter alone.)
+    for grid in super::table::all(&ctx.doc).into_iter().filter(|grid| lens_stays(ctx, grid.start)) {
         out.push(CodeLens {
             range: ctx.lines(grid.start, grid.start),
             title: tr("Edit Table", "Sửa bảng").to_owned(),
@@ -598,7 +755,12 @@ mod tests {
                 ("Open \"x\" page", "/project/src/A.java"),
             ];
             assert_eq!(got, expected);
-            assert_eq!(gutter(ctx).iter().map(|g| g.line).collect::<Vec<_>>(), [0, 6]);
+            let buttons = |icon: &str| -> Vec<u32> {
+                gutter(ctx).iter().filter(|g| g.icon.as_deref() == Some(icon)).map(|g| g.line).collect()
+            };
+            assert_eq!(buttons("run"), [0, 6]);
+            // The tables: the button to edit them as a grid.
+            assert_eq!((buttons("db-table"), buttons("file-text")), (vec![2], vec![9]));
             assert_eq!(markers(ctx).iter().map(|m| m.line).collect::<Vec<_>>(), [7, 8, 10]);
             assert_eq!(symbols(ctx).len(), 2);
         });

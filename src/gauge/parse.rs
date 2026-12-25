@@ -171,6 +171,9 @@ pub struct Issue {
     pub end_line: usize,
     /// The exact text at fault, when it is narrower than the lines.
     pub span: Option<Span>,
+    /// About a data file (it is not there, Gauge cannot read it): true again or not when
+    /// that file changes, without a change of this one.
+    pub data: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -333,6 +336,7 @@ impl Document {
                     line: token.line,
                     end_line: token.end_line,
                     span: span.clone(),
+                    data: false,
                 });
             }
         }
@@ -734,7 +738,7 @@ fn are_underlined(cells: &[Cell]) -> bool {
 }
 
 fn issue(severity: Severity, message: impl Into<String>, token: &Token, span: Option<Span>) -> Issue {
-    Issue { severity, message: message.into(), line: token.line, end_line: token.end_line, span }
+    Issue { severity, message: message.into(), line: token.line, end_line: token.end_line, span, data: false }
 }
 
 fn heading_of(token: &Token) -> Heading {
@@ -764,9 +768,17 @@ fn check_params(text: &StepText, lookup: Option<&Lookup>, files: &dyn Resolver, 
             }
             PartKind::Special => {
                 let (kind, path) = step::special(&part.value).unwrap_or(("", ""));
-                let missing = match kind {
-                    "file" => matches!(files.file(path), Resolved::Missing(_)),
-                    "table" => matches!(files.csv_headers(path), Resolved::Missing(_)),
+                // Gauge's sentence, then what it does not say: where the file was looked
+                // for, or what is wrong in it.
+                let why = match kind {
+                    "file" => match files.file(path) {
+                        Resolved::Missing(why) => Some(why),
+                        _ => None,
+                    },
+                    "table" => match files.csv_headers(path) {
+                        Resolved::Missing(why) => Some(why),
+                        _ => None,
+                    },
                     _ => {
                         out.push(issue(
                             Severity::Warning,
@@ -777,11 +789,18 @@ fn check_params(text: &StepText, lookup: Option<&Lookup>, files: &dyn Resolver, 
                             token,
                             Some(part.span.clone()),
                         ));
-                        lookup.is_some_and(|l| !l.contains(&part.value))
+                        lookup.is_some_and(|l| !l.contains(&part.value)).then(String::new)
                     }
                 };
-                if missing {
-                    out.push(unresolved(&part.value, &part.span));
+                match why {
+                    Some(why) if why.is_empty() => out.push(unresolved(&part.value, &part.span)),
+                    Some(why) => {
+                        let mut said = unresolved(&part.value, &part.span);
+                        said.message = format!("{}: {}", said.message, why.trim_end_matches('.'));
+                        said.data = true;
+                        out.push(said);
+                    }
+                    None => {}
                 }
             }
             PartKind::Static | PartKind::Text => {}
@@ -1092,12 +1111,14 @@ impl<'a> SpecBuilder<'a> {
                 Resolved::Known(headers) => Some(headers),
                 Resolved::Unknown => None,
                 Resolved::Missing(why) => {
-                    issues.push(issue(
+                    let mut said = issue(
                         Severity::Error,
                         format!("Could not resolve table. {why}"),
                         token,
                         Some(token.text.clone()),
-                    ));
+                    );
+                    said.data = true;
+                    issues.push(said);
                     return role;
                 }
             };
@@ -1153,6 +1174,7 @@ impl<'a> SpecBuilder<'a> {
             line,
             end_line,
             span: None,
+            data: false,
         };
         if self.items == 0 {
             return Some(at(0, 0, "Spec does not have any elements"));
@@ -1300,6 +1322,7 @@ impl<'a> ConceptBuilder<'a> {
                 line: concept.heading.line,
                 end_line: concept.heading.end_line,
                 span: None,
+                data: false,
             });
         }
         doc.tokens = tokens;

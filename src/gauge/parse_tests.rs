@@ -235,7 +235,7 @@ fn external_data_table() {
     let doc = parse(text);
     let file = doc.spec.data_file.as_ref().unwrap();
     assert_eq!((file.path.as_str(), &text[file.span.clone()]), ("users.csv", "users.csv"));
-    assert_eq!(messages(&doc), [(3, Severity::Error, "Dynamic parameter <file:b.txt> could not be resolved")]);
+    assert_eq!(messages(&doc), [(3, Severity::Error, "Dynamic parameter <file:b.txt> could not be resolved: missing")]);
     assert_eq!(doc.dynamic_names(3).unwrap(), ["name"]);
     let doc = parse("# A\ntable: nope.csv\n## S\n* Use <name>\n");
     assert_eq!(

@@ -59,6 +59,8 @@
       const twin = state.header.findIndex((other, j) => j < i && other.trim() === name);
       if (twin >= 0) return { say: `Two columns are named "${name}". Rename one of them.`, cells: [[-1, twin], [-1, i]] };
     }
+    // (A CSV file holds any character; a table written in a specification is cut at |.)
+    if (state.model?.kind === "csv") return null;
     const cells = [];
     state.header.forEach((cell, column) => cell.includes("|") && cells.push([-1, column]));
     state.rows.forEach((line, row) => line.forEach((cell, column) => cell.includes("|") && cells.push([row, column])));
@@ -267,8 +269,8 @@
     if (status) {
       const say = state.refused ?? wrong?.say;
       status.replaceChildren(
-        say ? h("span", { class: "status-icon", html: ICON.wrong }) : h("span", { class: `dot${dirty() ? " on" : ""}` }),
-        say ?? (dirty() ? "Changes not written to the file yet" : "No changes"),
+        say ? h("span", { class: "status-icon", html: ICON.wrong }) : h("span", { class: `dot${dirty() || state.model?.new ? " on" : ""}` }),
+        say ?? (state.model?.new ? "The file is not created yet" : dirty() ? "Changes not written to the file yet" : "No changes"),
       );
       status.classList.toggle("wrong", say != null);
       status.classList.toggle("link", !state.refused && !!wrong?.cells.length);
@@ -415,7 +417,7 @@
       h("span", { class: "fill" }),
       h("button", { type: "button", class: "shortcuts", onclick: (event) => (menu?.owner === event.currentTarget ? closeMenu() : shortcuts(event.currentTarget)) }, h("span", { html: ICON.keys }), "Shortcuts"),
       h("button", { type: "button", class: "button cancel", onclick: cancel }, "Cancel"),
-      h("button", { type: "button", class: "button apply primary", onclick: apply, title: `Write the table to the file (${MOD}Enter)` }, "Apply"),
+      h("button", { type: "button", class: "button apply primary", onclick: apply, title: `Write the table to the file (${MOD}Enter)` }, state.model?.new ? "Create file" : "Apply"),
     );
     mark();
   };
@@ -433,9 +435,11 @@
       h(
         "div",
         { class: "top" },
-        h("div", { class: "what" }, h("span", { class: "file" }, model.file), h("span", { class: "muted" }, `line ${model.line}`), h("span", { class: "size" })),
+        h("div", { class: "what" }, h("span", { class: "file", title: model.file }, model.file), h("span", { class: "muted" }, model.kind === "csv" ? "CSV file" : `line ${model.line}`), h("span", { class: "size" })),
         h("div", { class: "history" }, icon("icon-button undo", "undo", `Undo (${MOD}Z)`, undo), icon("icon-button redo", "redo", `Redo (${MOD}${MAC ? "⇧Z" : "Y"})`, redo)),
       ),
+      // What Apply will do that the grid does not show: said before, not found out after.
+      model.notes?.length ? h("div", { class: "notes" }, model.notes.map((note) => h("div", { class: "note" }, h("span", { class: "note-icon", html: ICON.wrong }), note))) : null,
       h(
         "div",
         { class: "sheet", onkeydown: keys, onpaste: paste },

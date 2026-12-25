@@ -684,8 +684,8 @@ Người dùng yêu cầu: "thêm chức năng có thể edit table markdown khi
 
 | Bước | Người dùng làm | Thấy gì |
 | --- | --- | --- |
-| 1 | Nhìn bảng. | Ngay phía trên bảng có dòng **Edit Table** (như *Debug  Run* phía trên scenario), luôn hiện, không cần rê chuột. |
-| 2 | Bấm **Edit Table**. | Hộp thoại *Edit Table*: tên file, dòng của bảng, kích thước ("2 columns × 2 rows"); lưới chiếm hết chiều rộng, hàng tên cột (đậm, nền khác) rồi các hàng dữ liệu có số thứ tự. |
+| 1 | Nhìn bảng. | Ở lề trái, tại dòng đầu của bảng, có nút hình bảng (tooltip *Edit Table*), luôn hiện. Bảng của specification còn có dòng **Edit Table** ngay phía trên (như *Debug  Run* phía trên scenario). Bảng của một step không có dòng đó: IDE vẽ mọi lens nằm sau một dãy step lên trên step đầu tiên, sai chỗ (xem §37). |
+| 2 | Bấm nút đó (hoặc dòng **Edit Table**). | Hộp thoại *Edit Table*: tên file, dòng của bảng, kích thước ("2 columns × 2 rows"); lưới chiếm hết chiều rộng, hàng tên cột (đậm, nền khác) rồi các hàng dữ liệu có số thứ tự. |
 | 3 | Bấm vào ô và gõ. Tab sang ô kế, Enter xuống ô dưới; ở ô cuối cả hai tạo hàng mới. | Ô đang gõ có viền màu nhấn; hàng và cột của nó được tô nhạt. Chân hộp thoại: "Changes not written to the file yet". |
 | 4 | Thêm hàng: **+ Add row** ngay dưới lưới. Thêm cột: **+** ngay bên phải cột cuối. | Hàng/cột mới hiện đúng chỗ vừa bấm; con trỏ vào tên cột mới. |
 | 5 | Việc của MỘT hàng: bấm tay nắm **⋮** ở số của hàng đó. Việc của MỘT cột: bấm **⋮** trong ô tên cột đó. Hoặc chuột phải vào một ô (menu của cả hàng lẫn cột của ô). | Menu: Insert above/below, Duplicate, Move up/down, Delete row — Insert left/right, Move left/right, Delete column. Mục không dùng được thì mờ; mục xoá màu đỏ, nằm cuối. |
@@ -722,3 +722,31 @@ Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; 
 - *Ít thao tác?* Sửa ô: 1 bấm + gõ. Thêm hàng: Tab/Enter ở ô cuối, hoặc 1 bấm. Thêm cột cuối: 1 bấm. Chèn/chuyển/xoá: 2 bấm (⋮ rồi mục), hoặc Alt+mũi tên để chuyển.
 - *Rõ bước?* Trạng thái ở chân trái, lối ra ở chân phải, nút chính cuối cùng; lỗi nói phải làm gì ("Column 3 needs a name.").
 - *Còn yếu:* tay nắm ⋮ của hàng không thấy khi chưa rê chuột tới (đổi lại lưới bớt rối); chưa kéo-thả để đổi thứ tự; chưa chọn nhiều ô; nút ✕ của khung không hỏi lại; dòng **Edit Table** chiếm một dòng phía trên mỗi bảng.
+
+## 37. Special parameter: file dữ liệu của step (`<table:…>`, `<file:…>`)
+
+Người dùng yêu cầu: "lập phương án hỗ trợ cho special parameters của gauge", rồi "triển khai. thử và điều chỉnh theo góc độ người dùng dễ thao tác".
+
+**Kịch bản.** Một step lấy dữ liệu từ file: `* Sign in as <table:users.csv>` hoặc `* The greeting reads <file:mail.txt>`. Người đọc spec muốn biết step nhận gì; người viết muốn đổi một giá trị trong CSV; có khi file chưa có, có khi Gauge từ chối file. Trước đây mỗi việc đều phải rời spec đi tìm file trong cây dự án, và CSV phải sửa dạng văn bản (tự lo dấu phẩy, dấu nháy).
+
+**Đối chiếu với Gauge thật trước** (`gauge validate` trên một dự án Java, Gauge 1.6.44): đường dẫn tính từ `gauge_data_dir`; bắt đầu bằng `/` là tuyệt đối; file thiếu, CSV có hàng lệch số giá trị, dấu nháy sai chỗ đều cho cùng một câu "Dynamic parameter <table:x.csv> could not be resolved", không nói lý do; tên cột không bị cắt khoảng trắng; dòng `#` là chú thích. Plugin đã sai ở bốn chỗ (xem `docs/REGRESSIONS.md`), nay đọc đúng như Gauge.
+
+**Thao tác thật** (desktop D27, ảnh trong `docs/desktop-ide/`).
+
+| Bước | Người dùng làm | Thấy gì |
+| --- | --- | --- |
+| 1 | Mở spec. | Sau mỗi step có file: chữ mờ ghi file chứa gì (`2 columns × 2 rows`, `2 lines`, `file not found`, `… · Gauge cannot read it`). Ở lề trái của dòng đó: nút bảng (CSV) hoặc nút văn bản. |
+| 2 | Rê chuột vào tham số bị gạch đỏ. | Câu của Gauge kèm lý do: file được tìm ở đâu (đường dẫn đầy đủ), hoặc "row 2 has 1 value for 2 columns". |
+| 3 | Bấm nút ở lề (tooltip *Edit Table: users.csv*). | Hộp thoại Edit Table mở file CSV dạng lưới, ghi rõ "CSV file" và đường dẫn. Sửa như bảng thường; dấu `\|` là ký tự thường. |
+| 4 | **Apply**. | File được ghi theo `csv_delimiter`, giá trị có dấu phẩy được đặt trong nháy; chữ sau step đổi theo (`2 columns × 3 rows`). |
+| 5 | Ở step có file chưa tồn tại: bấm nút (tooltip *Create members.csv*) hoặc **Alt+Enter** › *Create members.csv…*. | Lưới trống, ghi chú "does not exist yet: Apply creates it", nút chính là **Create file** (tắt cho đến khi cột có tên). Tạo xong: gạch đỏ tự mất, không cần gõ gì vào spec. |
+| 6 | Ở step có CSV bị Gauge từ chối: bấm nút. | Hộp thoại nói vì sao Gauge không đọc được, ô thiếu hiện là ô trống; Apply ghi lại file đúng dạng. |
+| 7 | Bấm nút văn bản (*Open mail.txt*). | File mở trong editor. |
+
+**Điều chỉnh sau khi thử trong cửa sổ thật.**
+
+- Bản đầu đặt một dòng lens phía trên mỗi step (*Edit Table: users.csv · 2 columns × 2 rows*). Trong cửa sổ thật, IDE dồn cả bốn dòng lên trên step đầu tiên, xếp theo bảng chữ cái: không biết dòng nào của step nào. Nguyên nhân: IDE coi các dòng `* …` phía trên là chú thích của khai báo và vẽ lens phía trên chúng. Đổi sang nút ở lề + chữ sau dòng: đúng dòng, không chiếm thêm dòng nào, hai file trên một dòng vẫn nói được.
+- Chữ sau dòng ban đầu lặp lại tên file (`users.csv: 2 columns…`) ngay sau `<table:users.csv>`: bỏ tên khi dòng chỉ có một file.
+- Sau khi tạo file, gạch đỏ vẫn còn cho đến khi gõ vào spec: sửa (plugin tự công bố lại lỗi khi file dữ liệu đổi).
+
+**Đánh giá lại từ góc nhìn người dùng.** Nhìn một lần biết step nhận gì; một lần bấm tới file; lỗi nói được phải làm gì và tự mất khi xong. Điểm còn yếu: nút ở lề nhỏ (phải biết rê chuột xem tooltip lần đầu); dòng có hai file chỉ có nút cho file đầu (file thứ hai qua Alt+Enter); file nằm ngoài dự án không xem/sửa được; giá trị CSV nhiều dòng chưa sửa được trong lưới; chưa có: tạo CSV từ gợi ý khi gõ, chuyển bảng ↔ CSV, tìm nơi dùng một file dữ liệu.

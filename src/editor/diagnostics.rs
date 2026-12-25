@@ -12,6 +12,7 @@ pub const DUPLICATE_STEP: &str = "gauge.step.duplicate";
 pub const DUPLICATE_CONCEPT: &str = "gauge.concept.duplicate";
 pub const CIRCULAR: &str = "gauge.concept.circular";
 pub const PARSE: &str = "gauge.parse";
+pub const DATA: &str = "gauge.data";
 pub const DASHES: &str = "gauge.teardown.dashes";
 
 /// A line of dashes where a tear down was meant: `---` for `___`. Gauge reads such a line as
@@ -39,15 +40,58 @@ pub fn dashes_for_teardown(ctx: &Ctx) -> Option<usize> {
 
 /// What the file's own text shows to be wrong.
 pub fn syntax(ctx: &Ctx) -> Vec<Diagnostic> {
-    let issues = ctx.doc.issues.iter().map(|issue| {
+    let mut out = issues(ctx, false);
+    out.extend(teardown_dashes(ctx));
+    out
+}
+
+/// What is wrong with the data files the file names (`<table:users.csv>` that is not there,
+/// a CSV file Gauge cannot read). Apart from the rest: it changes when those files do,
+/// without a change of this one, and the plugin then says it again.
+pub fn data(ctx: &Ctx) -> Vec<Diagnostic> {
+    issues(ctx, true)
+}
+
+/// The data files the text names, as absolute paths: there or not.
+pub fn data_files(ctx: &Ctx) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let Some(gauge) = ctx.gauge else { return out };
+    let mut name = |path: &str| {
+        if let Some(rel) = gauge.data_path(path) {
+            out.insert(gauge.absolute(&rel));
+        }
+    };
+    for line in ctx.text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.get(..6).is_some_and(|start| start.eq_ignore_ascii_case("table:")) {
+            name(&trimmed[6..]);
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find('<') {
+            rest = &rest[at + 1..];
+            let Some(end) = rest.find('>') else { break };
+            if let Some(path) = rest[..end].strip_prefix("table:").or_else(|| rest[..end].strip_prefix("file:")) {
+                name(path);
+            }
+        }
+    }
+    out
+}
+
+fn issues(ctx: &Ctx, data: bool) -> Vec<Diagnostic> {
+    let issues = ctx.doc.issues.iter().filter(|issue| issue.data == data).map(|issue| {
         let range = match &issue.span {
             Some(span) => ctx.range(span.clone()),
             None => ctx.lines(issue.line, issue.end_line),
         };
         let severity = if issue.severity == Level::Error { Severity::Error } else { Severity::Warning };
-        Diagnostic::new(range, severity, issue.message.clone()).code(PARSE)
+        Diagnostic::new(range, severity, issue.message.clone()).code(if data { DATA } else { PARSE })
     });
-    let mut out: Vec<Diagnostic> = issues.collect();
+    issues.collect()
+}
+
+fn teardown_dashes(ctx: &Ctx) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
     if let Some(line) = dashes_for_teardown(ctx) {
         let message = tr(
             "A tear down starts with three or more underscores (___). This line of dashes is a comment: the steps after it belong to the scenario above.",

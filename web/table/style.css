@@ -50,6 +50,10 @@ svg { display: block; }
 .icon-button:hover:not(:disabled) { background: var(--bg-hover); }
 .icon-button:disabled { opacity: 0.35; }
 
+.notes { margin: 0 16px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); display: grid; gap: 4px; }
+.note { display: flex; gap: 8px; align-items: flex-start; color: var(--fg); }
+.note-icon { color: var(--accent); flex: none; margin-top: 1px; }
+
 /* The grid: it takes the width of the dialog, the names stay on top, the numbers at the left. */
 .sheet { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
 .grid { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); }

@@ -103,10 +103,21 @@ pub struct Gauge {
     /// The table an action of the editor asked the dialog for (file, language, text, line),
     /// until the next event opens it.
     table_wanted: Option<(String, String, String, usize)>,
+    /// The text file of a step an action of the editor asked for (the argument of
+    /// `open-data`), until the next event opens it.
+    data_wanted: Option<String>,
+    /// The CSV file the table of the dialog is, when it is one (`<table:users.csv>`).
+    csv: Option<CsvOpen>,
     /// What the user opened (`true`) and closed in the tree of specifications, by item.
     tree: HashMap<String, bool>,
     /// Files the plugin published the rest of the problems for.
     published: BTreeSet<String>,
+    /// Files whose steps were published after the editor asked (`publish_stale`): said
+    /// again with what is said about their data files.
+    late: BTreeSet<String>,
+    /// The data files the files in editors name (`<table:users.csv>`): what is wrong with
+    /// them is published again when one of them changes.
+    data: BTreeMap<String, BTreeSet<String>>,
     /// Gauge's runner being asked for its steps, by root of the Gauge project.
     /// The Gauge projects whose libraries were read since they last changed.
     libraries_read: HashSet<String>,
@@ -134,6 +145,22 @@ struct Place {
     line: Option<usize>,
 }
 
+/// A CSV file open in the dialog Edit Table.
+#[derive(Clone, Debug)]
+struct CsvOpen {
+    /// As the specification names it from the Gauge project.
+    rel: String,
+    /// The path the host's project calls take.
+    host_path: String,
+    /// What the file held when it was opened; `None`: the file is made on Apply.
+    text: Option<String>,
+    /// The comment lines before the first record, kept.
+    leading: String,
+    delimiter: String,
+    /// What the user has to know before they press Apply.
+    notes: Vec<String>,
+}
+
 fn failed(en: &str, vi: &str) -> Error {
     Error::Failed(tr(en, vi).to_owned())
 }
@@ -152,6 +179,14 @@ fn not_gauge() -> Error {
         "This is not a file of a Gauge project (no manifest.json found).",
         "Đây không phải file trong dự án Gauge (không tìm thấy manifest.json).",
     )
+}
+
+/// The set of decorations that says what the data files of the steps are.
+const DATA_NOTES: &str = "gauge.data";
+
+thread_local! {
+    /// The files something is written after the steps of.
+    static NOTED: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) };
 }
 
 impl Gauge {
@@ -437,6 +472,57 @@ impl Gauge {
     /// specification, when what nothing uses is known too. Waiting for the last specification
     /// alone left a file that was opened in the first seconds of a large project without its
     /// problems for minutes.
+    /// Writes after the steps that take a file what the file is (`users.csv: 2 columns × 3 rows`).
+    fn note_data(path: &str, ctx: &Ctx) {
+        let items: Vec<openidea_plugin::Decoration> = features::data_notes(ctx)
+            .into_iter()
+            .map(|(line, text)| {
+                let end = ctx.index.line_span(line).end;
+                let end = ctx.range(end..end);
+                openidea_plugin::Decoration { range: end, style: "muted".to_owned(), hover: None, after: Some(text) }
+            })
+            .collect();
+        if !items.is_empty() || NOTED.with_borrow(|noted| noted.contains(path)) {
+            let _ = host::set_decorations(path, DATA_NOTES, &items);
+            NOTED.with_borrow_mut(|noted| match items.is_empty() {
+                true => noted.remove(path),
+                false => noted.insert(path.to_owned()),
+            });
+        }
+    }
+
+    /// Data files changed (all of them when none is named): what the open files say about
+    /// them is checked again. The IDE asks for the problems of a file when its own text
+    /// changes, so a step kept "users.csv doesn't exist" after the file was made.
+    fn data_changed(&mut self, changed: &[String]) {
+        let touched = |files: &BTreeSet<String>| changed.is_empty() || changed.iter().any(|path| files.contains(path));
+        let paths: Vec<String> = self.data.iter().filter(|(_, files)| touched(files)).map(|(p, _)| p.clone()).collect();
+        for path in paths {
+            let Some(project) = host::project_of(&path) else { continue };
+            // The text in the editor when there is one: the places are its.
+            let root = project.root().map(|root| paths::normalize(&root)).unwrap_or_default();
+            let open = paths::relative(&root, &path).and_then(|rel| project.document(rel).ok()).map(|d| d.text);
+            let Some(text) = open.or_else(|| project.read_file(&path).ok()) else { continue };
+            let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
+                continue;
+            };
+            Self::note_data(&path, &ctx);
+            let mut problems = diagnostics::data(&ctx);
+            if self.late.contains(&path) {
+                problems.extend(diagnostics::semantic(&ctx));
+            }
+            drop(ctx);
+            if (!problems.is_empty() || self.published.contains(&path))
+                && host::publish_diagnostics(&path, &problems).is_ok()
+            {
+                match problems.is_empty() {
+                    true => self.published.remove(&path),
+                    false => self.published.insert(path),
+                };
+            }
+        }
+    }
+
     fn publish_stale(&mut self) {
         for path in std::mem::take(&mut self.stale) {
             // (Before the file is read: nothing new to say about it yet.)
@@ -456,8 +542,10 @@ impl Gauge {
             let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
                 continue;
             };
-            let problems = diagnostics::semantic(&ctx);
+            let mut problems = diagnostics::semantic(&ctx);
+            problems.extend(diagnostics::data(&ctx));
             drop(ctx);
+            self.late.insert(path.clone());
             match done {
                 true => self.early.remove(&path),
                 false => self.early.insert(path.clone()),
@@ -490,7 +578,10 @@ impl Gauge {
         // again for a minute and more, and no call has to be asked for that.)
         let unsure =
             |g: &GaugeProject| !g.is_paused() && g.file_count() <= ASK_FILES && g.is_listing() && !g.is_stable();
-        self.table_wanted.is_some() || !self.asking.is_empty() || self.workspace.known().any(unsure)
+        self.table_wanted.is_some()
+            || self.data_wanted.is_some()
+            || !self.asking.is_empty()
+            || self.workspace.known().any(unsure)
     }
 
     /// Asks for one more call. The IDE calls a plugin when the user or the project does
@@ -1119,45 +1210,157 @@ impl Gauge {
         }
     }
 
+    /// The line above a step that takes a text file (`<file:email.txt>`): the file opens in
+    /// an editor; one that is not there is made first, empty.
+    fn open_data(&mut self, arg: Option<&str>) -> Result<Option<String>, Error> {
+        let arg = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()).unwrap_or(Value::Null);
+        let (Some(from), Some(data)) = (arg["path"].as_str(), arg["data"].as_str()) else {
+            return Err(Error::Invalid("open-data takes the path of a specification and of a data file".to_owned()));
+        };
+        let located = self.workspace.locate(from).ok_or_else(not_gauge)?;
+        let (project, gauge) = (located.host, located.gauge);
+        let rel = gauge
+            .data_path(data)
+            .ok_or_else(|| Error::Failed(format!("{data} {}", tr("is outside the project.", "nằm ngoài dự án."))))?;
+        let host_path = gauge.host_path(&rel);
+        if !project.exists(&host_path)? {
+            project.write_file(&host_path, "").map_err(|error| match error {
+                Error::Denied(_) => failed(
+                    "The plugin is not allowed to create files in the project: grant \"project.write\" to Gauge in Settings › Plugins.",
+                    "Plugin chưa được phép tạo file trong dự án: cấp \"project.write\" cho Gauge trong Settings › Plugins.",
+                ),
+                other => other,
+            })?;
+        }
+        host::open_editor(&gauge.absolute(&rel), None)?;
+        Ok(None)
+    }
+
     /// Edit Table: the table at the caret (or at the line a caller names) opens as a grid in
     /// a dialog.
     fn edit_table(&mut self, ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
         let editor = ctx
             .editor()
             .ok_or_else(|| failed("Open a specification first.", "Hãy mở một file specification trước."))?;
-        let named = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()).and_then(|v| v["line"].as_u64());
+        let arg = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()).unwrap_or(Value::Null);
         let caret = || editor.selections().ok().and_then(|s| s.first().map(|r| u64::from(r.start.line)));
-        let line = named.or_else(caret).unwrap_or(0) as usize;
+        let line = arg["line"].as_u64().or_else(caret).unwrap_or(0) as usize;
         let text = editor.document()?.text;
-        self.open_table(&editor.path(), &editor.language(), &text, line)?;
+        match arg["data"].as_str() {
+            // The line above a step said which file (a step may name several).
+            Some(data) => self.open_csv(&editor.path(), data)?,
+            None => self.open_table(&editor.path(), &editor.language(), &text, line)?,
+        }
         Ok(None)
     }
 
-    /// Opens the dialog on the table `line` of the file is in.
+    /// Opens the dialog on the table `line` of the file is in, or on the CSV file the step
+    /// of that line takes as a table (`<table:users.csv>`).
     fn open_table(&mut self, path: &str, language: &str, text: &str, line: usize) -> Result<(), Error> {
         let no_table = || {
             failed(
-                "Put the caret in a table first (the lines that start with |).",
-                "Hãy đặt con trỏ vào một bảng trước (các dòng bắt đầu bằng |).",
+                "Put the caret in a table first (the lines that start with |), or on a step with <table:…>.",
+                "Hãy đặt con trỏ vào một bảng trước (các dòng bắt đầu bằng |), hoặc vào step có <table:…>.",
             )
         };
         if !matches!(language, "gauge" | "gauge-concept") {
             return Err(no_table());
         }
         let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
-        let grid = table::at(&doc, line).ok_or_else(no_table)?;
+        let Some(grid) = table::at(&doc, line) else {
+            let named = doc.steps().into_iter().filter(|s| s.line <= line && line <= s.end_line).find_map(|s| {
+                features::data_files(s).into_iter().find(|(kind, _)| *kind == "table").map(|(_, path)| path)
+            });
+            return self.open_csv(path, &named.ok_or_else(no_table)?);
+        };
         if grid.header.len() > table::MOST_COLUMNS || grid.rows.len() > table::MOST_ROWS {
             return Err(Error::Failed(table::problem(&grid.header, &grid.rows).unwrap_or_default()));
         }
         self.table = Some((paths::normalize(path), grid));
+        self.csv = None;
         host::reveal_view(TABLE_VIEW)?;
         // (A dialog that is being opened asks for its table itself; one left open gets it.)
         let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
         Ok(())
     }
 
+    /// Opens the dialog on a CSV file a file of a Gauge project names. A file that is not
+    /// there opens as an empty grid and is made on Apply: named, created and filled in one go.
+    fn open_csv(&mut self, from: &str, data: &str) -> Result<(), Error> {
+        let located = self.workspace.locate(from).ok_or_else(not_gauge)?;
+        let (project, gauge) = (located.host, located.gauge);
+        let outside = || {
+            Error::Failed(format!(
+                "{data} {}",
+                tr(
+                    "is outside the project: the plugin cannot read or write it.",
+                    "nằm ngoài dự án: plugin không đọc hay ghi được."
+                )
+            ))
+        };
+        let rel = gauge.data_path(data).ok_or_else(outside)?;
+        let host_path = gauge.host_path(&rel);
+        let delimiter = gauge.config.csv_delimiter.clone();
+        let mut notes = Vec::new();
+        let (text, csv) = if project.exists(&host_path)? {
+            let (_, text) = gauge.read_data(&project, data).map_err(Error::Failed)?;
+            let csv = table::csv_read(&text, &delimiter);
+            (Some(text), csv)
+        } else {
+            notes.push(format!("{rel} does not exist yet: Apply creates it."));
+            (None, table::Csv { header: vec![String::new()], ..Default::default() })
+        };
+        let mut csv = csv;
+        if csv.header.is_empty() {
+            csv.header.push(String::new());
+        }
+        if csv.header.iter().chain(csv.rows.iter().flatten()).any(|c| c.contains(['\n', '\r'])) {
+            return Err(Error::Failed(format!(
+                "{rel} {}",
+                tr(
+                    "has values of several lines, which a grid cannot show: open the file to edit it.",
+                    "có giá trị nhiều dòng, lưới không hiện được: hãy mở file để sửa."
+                )
+            )));
+        }
+        if csv.header.len() > table::MOST_COLUMNS || csv.rows.len() > table::MOST_ROWS {
+            return Err(Error::Failed(table::csv_problem(&csv.header, &csv.rows).unwrap_or_default()));
+        }
+        if let Some(why) = &csv.refused {
+            notes.push(format!(
+                "Gauge does not read this file as it is ({why}). The grid shows what could be read; Apply writes a file Gauge reads."
+            ));
+        }
+        if csv.comments > 0 {
+            notes.push(format!(
+                "{} comment line{} (#) between the rows {} not kept by Apply.",
+                csv.comments,
+                if csv.comments == 1 { "" } else { "s" },
+                if csv.comments == 1 { "is" } else { "are" },
+            ));
+        }
+        let grid = table::Grid { start: 0, end: 0, header: csv.header, rows: csv.rows };
+        self.table = Some((gauge.absolute(&rel), grid));
+        self.csv = Some(CsvOpen { rel, host_path, text, leading: csv.leading, delimiter, notes });
+        host::reveal_view(TABLE_VIEW)?;
+        let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
+        Ok(())
+    }
+
     fn table_model(&self) -> Value {
         match &self.table {
+            Some((_, grid)) if self.csv.is_some() => {
+                let csv = self.csv.as_ref().expect("checked");
+                json!({
+                    "kind": "csv",
+                    "file": csv.rel,
+                    "new": csv.text.is_none(),
+                    "notes": csv.notes,
+                    "header": grid.header,
+                    "rows": grid.rows,
+                    "most": { "rows": table::MOST_ROWS, "columns": table::MOST_COLUMNS },
+                })
+            }
             Some((path, grid)) => json!({
                 "file": paths::name(path),
                 "line": grid.start + 1,
@@ -1184,16 +1387,54 @@ impl Gauge {
         };
         let header = cells(&message["header"]);
         let rows: Vec<Vec<String>> = message["rows"].as_array().into_iter().flatten().map(cells).collect();
-        if let Some(problem) = table::problem(&header, &rows) {
-            return Err(Error::Failed(problem));
-        }
-        let (path, opened) = self.table.clone().ok_or_else(|| Error::Failed("No table is open.".to_owned()))?;
         let changed = || {
             failed(
                 "The file changed since the table was opened: close this dialog and open the table again.",
                 "File đã thay đổi từ lúc mở bảng: hãy đóng hộp thoại và mở lại bảng.",
             )
         };
+        if let Some(csv) = self.csv.clone() {
+            if let Some(problem) = table::csv_problem(&header, &rows) {
+                return Err(Error::Failed(problem));
+            }
+            let project = ctx.project().ok_or_else(changed)?;
+            let text = format!("{}{}", csv.leading, table::csv_write(&header, &rows, &csv.delimiter));
+            let on_disk = project.exists(&csv.host_path)?.then(|| project.read_file(&csv.host_path)).transpose()?;
+            if on_disk != csv.text {
+                return Err(changed());
+            }
+            // An editor that has the file open takes the change as an edit (undone with
+            // Ctrl+Z there); a file nobody has open is written.
+            let edited =
+                project.document(&csv.host_path).ok().filter(|d| Some(&d.text) == csv.text.as_ref()).is_some_and(
+                    |document| {
+                        let all = LineIndex::new(&document.text).range(0..document.text.len());
+                        let edit = TextEdit { range: all, text: text.clone() };
+                        project.apply_document_edits(&csv.host_path, document.version, &[edit]).is_ok()
+                    },
+                );
+            if !edited {
+                project.write_file(&csv.host_path, &text).map_err(|error| match error {
+                    Error::Denied(_) => failed(
+                        "The plugin is not allowed to write files of the project: grant \"project.write\" to Gauge in Settings › Plugins, then press Apply again.",
+                        "Plugin chưa được phép ghi file của dự án: cấp \"project.write\" cho Gauge trong Settings › Plugins rồi bấm Apply lại.",
+                    ),
+                    Error::Invalid(_) => failed(
+                        "The file has unsaved changes in an editor: save it, then open the table again.",
+                        "File có thay đổi chưa lưu trong editor: hãy lưu rồi mở lại bảng.",
+                    ),
+                    other => other,
+                })?;
+            }
+            self.table = None;
+            self.csv = None;
+            self.data_changed(&[]);
+            return Ok(());
+        }
+        if let Some(problem) = table::problem(&header, &rows) {
+            return Err(Error::Failed(problem));
+        }
+        let (path, opened) = self.table.clone().ok_or_else(|| Error::Failed("No table is open.".to_owned()))?;
         let project = ctx.project().ok_or_else(changed)?;
         // (The IDE names an open document by its path inside the project.)
         let root = paths::normalize(&project.root()?);
@@ -1783,6 +2024,7 @@ impl Plugin for Gauge {
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "colours" => host::reveal_view(COLOURS_VIEW).map(|()| None),
             "edit-table" => self.edit_table(ctx, arg),
+            "open-data" => self.open_data(arg),
             "mindmap" if !mind_map_on() => Ok(Some(mind_map_off().to_owned())),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "preview" => {
@@ -1864,6 +2106,11 @@ impl Plugin for Gauge {
         {
             host::notify(NotificationLevel::Warning, "Gauge", &why);
         }
+        if let Some(arg) = self.data_wanted.take()
+            && let Err(Error::Failed(why)) = self.open_data(Some(&arg))
+        {
+            host::notify(NotificationLevel::Warning, "Gauge", &why);
+        }
         let mut refresh = false;
         let mut follow = false;
         // How many of the events are calls the plugin asked for itself.
@@ -1877,6 +2124,16 @@ impl Plugin for Gauge {
                     self.workspace.files_changed(batch);
                     self.cache = None;
                     refresh = true;
+                    let changed: Vec<String> = batch
+                        .created
+                        .iter()
+                        .chain(&batch.modified)
+                        .chain(&batch.removed)
+                        .map(|path| paths::normalize(path))
+                        .collect();
+                    if !changed.is_empty() {
+                        self.data_changed(&changed);
+                    }
                 }
                 Event::FileOpened(path) => {
                     self.paint_open_editors();
@@ -2075,6 +2332,17 @@ impl Providers for Gauge {
             self.call_again();
             return Ok(action);
         }
+        if let Some((command, line, data)) = actions::data_file(&action) {
+            match command {
+                features::OPEN_DATA => {
+                    self.data_wanted = Some(json!({ "path": doc.path, "line": line, "data": data }).to_string());
+                }
+                // (The CSV file of the step on that line.)
+                _ => self.table_wanted = Some((doc.path.clone(), doc.language.clone(), doc.text.clone(), line)),
+            }
+            self.call_again();
+            return Ok(action);
+        }
         match self.ctx(doc, SLICE) {
             Some(ctx) => actions::resolve(&ctx, action),
             None => Ok(action),
@@ -2126,13 +2394,22 @@ impl DiagnosticsProvider for Gauge {
     fn diagnostics(&mut self, doc: &Document) -> Vec<Diagnostic> {
         self.ask_runners(0);
         let path = paths::normalize(&doc.path);
-        if self.published.remove(&path) {
-            let _ = host::publish_diagnostics(&path, &[]);
-        }
+        let shown = self.published.remove(&path);
+        self.late.remove(&path);
         // Asked with every change of the text: the colours of the user follow it.
         self.paint_own_colours(&doc.path, &doc.language, &doc.text);
-        let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
+        let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else {
+            if shown {
+                let _ = host::publish_diagnostics(&path, &[]);
+            }
+            self.data.remove(&path);
+            return Vec::new();
+        };
         let mut out = diagnostics::syntax(&ctx);
+        // What is wrong with a data file is published, not answered: the plugin can say it
+        // again when the data file changes, where an answer stays until this file is edited.
+        let (data, files) = (diagnostics::data(&ctx), diagnostics::data_files(&ctx));
+        Self::note_data(&path, &ctx);
         // A step is checked against the concepts and the implementations: they are read
         // first, and the check does not wait for the specifications of a large project.
         let read = ctx.gauge.is_none_or(|g| g.knows_definitions());
@@ -2146,6 +2423,13 @@ impl DiagnosticsProvider for Gauge {
         // (What nothing uses is known with the last specification: asked again then.)
         let complete = read && asked && ctx.gauge.is_none_or(|g| g.is_complete() || g.is_paused());
         drop(ctx);
+        if (shown || !data.is_empty()) && host::publish_diagnostics(&path, &data).is_ok() && !data.is_empty() {
+            self.published.insert(path.clone());
+        }
+        match files.is_empty() {
+            true => self.data.remove(&path),
+            false => self.data.insert(path.clone(), files),
+        };
         self.reading |= !read;
         // The steps of the file were checked here: not shown a second time before the end.
         match read && asked && !complete {
@@ -2875,6 +3159,127 @@ mod tests {
         assert_eq!(host.editor_text(), other);
     }
 
+    /// A step that takes a CSV file (`<table:users.csv>`): the line above it says what the
+    /// file is and opens it in the dialog Edit Table; Apply writes the file as Gauge reads
+    /// it, with the project's delimiter. A file that is not there is offered to be made.
+    #[test]
+    fn the_csv_file_of_a_step_is_edited_as_a_grid() {
+        let (host, mut plugin) = project();
+        host.add_file("env/default/default.properties", "csv_delimiter = ;\n");
+        host.add_file("users.csv", "# the users\nname;words\namy;\"Hello; amy\"\n");
+        let text = "# Shop\n\n## Greets\n* Greet <table:users.csv>\n* Read <file:mail.txt>\n* Load <table:new.csv>\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        plugin.workspace = Workspace::default();
+        let doc = document(file, text);
+        // In the gutter of each step a button to its file, and after the line what the
+        // file is. (Not a lens: the IDE draws the lenses of a list of steps above the first.)
+        assert!(!plugin.code_lenses(&doc).iter().any(|l| l.command != "run-at" && l.command != "debug-at"));
+        let buttons: Vec<(u32, String, String, String)> = plugin
+            .gutter_actions(&doc)
+            .into_iter()
+            .filter(|a| a.line > 2)
+            .map(|a| (a.line, a.icon.unwrap_or_default(), a.tooltip, a.command))
+            .collect();
+        let button = |line: u32, icon: &str, tooltip: &str, command: &str| {
+            (line, icon.to_owned(), tooltip.to_owned(), command.to_owned())
+        };
+        assert_eq!(
+            buttons,
+            [
+                button(3, "db-table", "Edit Table: users.csv", "edit-table"),
+                button(4, "file-text", "Create mail.txt", "open-data"),
+                button(5, "db-table", "Create new.csv", "edit-table"),
+            ]
+        );
+        // What is wrong with the files is published, not answered to the editor.
+        let said = |host: &MockHost| -> Vec<String> {
+            host.diagnostics().get(file).map(|all| all.iter().map(|d| d.message.clone()).collect()).unwrap_or_default()
+        };
+        let answered: Vec<String> = plugin.diagnostics(&doc).into_iter().map(|d| d.message).collect();
+        assert!(!answered.iter().any(|m| m.contains("could not be resolved")), "{answered:?}");
+        assert_eq!(
+            said(&host),
+            [
+                "Dynamic parameter <file:mail.txt> could not be resolved: File /project/mail.txt doesn't exist",
+                "Dynamic parameter <table:new.csv> could not be resolved: File /project/new.csv doesn't exist",
+            ]
+        );
+        let say = |plugin: &mut Gauge, message: Value| -> Value {
+            plugin.handle(TABLE_VIEW, ViewEvent::Message(message.to_string()), &host.invocation()).unwrap();
+            posted(&host, TABLE_VIEW)
+        };
+        let on_disk = |rel: &str| host::project_of("/project/manifest.json").and_then(|p| p.read_file(rel).ok());
+        let notes = |host: &MockHost| -> Vec<(u32, String)> {
+            let all = host.decorations();
+            let set = all.get(&(DATA_NOTES.to_owned(), file.to_owned())).cloned().unwrap_or_default();
+            set.into_iter().map(|d| (d.range.start.line, d.after.unwrap_or_default())).collect()
+        };
+        assert_eq!(
+            notes(&host),
+            [(3, "2 columns × 1 row".to_owned()), (4, "file not found".to_owned()), (5, "file not found".to_owned()),]
+        );
+        // Alt+Enter on such a step: what its button does, by name.
+        let offered = |plugin: &mut Gauge, line: u32| -> Vec<CodeAction> {
+            let at = Range::new(Position::new(line, 4), Position::new(line, 4));
+            let all = plugin.code_actions(&doc, at);
+            all.into_iter().filter(|a| !a.title.contains(" '")).collect()
+        };
+        let titles = |plugin: &mut Gauge, line: u32| -> Vec<String> {
+            offered(plugin, line).into_iter().map(|a| a.title).collect()
+        };
+        assert_eq!(titles(&mut plugin, 3), ["Edit Table: users.csv…"]);
+        assert_eq!(titles(&mut plugin, 4), ["Create mail.txt"]);
+        assert_eq!(titles(&mut plugin, 5), ["Create new.csv…"]);
+        // The caret on the step: the same command as in a table opens the file.
+        host.open_editor(file, "gauge", text, &[(3, 4, 3, 4)]);
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        let model = say(&mut plugin, json!({ "op": "load" }));
+        assert_eq!(
+            (model["kind"].as_str(), model["file"].as_str(), model["new"].as_bool()),
+            (Some("csv"), Some("users.csv"), Some(false))
+        );
+        assert_eq!((&model["header"], &model["rows"]), (&json!(["name", "words"]), &json!([["amy", "Hello; amy"]])));
+        // A | is an ordinary character in a CSV file; the comment at its top is kept.
+        let rows = json!([["amy", "Hello; amy"], ["bo", "a|b"]]);
+        let applied = say(&mut plugin, json!({ "op": "apply", "header": ["name", "words"], "rows": rows }));
+        assert_eq!(applied["op"], "applied", "{applied}");
+        assert_eq!(on_disk("users.csv").as_deref(), Some("# the users\nname;words\namy;\"Hello; amy\"\nbo;a|b\n"));
+        // A file that is not there: an empty grid, made on Apply.
+        let arg = json!({ "path": file, "line": 5, "data": "new.csv" }).to_string();
+        plugin.run_command("edit-table", &host.invocation(), Some(&arg)).unwrap();
+        let model = say(&mut plugin, json!({ "op": "load" }));
+        assert_eq!((model["new"].as_bool(), &model["header"], &model["rows"]), (Some(true), &json!([""]), &json!([])));
+        assert!(model["notes"][0].as_str().unwrap().contains("Apply creates it"), "{model}");
+        let applied = say(&mut plugin, json!({ "op": "apply", "header": ["id"], "rows": [["1"]] }));
+        assert_eq!(applied["op"], "applied", "{applied}");
+        assert_eq!(on_disk("new.csv").as_deref(), Some("id\n1\n"));
+        // The step is no error any more, without a change of the specification: the IDE
+        // asks for the problems of a file only when its text changes, so what is wrong
+        // with a data file is published and said again when that file changes.
+        assert!(!said(&host).iter().any(|m| m.contains("new.csv")), "{:?}", said(&host));
+        assert_eq!(
+            said(&host),
+            ["Dynamic parameter <file:mail.txt> could not be resolved: File /project/mail.txt doesn't exist"]
+        );
+        // Create mail.txt from Alt+Enter: the file is made and opened, the error goes.
+        let create = offered(&mut plugin, 4).remove(0);
+        plugin.resolve_code_action(&doc, create).unwrap();
+        plugin.handle_events(&[], &host.invocation());
+        assert_eq!(on_disk("mail.txt").as_deref(), Some(""));
+        // (The IDE tells of the new file; a data file changed outside the IDE does the same.)
+        let batch = openidea_plugin::FilesChanged { created: vec!["/project/mail.txt".into()], ..Default::default() };
+        plugin.handle_events(&[Event::FilesChanged(batch)], &host.invocation());
+        assert_eq!(said(&host), [""; 0]);
+        assert_eq!(notes(&host)[1], (4, "0 lines".to_owned()));
+        // The file changed under the open dialog: nothing is written over it.
+        plugin.run_command("edit-table", &host.invocation(), Some(&arg)).unwrap();
+        host.add_file("new.csv", "id\n2\n");
+        let stale = say(&mut plugin, json!({ "op": "apply", "header": ["id"], "rows": [] }));
+        assert_eq!(stale["op"], "refused");
+        assert_eq!(on_disk("new.csv").as_deref(), Some("id\n2\n"));
+    }
+
     /// Above a table: the line **Edit Table**, one click to the dialog, as Run and Debug stand
     /// above a scenario. Nothing is reported about a table (a note on it, tried first for a
     /// link in the popup of the pointer, made each table a row of Problems, and a link of
@@ -2893,6 +3298,19 @@ mod tests {
             plugin.code_lenses(&doc).into_iter().filter(|l| l.command == "edit-table").collect();
         assert_eq!(lenses.len(), 1, "{lenses:?}");
         assert_eq!((lenses[0].title.as_str(), lenses[0].range.start.line), ("Edit Table", 2));
+        // Every table has the button in the gutter of its first line. The table of a step
+        // has no lens: the IDE draws a lens above the lines of a `*` list that end just
+        // above it, so it stood above the first step of the scenario, for every table of it.
+        let under = "# Shop\n\n## Greets\n* Open \"home\" page\n* Greet each of\n   |name|\n   |-|\n   |amy|\n";
+        host.add_file("specs/under.spec", under);
+        let step_table = document("/project/specs/under.spec", under);
+        assert!(!plugin.code_lenses(&step_table).iter().any(|l| l.command == "edit-table"));
+        let button = |plugin: &mut Gauge, doc: &Document| -> Vec<(u32, String)> {
+            let all = plugin.gutter_actions(doc);
+            all.into_iter().filter(|a| a.command == "edit-table").map(|a| (a.line, a.tooltip)).collect()
+        };
+        assert_eq!(button(&mut plugin, &step_table), [(5, "Edit Table".to_owned())]);
+        assert_eq!(button(&mut plugin, &doc), [(2, "Edit Table".to_owned())]);
         // The action is offered in the table only.
         let at = |line: u32| Range::new(Position::new(line, 1), Position::new(line, 1));
         let titles = |plugin: &mut Gauge, line: u32| -> Vec<String> {

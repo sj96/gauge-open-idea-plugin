@@ -181,10 +181,21 @@ fn step_lines(ctx: &Ctx, selection: Range) -> Vec<Step> {
 
 const EDIT_TABLE: &str = "edit-table";
 
+const OPEN_DATA: &str = "open-data";
+
 /// The first line of the table the action Edit Table… is about, when `action` is that one.
 pub fn table_line(action: &CodeAction) -> Option<usize> {
     let data = serde_json::from_str::<Data>(action.data.as_deref()?).ok()?;
     (data.kind == EDIT_TABLE).then_some(data.line)
+}
+
+/// The data file an action on a step opens or makes: the command (`edit-table` for a CSV
+/// file, `open-data` for a text file), the line of the step and the file as written there.
+pub fn data_file(action: &CodeAction) -> Option<(&'static str, usize, String)> {
+    let data = serde_json::from_str::<Data>(action.data.as_deref()?).ok()?;
+    let (kind, path) = data.kind.split_once('\n')?;
+    let command = [EDIT_TABLE, OPEN_DATA].into_iter().find(|known| *known == kind)?;
+    Some((command, data.line, path.to_owned()))
 }
 
 fn action(title: String, kind: &str, preferred: bool, data: &Data) -> CodeAction {
@@ -221,6 +232,23 @@ pub fn offer(ctx: &Ctx, selection: Range) -> Vec<CodeAction> {
     if let Some(grid) = super::table::at(&ctx.doc, selection.start.line as usize) {
         let data = Data { kind: EDIT_TABLE.to_owned(), line: grid.start, end: grid.end };
         out.push(action(tr("Edit Table…", "Sửa bảng…").to_owned(), "quickfix", true, &data));
+    }
+    // A step that takes a file: the CSV file opens in the same dialog, the text file in an
+    // editor, and a file that is not there is made. The first is the answer to an error
+    // on the parameter (`users.csv doesn't exist`), so it comes first in the list.
+    else {
+        let line = selection.start.line as usize;
+        for mark in super::features::data_marks(ctx).into_iter().filter(|m| m.line == line) {
+            let kind = if mark.table { EDIT_TABLE } else { OPEN_DATA };
+            let data = Data { kind: format!("{kind}\n{}", mark.path), line, end: line };
+            let title = match (mark.table, mark.about.is_some()) {
+                (true, true) => format!("{}: {}…", tr("Edit Table", "Sửa bảng"), mark.name),
+                (false, true) => format!("{} {}", tr("Open", "Mở"), mark.name),
+                (true, false) => format!("{} {}…", tr("Create", "Tạo"), mark.name),
+                (false, false) => format!("{} {}", tr("Create", "Tạo"), mark.name),
+            };
+            out.push(action(title, "quickfix", true, &data));
+        }
     }
     let Some(gauge) = ctx.gauge else { return out };
     let steps = step_lines(ctx, selection);
@@ -452,7 +480,9 @@ mod tests {
             .unwrap();
         let line = |n: u32| Range { start: Position::new(n, 2), end: Position::new(n, 2) };
         assert!(offer(&ctx, line(2)).is_empty());
-        let offered = offer(&ctx, line(3));
+        let mut offered = offer(&ctx, line(3));
+        // (The file the step takes is not there: making it comes first.)
+        assert_eq!(offered.remove(0).title, "Create a.txt");
         assert_eq!(offered.len(), 2);
         assert!(offered[0].title.contains("Sign in as \"amy\" with <file:a.txt>"), "{}", offered[0].title);
 

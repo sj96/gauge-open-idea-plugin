@@ -829,7 +829,7 @@ pub struct GaugeProject {
     listed_count: usize,
     index: RefCell<Option<Index>>,
     /// Column names of CSV data files, with the size and time they were read at.
-    csv: HashMap<String, (u64, Option<u64>, Vec<String>)>,
+    csv: HashMap<String, (u64, Option<u64>, Result<Vec<String>, String>)>,
     /// The project generation the files were last listed at, when no file events arrive.
     generation: u64,
     checked: Option<Instant>,
@@ -1815,8 +1815,19 @@ impl GaugeProject {
     }
 
     /// The path of a data file as a specification names it, relative to the Gauge project.
+    ///
+    /// As Gauge finds it: an absolute path is taken as it is (so `/users.csv` is a file at
+    /// the root of the disk, not of the project), any other from `gauge_data_dir`. `None`
+    /// for a file outside the project, which the plugin cannot look at.
     pub fn data_path(&self, path: &str) -> Option<String> {
-        paths::clean(&paths::join(&self.config.data_dir, path.trim()))
+        let path = path.trim().replace('\\', "/");
+        if path.starts_with('/') || path.as_bytes().get(1) == Some(&b':') {
+            let root = self.root();
+            return paths::relative(root.trim_end_matches('/'), &path)
+                .and_then(paths::clean)
+                .filter(|rel| !rel.is_empty());
+        }
+        paths::clean(&paths::join(&self.config.data_dir, &path))
     }
 
     /// A resolver for the data files the specifications of this project name.
@@ -1848,20 +1859,31 @@ impl GaugeProject {
             }
             Err(_) => return Resolved::Unknown,
         };
-        if let Some((size, modified, headers)) = self.csv.get(&rel)
+        let said = |read: &Result<Vec<String>, String>| match read {
+            Ok(headers) => Resolved::Known(headers.clone()),
+            Err(why) => Resolved::Missing(why.clone()),
+        };
+        if let Some((size, modified, read)) = self.csv.get(&rel)
             && *size == stat.size
             && *modified == stat.modified
             && modified.is_some()
         {
-            return Resolved::Known(headers.clone());
+            return said(read);
         }
         if stat.size > MAX_FILE_BYTES {
             return Resolved::Unknown;
         }
         let Ok(text) = project.read_file(&host_path) else { return Resolved::Unknown };
-        let headers = csv_header(&text, &self.config.csv_delimiter);
-        self.csv.insert(rel, (stat.size, stat.modified, headers.clone()));
-        Resolved::Known(headers)
+        // The names as they are in the file: Gauge does not trim them, so `<name>` does not
+        // find a column written `name ,age`. A file Gauge refuses names no column at all.
+        let csv = crate::editor::table::csv_read(&text, &self.config.csv_delimiter);
+        let read = match csv.refused {
+            Some(why) => Err(format!("{rel}: {why}")),
+            None => Ok(csv.header),
+        };
+        let reply = said(&read);
+        self.csv.insert(rel, (stat.size, stat.modified, read));
+        reply
     }
 
     fn file_exists(&self, project: &Project, path: &str) -> Resolved<()> {
@@ -1872,29 +1894,6 @@ impl GaugeProject {
             Err(_) => Resolved::Unknown,
         }
     }
-}
-
-/// The column names in the first record of a CSV file.
-fn csv_header(text: &str, delimiter: &str) -> Vec<String> {
-    let line = text.trim_start_matches('\u{feff}').lines().next().unwrap_or_default();
-    let delimiter = delimiter.chars().next().unwrap_or(',');
-    let mut headers = Vec::new();
-    let mut field = String::new();
-    let mut quoted = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' if quoted && chars.peek() == Some(&'"') => {
-                field.push('"');
-                chars.next();
-            }
-            '"' => quoted = !quoted,
-            c if c == delimiter && !quoted => headers.push(std::mem::take(&mut field)),
-            c => field.push(c),
-        }
-    }
-    headers.push(field);
-    headers.into_iter().map(|h| h.trim().to_owned()).collect()
 }
 
 /// The data files of a Gauge project, as the parser asks for them.
@@ -3169,7 +3168,12 @@ mod tests {
     fn data_files() {
         let mock = MockHost::install();
         project(&mock);
-        mock.add_file("data/users.csv", "\u{feff}name, \"full, name\" ,age\nalice,Alice A,3\n");
+        mock.add_file("data/users.csv", "\u{feff}# the users\nname,\"full, name\",age\nalice,Alice A,3\n");
+        // As `gauge validate` has it: names are not trimmed, a row that does not fit or a
+        // quote out of place makes the file no table at all.
+        mock.add_file("data/spaced.csv", "name , age\namy,3\n");
+        mock.add_file("data/uneven.csv", "a,b\n1,2\n3\n");
+        mock.add_file("data/quote.csv", "name, \"full\" ,age\na,b,c\n");
         mock.add_file("data/notes.txt", "hello");
         let mut workspace = Workspace::default();
         let located = workspace.locate("/project/specs/search.spec").unwrap();
@@ -3179,6 +3183,17 @@ mod tests {
             files.csv_headers("data/users.csv"),
             Resolved::Known(vec!["name".to_owned(), "full, name".to_owned(), "age".to_owned()])
         );
+        assert_eq!(files.csv_headers("data/spaced.csv"), Resolved::Known(vec!["name ".to_owned(), " age".to_owned()]));
+        assert_eq!(
+            files.csv_headers("data/uneven.csv"),
+            Resolved::Missing("data/uneven.csv: row 2 has 1 value for 2 columns".into())
+        );
+        assert!(
+            matches!(files.csv_headers("data/quote.csv"), Resolved::Missing(why) if why.contains("line 1: a quote"))
+        );
+        // An absolute path is a place on the disk, not in the project.
+        assert_eq!(files.csv_headers("/project/data/users.csv"), files.csv_headers("data/users.csv"));
+        assert_eq!(files.csv_headers("/users.csv"), Resolved::Unknown);
         assert_eq!(files.file("data/notes.txt"), Resolved::Known(()));
         assert_eq!(files.file("data/none.txt"), Resolved::Missing("File /project/data/none.txt doesn't exist.".into()));
         assert!(matches!(files.csv_headers("none.csv"), Resolved::Missing(_)));
