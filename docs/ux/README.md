@@ -674,3 +674,32 @@ Chủ dự án xem ảnh và nói theme đang dùng khá xấu; hỏi lại thì
 
 Bằng chứng: `colours-dialog`, `colours-dialog-chosen`, `colours-editor-reset` (D25), và các cảnh màu của editor.
 
+## 36. Edit Table: sửa bảng dưới dạng lưới
+
+Người dùng yêu cầu: "thêm chức năng có thể edit table markdown khi hover vào table sẽ hiện tooltip cho phép mở cửa sổ edit table."
+
+**Kịch bản.** Người viết spec có một bảng dữ liệu (của spec, của scenario, của một step, hoặc trong concept). Họ muốn đổi một ô, thêm một hàng, thêm một cột. Gõ dưới dạng văn bản thì mỗi lần đổi độ dài một ô phải căn lại mọi dấu `|`.
+
+**Thao tác thật.**
+
+| Bước | Người dùng làm | Thấy gì |
+| --- | --- | --- |
+| 1 | Rê chuột lên bảng. | Tooltip: "Table: 2 columns × 2 rows. To edit it as a grid: More actions… › Edit Table…", có nút **More actions…**. |
+| 2 | Bấm **More actions…**, rồi **Edit Table…** trong danh sách. | Hộp thoại *Edit Table*: tên file, dòng của bảng, lưới gồm hàng tên cột (đậm) và các hàng dữ liệu có số thứ tự. |
+| 3 | Bấm vào ô và gõ. Tab sang ô kế, Enter xuống ô dưới; ở ô cuối cả hai tạo hàng mới. | Hàng và cột của ô đang gõ được tô nhạt; góc trên phải ghi "Caret: row 2, column "words"". |
+| 4 | Thêm, chuyển, xoá hàng/cột bằng hai dãy nút **Row** và **Column** (tác động lên hàng/cột của ô đang gõ), hoặc **+ Add row**. | Lưới đổi ngay. Cột chưa có tên: dòng đỏ "Column 3 has no name…" và Apply tắt. |
+| 5 | **Apply** (Ctrl+Enter). | Hộp thoại đóng, bảng trong file là lưới, căn cột như `gauge format`. **Cancel** / Esc: file giữ nguyên. |
+
+Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; chuột phải › *Gauge* › *Edit Table…*; Find Action "Gauge: Edit Table…". Dán các ô copy từ bảng tính (văn bản ngăn bằng tab) điền vào lưới từ ô đang gõ.
+
+**Giới hạn của IDE và lựa chọn.**
+
+- Tooltip của plugin chỉ là Markdown; link trong đó chỉ mở file hoặc trang web, không chạy được lệnh. Cách duy nhất để tooltip có nút bấm là gắn một ghi chú mức *hint* vào bảng: IDE không vẽ gì lên văn bản cho hint, và tooltip của nó có nút **More actions…** mở danh sách hành động, trong đó có *Edit Table…*. Vì vậy cần hai lần bấm, không phải một.
+- Hệ quả của ghi chú hint: mỗi bảng thành một dòng "info" trong tool window Problems (tab File). Dấu ✓ ở góc editor không đổi.
+- Tooltip hiện ở dòng đầu của bảng và che các hàng bên dưới trong lúc nó mở.
+- Hành động của editor không được mở hộp thoại trực tiếp ("can only ask the user from a command or event"); plugin mở nó ở sự kiện kế tiếp mà nó tự xin. Đo trong cửa sổ thật: 357 ms từ lúc chọn đến lúc hộp thoại hiện.
+- Một ô không chứa được `|` hay xuống dòng; tên cột không được trống hay trùng. Lưới tối đa 50 cột, 2.000 hàng.
+- File đổi trong lúc hộp thoại mở (bảng không còn như lúc mở): Apply từ chối và nói lý do, không ghi đè.
+- Cancel/Esc bỏ thay đổi mà không hỏi lại.
+
+**Đánh giá lại từ góc người dùng** (cảnh D26, ảnh `table-edit-*`): tooltip nói rõ đây là bảng và bấm gì; hộp thoại nhìn là hiểu (lưới như bảng tính, nút có chữ); sửa ô, thêm hàng bằng Tab, thêm cột, Apply đều đúng trong cửa sổ thật. Điểm chưa đạt kỳ vọng: phải bấm hai lần từ tooltip, và tooltip che bảng.

@@ -179,6 +179,14 @@ fn step_lines(ctx: &Ctx, selection: Range) -> Vec<Step> {
     ctx.doc.steps().into_iter().filter(|s| s.line <= to && s.end_line >= from).cloned().collect()
 }
 
+const EDIT_TABLE: &str = "edit-table";
+
+/// The first line of the table the action Edit Table… is about, when `action` is that one.
+pub fn table_line(action: &CodeAction) -> Option<usize> {
+    let data = serde_json::from_str::<Data>(action.data.as_deref()?).ok()?;
+    (data.kind == EDIT_TABLE).then_some(data.line)
+}
+
 fn action(title: String, kind: &str, preferred: bool, data: &Data) -> CodeAction {
     CodeAction {
         title,
@@ -208,6 +216,11 @@ pub fn offer(ctx: &Ctx, selection: Range) -> Vec<CodeAction> {
             edits: vec![(ctx.path.clone(), vec![edit])],
             data: None,
         });
+    }
+    // A table at the caret: it opens as a grid in the dialog Edit Table.
+    if let Some(grid) = super::table::at(&ctx.doc, selection.start.line as usize) {
+        let data = Data { kind: EDIT_TABLE.to_owned(), line: grid.start, end: grid.end };
+        out.push(action(tr("Edit Table…", "Sửa bảng…").to_owned(), "quickfix", true, &data));
     }
     let Some(gauge) = ctx.gauge else { return out };
     let steps = step_lines(ctx, selection);

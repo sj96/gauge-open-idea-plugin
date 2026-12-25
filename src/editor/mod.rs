@@ -6,6 +6,7 @@ pub mod diagnostics;
 pub mod features;
 pub mod index;
 pub mod syntax;
+pub mod table;
 
 use crate::gauge::parse::{Document, FileKind, NoFiles};
 use crate::gauge::text::LineIndex;

@@ -862,6 +862,163 @@ async function teardownDashes(s) {
 }
 
 /** The popup of a parameter in the table of a step is at that cell, within reach of the pointer. */
+// D26: a table edited as a grid, from the popup of the pointer.
+async function tableEdit(s) {
+  heading(
+    "D26",
+    "Edit Table: a table as a grid",
+    "A user has a table in a specification and wants to change a cell and add a row. Typed as text, every `|` has to be lined up again by hand. They rest the pointer on the table, the popup offers to edit it; a dialog shows the table as a grid, and Apply writes it back lined up.",
+  );
+  const root = path.join(WORK, "table-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const spec = ["# Greetings", "", "   |name|words     |", "   |----|----------|", "   |amy |Hello, amy|", "   |bo  |Hi        |", "", "## Greets", "* Sign in as <name>", "* The greeting reads <words>", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "greetings.spec"), spec.join("\n"));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "table-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "greetings.spec");
+  await s.wait("button.cm-plugin-gutter-action", null, 30000);
+  await sleep(3000);
+  const lines = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => l.textContent);");
+  // The middle of a text of the editor, and the box of its line.
+  const place = (text) =>
+    s.run(
+      `const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(${JSON.stringify(text)})); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode())) { const at = node.textContent.indexOf(${JSON.stringify(text)}); if (at >= 0) { const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + ${text.length}); const r = range.getBoundingClientRect(); const l = line.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), Math.round(l.top), Math.round(l.bottom)]; } } return null;`,
+    );
+  const tipBox = () => s.run("const t = [...document.querySelectorAll('.cm-tooltip')].find((t) => /Table: /.test(t.innerText)); if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), t.innerText];");
+  const marks = await s.run("return { waves: document.querySelectorAll('.cm-content .cm-lintRange-warning, .cm-content .cm-lintRange-error, .cm-content .cm-lintRange-info').length, body: document.body.innerText };");
+  const at = await place("Hello, amy");
+  await s.hover(at[0] - 80, at[1] + 120);
+  await s.hover(at[0], at[1]);
+  await until("the popup", async () => (await tipBox()) != null, 8000).catch(() => {});
+  await sleep(600);
+  const tip = await tipBox();
+  await step(
+    s,
+    "open `greetings.spec`, whose data table has 2 columns and 2 rows; rest the pointer on the cell `Hello, amy`",
+    [
+      ["nothing is drawn on the table for it: no underline", marks.waves === 0, `${marks.waves} underlined pieces`],
+      ["a popup names the table (2 columns, 2 rows) and offers to edit it", !!tip && /Table: 2 columns × 2 rows/.test(tip[4]) && /Edit Table/.test(tip[4]), tip ? tip[4].slice(0, 300) : "no popup"],
+    ],
+    "table-edit-popup",
+  );
+  // Into the popup, a few pixels at a time, as a hand does; then its link.
+  if (tip) {
+    const target = [Math.min(tip[2] - 20, Math.max(tip[0] + 20, at[0])), tip[1] < at[2] ? tip[3] - 14 : tip[1] + 14];
+    for (let i = 1; i <= 8; i++) {
+      await s.hover(Math.round(at[0] + ((target[0] - at[0]) * i) / 8), Math.round(at[1] + ((target[1] - at[1]) * i) / 8));
+      await sleep(60);
+    }
+    await sleep(500);
+  }
+  const links = await s.run("return [...document.querySelectorAll('.cm-tooltip button')].map((b) => b.innerText.trim());");
+  await s.clickText(links.some((l) => /^Edit Table/.test(l)) ? "Edit Table…" : "More actions…", ".cm-tooltip *").catch(() => {});
+  await sleep(1200);
+  const offered = await s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => !e.closest('.cm-tooltip-hover')).map((e) => (e.innerText || '').trim()).filter(Boolean);");
+  if (offered.some((o) => /Edit Table/.test(o))) await s.clickText("Edit Table…", "[role=menuitem], [role=option]").catch(() => {});
+  const chosen = Date.now();
+  await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
+  const waited = Date.now() - chosen;
+  const inDialog = (work) => inPage(s, "table", work);
+  const grid = () => s.run("return { header: [...document.querySelectorAll('thead input')].map((i) => i.value), rows: [...document.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('input')].map((i) => i.value)), top: document.querySelector('.top')?.innerText, status: document.querySelector('.status')?.innerText, apply: !document.querySelector('.apply')?.disabled, tools: [...document.querySelectorAll('.tool')].map((b) => b.innerText) };");
+  const opened = await inDialog(async () => {
+    await s.wait("thead input", null, 20000);
+    await sleep(600);
+    return grid();
+  }).catch((error) => ({ error: String(error) }));
+  await step(
+    s,
+    "move the pointer into the popup and press its link to edit the table",
+    [
+      ["the popup has the link *More actions…*, whose list offers *Edit Table…*", links.some((l) => /^More actions/.test(l)) && offered.some((o) => /^Edit Table…/.test(o)), JSON.stringify(links) + " → " + JSON.stringify(offered)],
+      [`the dialog is there within 3 s of choosing it (took ${waited} ms)`, waited < 3000, `${waited} ms`],
+      ["the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows", JSON.stringify(opened.header) === JSON.stringify(["name", "words"]) && JSON.stringify(opened.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Hi"]]), JSON.stringify(opened)],
+      ["it says which table it is, and has the buttons for rows and columns", /greetings\.spec/.test(opened.top ?? "") && /line 3/.test(opened.top ?? "") && (opened.tools ?? []).length === 10, JSON.stringify([opened.top, opened.tools])],
+    ],
+    "table-edit-dialog",
+  );
+  // A cell changed, a row added with Tab from the last cell, a column added.
+  const edited = await inDialog(async () => {
+    const type = async (row, column, text) => {
+      await s.click(`input[data-row="${row}"][data-column="${column}"]`);
+      await s.run(`const e = document.querySelector('input[data-row="${row}"][data-column="${column}"]'); e.select();`);
+      await s.keys(text);
+    };
+    await type(1, 1, "Good morning, bo");
+    await s.keys(KEY.tab);
+    await sleep(300);
+    await s.keys("chi");
+    await s.keys(KEY.tab);
+    await s.keys("Xin chào");
+    await s.clickText("Insert right", ".tool");
+    await sleep(300);
+    const unnamed = await grid();
+    await s.keys("lang");
+    await type(2, 2, "vi");
+    await sleep(300);
+    return { unnamed, ...(await grid()) };
+  }).catch((error) => ({ error: String(error) }));
+  await step(
+    s,
+    "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); press **Column › Insert right** and name the new column `lang`; type `vi` in its last row",
+    [
+      ["Tab from the last cell goes on in a new row", (edited.rows ?? []).length === 3, JSON.stringify(edited.rows)],
+      ["while the new column has no name, the dialog says so and Apply is off", /Column 3 has no name/.test(edited.unnamed?.status ?? "") && edited.unnamed?.apply === false, JSON.stringify([edited.unnamed?.status, edited.unnamed?.apply])],
+      ["the grid holds what was typed, and Apply is on", JSON.stringify(edited.header) === JSON.stringify(["name", "words", "lang"]) && JSON.stringify(edited.rows) === JSON.stringify([["amy", "Hello, amy", ""], ["bo", "Good morning, bo", ""], ["chi", "Xin chào", "vi"]]) && edited.apply === true && /3 columns, 3 rows/.test(edited.status ?? ""), JSON.stringify([edited.header, edited.rows, edited.status, edited.apply])],
+    ],
+    "table-edit-grid",
+  );
+  await inDialog(async () => s.click(".apply")).catch(() => {});
+  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+  await sleep(800);
+  const written = await lines();
+  const tidy = ["# Greetings", "", "   |name|words           |lang|", "   |----|----------------|----|", "   |amy |Hello, amy      |    |", "   |bo  |Good morning, bo|    |", "   |chi |Xin chào        |vi  |", "", "## Greets"];
+  await step(
+    s,
+    "press **Apply**",
+    [
+      ["the dialog closes", (await count(s, "iframe[src*='web/table']")) === 0, ""],
+      ["the table in the file is the grid, lined up as `gauge format` writes it; the rest of the file is as it was", JSON.stringify(written.slice(0, tidy.length)) === JSON.stringify(tidy), JSON.stringify(written)],
+    ],
+    "table-edit-applied",
+  );
+  // The same from the editor's menu, and left with Cancel.
+  const cell = await place("Xin chào");
+  await s.clickAt(cell[0], cell[1], { button: 2 });
+  await s.wait("[role=menu]", "Gauge", 10000);
+  await s.clickText("Gauge", "[role=menuitem]");
+  await s.wait("body", "Edit Table…", 10000);
+  const item = await s.run("const m = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Edit Table…$/.test(e.innerText.trim())); if (!m) return null; const r = m.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
+  if (item) await s.clickAt(item[0], item[1]);
+  await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
+  const again = await inDialog(async () => {
+    await s.wait("thead input", null, 20000);
+    await sleep(500);
+    const shown = await grid();
+    await s.click('input[data-row="0"][data-column="0"]');
+    await s.keys("zzz");
+    await s.click(".cancel");
+    return shown;
+  }).catch((error) => ({ error: String(error) }));
+  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+  await sleep(600);
+  const kept = await lines();
+  await step(
+    s,
+    "right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel**",
+    [
+      ["the dialog opens on the table as it is now (3 columns, 3 rows)", (again.header ?? []).length === 3 && (again.rows ?? []).length === 3, JSON.stringify(again)],
+      ["Cancel closes it and the file is not changed", (await count(s, "iframe[src*='web/table']")) === 0 && JSON.stringify(kept) === JSON.stringify(written), JSON.stringify(kept.slice(0, 8))],
+    ],
+    "table-edit-cancel",
+  );
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -2576,6 +2733,7 @@ async function main() {
     // ------------------------------------------------------------ D22
     // (The large project is the last scene: it leaves the IDE on a project of its own.)
     if (!ONLY || ONLY === "settings") s = await settingsScene(s);
+    if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
     if (!ONLY || ONLY === "mid" || ONLY === "sizes") s = await hugeProject(s, true);

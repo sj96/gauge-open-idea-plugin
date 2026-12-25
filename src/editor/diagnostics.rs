@@ -38,6 +38,26 @@ pub fn dashes_for_teardown(ctx: &Ctx) -> Option<usize> {
 }
 
 /// What the file's own text shows to be wrong.
+/// A note on every table, which the editor shows in the popup of the pointer with the
+/// action to edit the table as a grid. A hint: nothing is drawn in the text for it.
+pub fn tables(ctx: &Ctx) -> Vec<Diagnostic> {
+    super::table::all(&ctx.doc)
+        .into_iter()
+        .map(|grid| {
+            let start = ctx.index.offset(openidea_plugin::Position::new(grid.start as u32, 0));
+            let end = ctx.index.offset(openidea_plugin::Position::new(grid.end as u32 + 1, 0)).min(ctx.text.len());
+            let end = start + ctx.text[start..end].trim_end().len();
+            let (columns, rows) = (grid.header.len(), grid.rows.len());
+            let message = format!(
+                "Table: {columns} column{} × {rows} row{}. To edit it as a grid: More actions… › Edit Table…",
+                if columns == 1 { "" } else { "s" },
+                if rows == 1 { "" } else { "s" },
+            );
+            Diagnostic::new(ctx.range(start..end), Severity::Hint, message)
+        })
+        .collect()
+}
+
 pub fn syntax(ctx: &Ctx) -> Vec<Diagnostic> {
     let issues = ctx.doc.issues.iter().map(|issue| {
         let range = match &issue.span {

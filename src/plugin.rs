@@ -1,6 +1,6 @@
 //! The plugin: what the IDE calls, routed to the modules that do the work.
 
-use crate::editor::{self, Cached, Ctx, actions, completion, diagnostics, features, syntax};
+use crate::editor::{self, Cached, Ctx, actions, completion, diagnostics, features, syntax, table};
 use crate::gauge::format::{self, FormatOptions};
 use crate::gauge::impls;
 use crate::gauge::parse::{Document as Parsed, FileKind, NoFiles, Options};
@@ -45,6 +45,8 @@ pub const MINDMAP_VIEW: &str = "mindmap";
 const MINDMAP_LOOK: &str = "mindmap.look";
 /// The colours of the editor, part by part: a dialog (`web/colours`).
 pub const COLOURS_VIEW: &str = "colours";
+/// The dialog Edit Table: a table of a specification as a grid.
+pub const TABLE_VIEW: &str = "table";
 /// The page that only tells the theme of the IDE (web/theme), in the window all the time.
 pub const THEME_VIEW: &str = "theme";
 /// The form of Gauge's run configurations in Run › Edit Configurations…
@@ -94,6 +96,11 @@ pub struct Gauge {
     /// caret too, because the IDE hands over what was typed after 120 ms with a caret event in
     /// the batch and after 500 ms without.
     following: bool,
+    /// The table the dialog Edit Table is open on: its file and its lines when it was read.
+    table: Option<(String, table::Grid)>,
+    /// The table an action of the editor asked the dialog for (file, language, text, line),
+    /// until the next event opens it.
+    table_wanted: Option<(String, String, String, usize)>,
     /// What the user opened (`true`) and closed in the tree of specifications, by item.
     tree: HashMap<String, bool>,
     /// Files the plugin published the rest of the problems for.
@@ -463,7 +470,7 @@ impl Gauge {
         // again for a minute and more, and no call has to be asked for that.)
         let unsure =
             |g: &GaugeProject| !g.is_paused() && g.file_count() <= ASK_FILES && g.is_listing() && !g.is_stable();
-        !self.asking.is_empty() || self.workspace.known().any(unsure)
+        self.table_wanted.is_some() || !self.asking.is_empty() || self.workspace.known().any(unsure)
     }
 
     /// Asks for one more call. The IDE calls a plugin when the user or the project does
@@ -1092,6 +1099,104 @@ impl Gauge {
         }
     }
 
+    /// Edit Table: the table at the caret (or at the line a caller names) opens as a grid in
+    /// a dialog.
+    fn edit_table(&mut self, ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
+        let editor = ctx
+            .editor()
+            .ok_or_else(|| failed("Open a specification first.", "Hãy mở một file specification trước."))?;
+        let named = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()).and_then(|v| v["line"].as_u64());
+        let caret = || editor.selections().ok().and_then(|s| s.first().map(|r| u64::from(r.start.line)));
+        let line = named.or_else(caret).unwrap_or(0) as usize;
+        let text = editor.document()?.text;
+        self.open_table(&editor.path(), &editor.language(), &text, line)?;
+        Ok(None)
+    }
+
+    /// Opens the dialog on the table `line` of the file is in.
+    fn open_table(&mut self, path: &str, language: &str, text: &str, line: usize) -> Result<(), Error> {
+        let no_table = || {
+            failed(
+                "Put the caret in a table first (the lines that start with |).",
+                "Hãy đặt con trỏ vào một bảng trước (các dòng bắt đầu bằng |).",
+            )
+        };
+        if !matches!(language, "gauge" | "gauge-concept") {
+            return Err(no_table());
+        }
+        let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
+        let grid = table::at(&doc, line).ok_or_else(no_table)?;
+        if grid.header.len() > table::MOST_COLUMNS || grid.rows.len() > table::MOST_ROWS {
+            return Err(Error::Failed(table::problem(&grid.header, &grid.rows).unwrap_or_default()));
+        }
+        self.table = Some((paths::normalize(path), grid));
+        host::reveal_view(TABLE_VIEW)?;
+        // (A dialog that is being opened asks for its table itself; one left open gets it.)
+        let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
+        Ok(())
+    }
+
+    fn table_model(&self) -> Value {
+        match &self.table {
+            Some((path, grid)) => json!({
+                "file": paths::name(path),
+                "line": grid.start + 1,
+                "header": grid.header,
+                "rows": grid.rows,
+                "most": { "rows": table::MOST_ROWS, "columns": table::MOST_COLUMNS },
+            }),
+            None => json!({ "error": "Open this dialog from a table: Gauge › Edit Table… in the editor's menu." }),
+        }
+    }
+
+    fn table_reply(&self) -> Value {
+        let mut reply = self.table_model();
+        reply["op"] = json!("data");
+        reply
+    }
+
+    /// The grid of the dialog replaces the lines of the table. The table is looked up again
+    /// in the file as it is now: where its lines no longer hold the table that was opened,
+    /// nothing is written.
+    fn apply_table(&mut self, message: &Value, ctx: &Invocation) -> Result<(), Error> {
+        let cells = |value: &Value| -> Vec<String> {
+            value.as_array().into_iter().flatten().map(|c| c.as_str().unwrap_or_default().trim().to_owned()).collect()
+        };
+        let header = cells(&message["header"]);
+        let rows: Vec<Vec<String>> = message["rows"].as_array().into_iter().flatten().map(cells).collect();
+        if let Some(problem) = table::problem(&header, &rows) {
+            return Err(Error::Failed(problem));
+        }
+        let (path, opened) = self.table.clone().ok_or_else(|| Error::Failed("No table is open.".to_owned()))?;
+        let changed = || {
+            failed(
+                "The file changed since the table was opened: close this dialog and open the table again.",
+                "File đã thay đổi từ lúc mở bảng: hãy đóng hộp thoại và mở lại bảng.",
+            )
+        };
+        let project = ctx.project().ok_or_else(changed)?;
+        // (The IDE names an open document by its path inside the project.)
+        let root = paths::normalize(&project.root()?);
+        let path = paths::relative(&root, &path).map(str::to_owned).ok_or_else(changed)?;
+        let document = project.document(&path)?;
+        let language = if paths::extension(&path) == "cpt" { "gauge-concept" } else { "gauge" };
+        let doc = syntax::parse(language, &document.text, Options { multiline_steps: self.multiline });
+        let now = table::at(&doc, opened.start).filter(|g| *g == opened).ok_or_else(changed)?;
+        let index = LineIndex::new(&document.text);
+        let start = index.offset(Position::new(now.start as u32, 0));
+        let end = index.offset(Position::new(now.end as u32 + 1, 0)).min(document.text.len());
+        let mut written = table::write(&header, &rows);
+        if !document.text[start..end].ends_with('\n') {
+            written.pop();
+        }
+        if document.text[start..end] != written {
+            let edit = TextEdit { range: index.range(start..end), text: written };
+            project.apply_document_edits(&path, document.version, &[edit])?;
+        }
+        self.table = None;
+        Ok(())
+    }
+
     fn open_report(&mut self, path: &str) -> Result<Option<String>, Error> {
         let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
         let reports = props::value(&located.gauge.config.properties, props::REPORTS_DIR).unwrap_or("reports");
@@ -1302,6 +1407,7 @@ impl Gauge {
                         self.preview_model(view == PANEL_VIEW, ctx)?
                     }
                     COLOURS_VIEW => colours_model(),
+                    TABLE_VIEW => self.table_model(),
                     // Turned off in the settings: the map is not made, and the page says so.
                     _ if !mind_map_on() => {
                         json!({ "error": mind_map_off(), "settings": tr("Open Settings…", "Mở Settings…") })
@@ -1346,6 +1452,15 @@ impl Gauge {
                 self.paint_open_editors();
                 let mut reply = colours_model();
                 reply["op"] = json!("data");
+                host::post_view_message(view, &reply.to_string())
+            }
+            // Edit Table: the grid of the dialog is written over the table it was read from.
+            "apply" if view == TABLE_VIEW => {
+                let reply = match self.apply_table(&message, ctx) {
+                    Ok(()) => json!({ "op": "applied" }),
+                    Err(Error::Failed(why)) => json!({ "op": "refused", "error": why }),
+                    Err(other) => json!({ "op": "refused", "error": other.to_string() }),
+                };
                 host::post_view_message(view, &reply.to_string())
             }
             // The button of the map that is turned off: Settings at the plugin's page.
@@ -1647,6 +1762,7 @@ impl Plugin for Gauge {
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "colours" => host::reveal_view(COLOURS_VIEW).map(|()| None),
+            "edit-table" => self.edit_table(ctx, arg),
             "mindmap" if !mind_map_on() => Ok(Some(mind_map_off().to_owned())),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "preview" => {
@@ -1723,6 +1839,11 @@ impl Plugin for Gauge {
     }
 
     fn handle_events(&mut self, events: &[Event], ctx: &Invocation) {
+        if let Some((path, language, text, line)) = self.table_wanted.take()
+            && let Err(Error::Failed(why)) = self.open_table(&path, &language, &text, line)
+        {
+            host::notify(NotificationLevel::Warning, "Gauge", &why);
+        }
         let mut refresh = false;
         let mut follow = false;
         // How many of the events are calls the plugin asked for itself.
@@ -1922,6 +2043,14 @@ impl Providers for Gauge {
     }
 
     fn resolve_code_action(&mut self, doc: &Document, action: CodeAction) -> Result<CodeAction, Error> {
+        // Edit Table…: nothing is edited by the action itself, it opens the dialog.
+        if let Some(line) = actions::table_line(&action) {
+            // A dialog is opened from a command or an event only, and this is neither: the
+            // table waits for the call the plugin asks for here, which is an event.
+            self.table_wanted = Some((doc.path.clone(), doc.language.clone(), doc.text.clone(), line));
+            self.call_again();
+            return Ok(action);
+        }
         match self.ctx(doc, SLICE) {
             Some(ctx) => actions::resolve(&ctx, action),
             None => Ok(action),
@@ -1980,6 +2109,7 @@ impl DiagnosticsProvider for Gauge {
         self.paint_own_colours(&doc.path, &doc.language, &doc.text);
         let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
         let mut out = diagnostics::syntax(&ctx);
+        out.extend(diagnostics::tables(&ctx));
         // A step is checked against the concepts and the implementations: they are read
         // first, and the check does not wait for the specifications of a large project.
         let read = ctx.gauge.is_none_or(|g| g.knows_definitions());
@@ -2283,7 +2413,8 @@ impl RunConfigurationCompletion for Gauge {
 
 impl Views for Gauge {
     fn render(&mut self, view: &str, _viewport: Option<Viewport>, ctx: &Invocation) -> Result<View, Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW | TABLE_VIEW)
+        {
             // Shown by a page of the package; nothing is rendered here.
             return Ok(View::new(Body::Message("This view is shown by the plugin's page.".to_owned())));
         }
@@ -2468,7 +2599,8 @@ impl Views for Gauge {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW) {
+        if matches!(view, PREVIEW_VIEW | PANEL_VIEW | MINDMAP_VIEW | RUN_VIEW | COLOURS_VIEW | THEME_VIEW | TABLE_VIEW)
+        {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
                 _ => Ok(()),
@@ -2663,6 +2795,87 @@ mod tests {
         host.open_editor("/project/src/A.java", "java", "class  A {}\n", &[]);
         plugin.handle_events(&[action("code.reformat")], &host.invocation());
         assert_eq!(host.editor_text(), "class  A {}\n");
+    }
+
+    /// Edit Table: the table at the caret opens as a grid in a dialog; what the dialog sends
+    /// back replaces the lines of the table, lined up, and nothing else of the file.
+    #[test]
+    fn the_dialog_edits_a_table_as_a_grid() {
+        let (host, mut plugin) = project();
+        let text = "# Shop\n\n|name|words|\n|-|-|\n|amy|Hello, amy|\n\n## Greets\n* Open \"home\" page\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        let say = |plugin: &mut Gauge, message: Value| {
+            plugin.handle(TABLE_VIEW, ViewEvent::Message(message.to_string()), &host.invocation()).unwrap();
+            posted(&host, TABLE_VIEW)
+        };
+        // Not in a table: said so, no dialog.
+        host.open_editor(file, "gauge", text, &[(7, 2, 7, 2)]);
+        let refused = plugin.run_command("edit-table", &host.invocation(), None);
+        assert!(matches!(refused, Err(Error::Failed(why)) if why.contains("caret in a table")));
+        assert!(host.revealed_views().is_empty());
+        // The caret in a row of the table.
+        host.open_editor(file, "gauge", text, &[(4, 3, 4, 3)]);
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        assert_eq!(host.revealed_views(), [TABLE_VIEW]);
+        let model = say(&mut plugin, json!({ "op": "load" }));
+        assert_eq!(model["op"], "data");
+        assert_eq!((model["file"].as_str(), model["line"].as_u64()), (Some("shop.spec"), Some(3)));
+        assert_eq!(model["header"], json!(["name", "words"]));
+        assert_eq!(model["rows"], json!([["amy", "Hello, amy"]]));
+        // What cannot be a table of Gauge is refused with the reason, and nothing is written.
+        let bad = say(&mut plugin, json!({ "op": "apply", "header": ["name", ""], "rows": [] }));
+        assert_eq!(bad["op"], "refused");
+        assert!(bad["error"].as_str().unwrap().contains("Column 2 has no name"), "{bad}");
+        assert_eq!(host.editor_text(), text);
+        // A cell changed, a row and a column added.
+        let rows = json!([["amy", "Hello, amy", ""], ["bo", " Hi ", "vi"]]);
+        let done = say(&mut plugin, json!({ "op": "apply", "header": ["name", "words", "lang"], "rows": rows }));
+        assert_eq!(done["op"], "applied");
+        let table = "   |name|words     |lang|\n   |----|----------|----|\n   |amy |Hello, amy|    |\n   |bo  |Hi        |vi  |\n";
+        assert_eq!(host.editor_text(), format!("# Shop\n\n{table}\n## Greets\n* Open \"home\" page\n"));
+        // Applied once: the dialog has no table any more.
+        assert_eq!(say(&mut plugin, json!({ "op": "apply", "header": ["a"], "rows": [] }))["op"], "refused");
+
+        // The file changed under the dialog: nothing is written over another text.
+        plugin.run_command("edit-table", &host.invocation(), Some(r#"{"line":2}"#)).unwrap();
+        let other = host.editor_text().replace("amy ", "anna");
+        host.open_editor(file, "gauge", &other, &[]);
+        let stale = say(&mut plugin, json!({ "op": "apply", "header": ["name"], "rows": [] }));
+        assert_eq!(stale["op"], "refused");
+        assert!(stale["error"].as_str().unwrap().contains("changed since"), "{stale}");
+        assert_eq!(host.editor_text(), other);
+    }
+
+    /// The popup of the pointer on a table: a note that is no problem (a hint, nothing is
+    /// drawn for it) carries the action Edit Table…, which opens the dialog with the next
+    /// event (a dialog is not opened from an action of the editor itself).
+    #[test]
+    fn a_table_carries_the_action_to_edit_it() {
+        let (host, mut plugin) = project();
+        let text = "# Shop\n\n|name|words|\n|-|-|\n|amy|Hello, amy|\n\n## Greets\n* Open \"home\" page\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        let doc = document(file, text);
+        let notes: Vec<Diagnostic> =
+            plugin.diagnostics(&doc).into_iter().filter(|d| d.severity == openidea_plugin::Severity::Hint).collect();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].message.starts_with("Table: 2 columns × 1 row.") && notes[0].message.contains("Edit Table…"));
+        assert_eq!((notes[0].range.start.line, notes[0].range.end.line), (2, 4));
+        // The action is offered in the table only.
+        let at = |line: u32| Range::new(Position::new(line, 1), Position::new(line, 1));
+        let titles = |plugin: &mut Gauge, line: u32| -> Vec<String> {
+            plugin.code_actions(&doc, at(line)).into_iter().map(|a| a.title).collect()
+        };
+        assert!(!titles(&mut plugin, 7).iter().any(|t| t == "Edit Table…"));
+        let action = plugin.code_actions(&doc, at(3)).into_iter().find(|a| a.title == "Edit Table…").unwrap();
+        let resolved = plugin.resolve_code_action(&doc, action).unwrap();
+        assert!(resolved.edits.is_empty() && host.revealed_views().is_empty());
+        plugin.handle_events(&[], &host.invocation());
+        assert_eq!(host.revealed_views(), [TABLE_VIEW]);
+        host.open_editor(file, "gauge", text, &[]);
+        plugin.handle(TABLE_VIEW, ViewEvent::Message(r#"{"op":"load"}"#.into()), &host.invocation()).unwrap();
+        assert_eq!(posted(&host, TABLE_VIEW)["rows"], json!([["amy", "Hello, amy"]]));
     }
 
     #[test]
