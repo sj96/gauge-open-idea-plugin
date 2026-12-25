@@ -941,7 +941,7 @@ async function tableEdit(s) {
   await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
   const waited = Date.now() - chosen;
   const inDialog = (work) => inPage(s, "table", work);
-  const grid = () => s.run("return { header: [...document.querySelectorAll('thead input')].map((i) => i.value), rows: [...document.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('input')].map((i) => i.value)), top: document.querySelector('.top')?.innerText, status: document.querySelector('.status')?.innerText, apply: !document.querySelector('.apply')?.disabled, tools: [...document.querySelectorAll('.tool')].map((b) => b.innerText) };");
+  const grid = () => s.run("return { header: [...document.querySelectorAll('thead input')].map((i) => i.value), rows: [...document.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('input')].map((i) => i.value)), top: document.querySelector('.top')?.innerText, status: document.querySelector('.status')?.innerText, apply: !document.querySelector('.apply')?.disabled, size: document.querySelector('.size')?.innerText, handles: [document.querySelectorAll('.column-menu').length, document.querySelectorAll('.row-menu').length, document.querySelectorAll('.add-column, .add-row').length], undo: !document.querySelector('.undo')?.disabled, ask: document.querySelector('.ask')?.innerText ?? null };");
   const opened = await inDialog(async () => {
     await s.wait("thead input", null, 20000);
     await sleep(600);
@@ -954,7 +954,7 @@ async function tableEdit(s) {
       ["the popup has the link *More actions…*, whose list offers *Edit Table…*", links.some((l) => /^More actions/.test(l)) && offered.some((o) => /^Edit Table…/.test(o)), JSON.stringify(links) + " → " + JSON.stringify(offered)],
       [`the dialog is there within 3 s of choosing it (took ${waited} ms)`, waited < 3000, `${waited} ms`],
       ["the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows", JSON.stringify(opened.header) === JSON.stringify(["name", "words"]) && JSON.stringify(opened.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Hi"]]), JSON.stringify(opened)],
-      ["it says which table it is, and has the buttons for rows and columns", /greetings\.spec/.test(opened.top ?? "") && /line 3/.test(opened.top ?? "") && (opened.tools ?? []).length === 10, JSON.stringify([opened.top, opened.tools])],
+      ["it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row", /greetings\.spec/.test(opened.top ?? "") && /line 3/.test(opened.top ?? "") && /2 columns × 2 rows/.test(opened.size ?? "") && JSON.stringify(opened.handles) === "[2,2,2]", JSON.stringify([opened.top, opened.size, opened.handles])],
     ],
     "table-edit-dialog",
   );
@@ -971,21 +971,33 @@ async function tableEdit(s) {
     await s.keys("chi");
     await s.keys(KEY.tab);
     await s.keys("Xin chào");
-    await s.clickText("Insert right", ".tool");
+    await s.click('.column-menu[data-column="1"]');
+    await s.wait(".menu", "Insert column right", 5000);
+    const menu = await s.run("return [...document.querySelectorAll('.menu .menu-item')].map((b) => b.innerText.split('\\n')[0].trim());");
+    await s.click('.menu [data-do="column-right"]');
     await sleep(300);
     const unnamed = await grid();
     await s.keys("lang");
     await type(2, 2, "vi");
+    // A row deleted by mistake comes back with Undo.
+    await s.click('.row-menu[data-row="0"]');
+    await s.wait(".menu", "Delete row", 5000);
+    await s.click('.menu [data-do="row-delete"]');
     await sleep(300);
-    return { unnamed, ...(await grid()) };
+    const fewer = await grid();
+    await s.click(".undo");
+    await sleep(300);
+    return { unnamed, menu, fewer, ...(await grid()) };
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
-    "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); press **Column › Insert right** and name the new column `lang`; type `vi` in its last row",
+    "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); open the handle **⋮** of the column `words`, choose **Insert column right** and name the new column `lang`; type `vi` in its last row; delete row 1 from its handle, then press **Undo**",
     [
       ["Tab from the last cell goes on in a new row", (edited.rows ?? []).length === 3, JSON.stringify(edited.rows)],
-      ["while the new column has no name, the dialog says so and Apply is off", /Column 3 has no name/.test(edited.unnamed?.status ?? "") && edited.unnamed?.apply === false, JSON.stringify([edited.unnamed?.status, edited.unnamed?.apply])],
-      ["the grid holds what was typed, and Apply is on", JSON.stringify(edited.header) === JSON.stringify(["name", "words", "lang"]) && JSON.stringify(edited.rows) === JSON.stringify([["amy", "Hello, amy", ""], ["bo", "Good morning, bo", ""], ["chi", "Xin chào", "vi"]]) && edited.apply === true && /3 columns, 3 rows/.test(edited.status ?? ""), JSON.stringify([edited.header, edited.rows, edited.status, edited.apply])],
+      ["while the new column has no name, the dialog says so and Apply is off", /Column 3 needs a name/.test(edited.unnamed?.status ?? "") && edited.unnamed?.apply === false, JSON.stringify([edited.unnamed?.status, edited.unnamed?.apply])],
+      ["the grid holds what was typed, and Apply is on", JSON.stringify(edited.header) === JSON.stringify(["name", "words", "lang"]) && JSON.stringify(edited.rows) === JSON.stringify([["amy", "Hello, amy", ""], ["bo", "Good morning, bo", ""], ["chi", "Xin chào", "vi"]]) && edited.apply === true && /3 columns × 3 rows/.test(edited.size ?? "") && /not written/.test(edited.status ?? ""), JSON.stringify([edited.header, edited.rows, edited.size, edited.status, edited.apply])],
+      ["the handle of a column is the menu of that column: insert left or right, move, delete", JSON.stringify(edited.menu) === JSON.stringify(["Insert column left", "Insert column right", "Move left", "Move right", "Delete column"]), JSON.stringify(edited.menu)],
+      ["a row deleted from its handle is gone, and Undo brings it back", (edited.fewer?.rows ?? []).length === 2 && edited.fewer?.rows[0][0] === "bo" && (edited.rows ?? [])[0]?.[0] === "amy", JSON.stringify([edited.fewer?.rows, edited.rows])],
     ],
     "table-edit-grid",
   );
@@ -1019,19 +1031,27 @@ async function tableEdit(s) {
     await s.click('input[data-row="0"][data-column="0"]');
     await s.keys("zzz");
     await s.click(".cancel");
-    return shown;
+    await sleep(300);
+    return { ...shown, asked: await grid() };
   }).catch((error) => ({ error: String(error) }));
-  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
-  await sleep(600);
-  const kept = await lines();
   await step(
     s,
     "right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel**",
     [
       ["the dialog opens on the table as it is now (3 columns, 3 rows)", (again.header ?? []).length === 3 && (again.rows ?? []).length === 3, JSON.stringify(again)],
-      ["Cancel closes it and the file is not changed", (await count(s, "iframe[src*='web/table']")) === 0 && JSON.stringify(kept) === JSON.stringify(written), JSON.stringify(kept.slice(0, 8))],
+      ["what was typed is not thrown away without a question: the dialog stays and asks", /Discard the changes/.test(again.asked?.ask ?? "") && (await count(s, "iframe[src*='web/table']")) === 1, JSON.stringify(again.asked?.ask)],
     ],
     "table-edit-cancel",
+  );
+  await inDialog(async () => s.click(".discard")).catch(() => {});
+  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+  await sleep(600);
+  const kept = await lines();
+  await step(
+    s,
+    "press **Discard**",
+    [["the dialog closes and the file is not changed", (await count(s, "iframe[src*='web/table']")) === 0 && JSON.stringify(kept) === JSON.stringify(written), JSON.stringify(kept.slice(0, 8))]],
+    "table-edit-discard",
   );
   return s;
 }

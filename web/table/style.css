@@ -25,44 +25,98 @@
   --border: var(--openidea-border, #43454a);
   --danger: var(--openidea-error, #f0726b);
 }
+/* Spacing in steps of 4 px; one radius (6 px); one accent, kept for the caret's cell and
+   the one main action; red only for what is wrong or destroys. */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { color: var(--fg); font: var(--font-size) / 1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+body { color: var(--fg); background: var(--bg-elevated); font: var(--font-size) / 1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; color: inherit; }
-#root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.empty { margin: auto; color: var(--fg-muted); padding: 24px; text-align: center; }
-.muted { color: var(--fg-muted); }
-
-.top { padding: 12px 16px 6px; display: flex; align-items: baseline; gap: 2px; }
-.top .file { font-weight: 600; }
-.top .where { margin-left: auto; }
-
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 16px; }
-.tools + .sheet { border-top: 1px solid var(--border); margin-top: 7px; }
-.group-name { font-weight: 600; width: 62px; }
-.gap { width: 18px; }
-.tool, .cancel, .apply, .add-row { border: 1px solid var(--border); background: var(--bg-elevated); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-.tool:hover:not(:disabled), .cancel:hover, .add-row:hover { background: var(--bg-hover); }
-.tool:disabled { opacity: 0.45; cursor: default; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg { display: block; }
+#root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.empty { margin: auto; color: var(--fg-muted); padding: 24px; text-align: center; max-width: 480px; }
+.muted { color: var(--fg-muted); }
+.fill { flex: 1; }
 
-.sheet { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; }
-.grid { border-collapse: collapse; font-family: var(--font-mono); }
-.grid th, .grid td { border: 1px solid var(--border); padding: 0; background: var(--bg-input); }
-.grid thead th { background: var(--bg-hover); position: sticky; top: -12px; z-index: 1; }
-.grid .no { min-width: 34px; padding: 0 8px; text-align: right; color: var(--fg-muted); background: var(--bg); font-family: var(--font-ui); font-weight: 400; user-select: none; }
-.grid input { display: block; width: 100%; min-width: 150px; border: 0; outline: 0; background: transparent; padding: 5px 8px; }
-.grid thead input { font-weight: 600; }
-.grid .in-row:not(.no), .grid .in-column { background: color-mix(in srgb, var(--bg-selected) 35%, var(--bg-input)); }
-.grid thead .in-column { background: color-mix(in srgb, var(--bg-selected) 60%, var(--bg-hover)); }
-.grid td.no.in-row { color: var(--fg); font-weight: 600; }
-.grid td:focus-within, .grid th:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
-.add-row { margin-top: 8px; color: var(--fg-muted); border-style: dashed; }
+/* What is edited, and the way back. */
+.top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.what { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+.file { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.size { color: var(--fg-muted); padding: 1px 8px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.history { display: flex; gap: 2px; }
+.icon-button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); }
+.icon-button:hover:not(:disabled) { background: var(--bg-hover); }
+.icon-button:disabled { opacity: 0.35; }
 
-.foot { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--bg); }
-.status { font-weight: 500; }
-.status.wrong { color: var(--danger); }
-.keys { margin-left: auto; font-size: 12px; }
-.cancel, .apply { padding: 5px 16px; }
-.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.primary:disabled { opacity: 0.5; cursor: default; }
+/* The grid: it takes the width of the dialog, the names stay on top, the numbers at the left. */
+.sheet { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); }
+.grid th, .grid td { padding: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--bg-input); position: relative; }
+.grid thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-hover); border-top: 1px solid var(--border); }
+.grid .no { position: sticky; left: 0; z-index: 1; width: 52px; min-width: 52px; background: var(--bg); border-left: 1px solid var(--border); }
+.grid thead .no { z-index: 3; background: var(--bg-hover); border-top-left-radius: 6px; }
+.grid input { display: block; width: 100%; min-width: 128px; height: 32px; border: 0; outline: 0; background: transparent; padding: 0 12px; }
+.grid input::placeholder { color: var(--fg-muted); font-weight: 400; font-style: italic; }
+.grid th.name input { font-weight: 600; padding-right: 32px; }
+.grid tbody tr:hover td:not(.add):not(.no) { background: color-mix(in srgb, var(--bg-hover) 45%, var(--bg-input)); }
+.grid td.in-row:not(.no), .grid td.in-column { background: color-mix(in srgb, var(--bg-selected) 22%, var(--bg-input)); }
+.grid th.in-column { background: color-mix(in srgb, var(--bg-selected) 55%, var(--bg-hover)); }
+.grid td.no.in-row { background: color-mix(in srgb, var(--bg-selected) 55%, var(--bg)); }
+.grid td:focus-within, .grid th.name:focus-within { box-shadow: inset 0 0 0 2px var(--accent); background: var(--bg-input); z-index: 1; }
+.grid thead th.name:focus-within { z-index: 3; }
+.grid .bad { box-shadow: inset 0 0 0 2px var(--danger) !important; }
+
+/* The handle of a row (its number) and of a column: the menu of that row or column. */
+.handle { border: 0; background: transparent; color: var(--fg-muted); border-radius: 4px; }
+.row-menu { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; padding: 0 2px 0 10px; font-family: var(--font-ui); }
+.row-menu .dots { opacity: 0; }
+tr:hover .row-menu .dots, .in-row .row-menu .dots, .row-menu.open .dots, .row-menu:focus-visible .dots { opacity: 1; }
+.in-row .row-menu { color: var(--fg); }
+.column-menu { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 24px; height: 24px; opacity: 0.55; }
+th.name:hover .column-menu, th.in-column .column-menu, .column-menu.open, .column-menu:focus-visible { opacity: 1; color: var(--fg); }
+.handle:hover, .handle.open { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
+
+/* One more column, one more row: at the edge where it will appear. */
+.grid .add { width: 36px; min-width: 36px; border: 0; background: transparent !important; }
+.grid thead th.add { border: 0; background: transparent; }
+.add-column { display: grid; place-items: center; width: 28px; height: 28px; margin-left: 6px; border: 1px dashed var(--border); border-radius: 6px; background: transparent; color: var(--fg-muted); }
+.grid tfoot td { background: transparent; border: 0; padding-top: 6px; }
+.grid tfoot .no { background: transparent; border: 0; }
+.add-row { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 30px; border: 1px dashed var(--border); border-radius: 6px; background: transparent; color: var(--fg-muted); font-family: var(--font-ui); }
+.add-row:hover:not(:disabled), .add-column:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg); border-style: solid; }
+.add-row:disabled, .add-column:disabled { opacity: 0.4; }
+
+/* The state of the work at the left, the way out at the right; the main action last. */
+.foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg); min-height: 55px; }
+.status { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 4px 0; color: var(--fg-muted); text-align: left; cursor: default; }
+.status.wrong { color: var(--danger); font-weight: 500; }
+.status.link { cursor: pointer; }
+.status.link:hover { text-decoration: underline; }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--fg-muted); }
+.dot.on { background: var(--accent); border-color: var(--accent); }
+.ask { font-weight: 600; }
+.shortcuts { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--fg-muted); padding: 4px 8px; border-radius: 6px; margin-right: 8px; }
+.shortcuts:hover, .shortcuts.open { background: var(--bg-hover); color: var(--fg); }
+.button { min-width: 84px; height: 30px; padding: 0 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elevated); }
+.button:hover:not(:disabled) { background: var(--bg-hover); }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
+.button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+.button.primary:disabled { opacity: 0.45; }
+.button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.button.danger:hover { filter: brightness(1.08); background: var(--danger); }
+
+/* Menus. */
+.menu { position: fixed; z-index: 10; min-width: 208px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.menu-item { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; }
+.menu-item:hover:not(:disabled), .menu-item:focus { background: var(--bg-selected); outline: 0; }
+.menu-item:disabled { opacity: 0.4; }
+.menu-item.danger { color: var(--danger); }
+.menu-line { height: 1px; margin: 4px 0; background: var(--border); }
+.menu-title { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-muted); }
+.menu-title:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+kbd { font: 11px var(--font-ui); color: var(--fg-muted); white-space: nowrap; }
+.keys-list { padding: 8px 12px; }
+.key-line { display: flex; justify-content: space-between; gap: 32px; padding: 3px 0; }
+.key-line kbd { font-size: 12px; color: var(--fg); }

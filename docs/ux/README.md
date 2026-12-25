@@ -685,10 +685,14 @@ Người dùng yêu cầu: "thêm chức năng có thể edit table markdown khi
 | Bước | Người dùng làm | Thấy gì |
 | --- | --- | --- |
 | 1 | Rê chuột lên bảng. | Tooltip: "Table: 2 columns × 2 rows. To edit it as a grid: More actions… › Edit Table…", có nút **More actions…**. |
-| 2 | Bấm **More actions…**, rồi **Edit Table…** trong danh sách. | Hộp thoại *Edit Table*: tên file, dòng của bảng, lưới gồm hàng tên cột (đậm) và các hàng dữ liệu có số thứ tự. |
-| 3 | Bấm vào ô và gõ. Tab sang ô kế, Enter xuống ô dưới; ở ô cuối cả hai tạo hàng mới. | Hàng và cột của ô đang gõ được tô nhạt; góc trên phải ghi "Caret: row 2, column "words"". |
-| 4 | Thêm, chuyển, xoá hàng/cột bằng hai dãy nút **Row** và **Column** (tác động lên hàng/cột của ô đang gõ), hoặc **+ Add row**. | Lưới đổi ngay. Cột chưa có tên: dòng đỏ "Column 3 has no name…" và Apply tắt. |
-| 5 | **Apply** (Ctrl+Enter). | Hộp thoại đóng, bảng trong file là lưới, căn cột như `gauge format`. **Cancel** / Esc: file giữ nguyên. |
+| 2 | Bấm **More actions…**, rồi **Edit Table…** trong danh sách. | Hộp thoại *Edit Table*: tên file, dòng của bảng, kích thước ("2 columns × 2 rows"); lưới chiếm hết chiều rộng, hàng tên cột (đậm, nền khác) rồi các hàng dữ liệu có số thứ tự. |
+| 3 | Bấm vào ô và gõ. Tab sang ô kế, Enter xuống ô dưới; ở ô cuối cả hai tạo hàng mới. | Ô đang gõ có viền màu nhấn; hàng và cột của nó được tô nhạt. Chân hộp thoại: "Changes not written to the file yet". |
+| 4 | Thêm hàng: **+ Add row** ngay dưới lưới. Thêm cột: **+** ngay bên phải cột cuối. | Hàng/cột mới hiện đúng chỗ vừa bấm; con trỏ vào tên cột mới. |
+| 5 | Việc của MỘT hàng: bấm tay nắm **⋮** ở số của hàng đó. Việc của MỘT cột: bấm **⋮** trong ô tên cột đó. Hoặc chuột phải vào một ô (menu của cả hàng lẫn cột của ô). | Menu: Insert above/below, Duplicate, Move up/down, Delete row — Insert left/right, Move left/right, Delete column. Mục không dùng được thì mờ; mục xoá màu đỏ, nằm cuối. |
+| 6 | Làm nhầm: **Undo** (Ctrl+Z), nhiều bước; **Redo** (Ctrl+Y). | Lưới về như trước, con trỏ về ô cũ. |
+| 7 | Có lỗi (cột chưa có tên, hai cột trùng tên, ô chứa `\|`). | Ô sai viền đỏ; chân hộp thoại nói lỗi bằng chữ đỏ, bấm vào đó là tới ô sai; Apply tắt. |
+| 8 | **Apply** (Ctrl+Enter). | Hộp thoại đóng, bảng trong file là lưới, căn cột như `gauge format`. |
+| 9 | **Cancel** / Esc khi đã sửa. | Không đóng ngay: "Discard the changes to this table?" — **Keep editing** / **Discard**. Chưa sửa gì thì đóng luôn. |
 
 Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; chuột phải › *Gauge* › *Edit Table…*; Find Action "Gauge: Edit Table…". Dán các ô copy từ bảng tính (văn bản ngăn bằng tab) điền vào lưới từ ô đang gõ.
 
@@ -700,6 +704,23 @@ Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; 
 - Hành động của editor không được mở hộp thoại trực tiếp ("can only ask the user from a command or event"); plugin mở nó ở sự kiện kế tiếp mà nó tự xin. Đo trong cửa sổ thật: 357 ms từ lúc chọn đến lúc hộp thoại hiện.
 - Một ô không chứa được `|` hay xuống dòng; tên cột không được trống hay trùng. Lưới tối đa 50 cột, 2.000 hàng.
 - File đổi trong lúc hộp thoại mở (bảng không còn như lúc mở): Apply từ chối và nói lý do, không ghi đè.
-- Cancel/Esc bỏ thay đổi mà không hỏi lại.
+- Nút ✕ của khung hộp thoại là của IDE: nó đóng mà trang không hỏi lại được.
 
-**Đánh giá lại từ góc người dùng** (cảnh D26, ảnh `table-edit-*`): tooltip nói rõ đây là bảng và bấm gì; hộp thoại nhìn là hiểu (lưới như bảng tính, nút có chữ); sửa ô, thêm hàng bằng Tab, thêm cột, Apply đều đúng trong cửa sổ thật. Điểm chưa đạt kỳ vọng: phải bấm hai lần từ tooltip, và tooltip che bảng.
+**Thiết kế lại (người dùng: "quá tệ, không thuận tiện, không dùng nguyên tắc thiết kế cơ bản nào").** Bản đầu có hai dãy mười nút chữ phía trên lưới, tác động lên "hàng/cột của ô đang có con trỏ". Cái sai, theo từng nguyên tắc:
+
+| Nguyên tắc | Bản đầu | Bản này |
+| --- | --- | --- |
+| Gần nhau thì liên quan (proximity) | Nút ở trên, thứ bị đổi ở dưới; phải đọc dòng "Caret: row 2…" mới biết nút tác động lên đâu. | Điều khiển nằm trên chính thứ nó đổi: ⋮ trên từng hàng, từng cột; + ở mép nơi hàng/cột mới sẽ hiện. |
+| Thao tác trực tiếp | Hai bước: đặt con trỏ vào ô, rồi tìm nút. | Một chỗ: bấm ngay hàng/cột muốn đổi (hoặc chuột phải vào ô). |
+| Ít lựa chọn trước mắt (Hick) | 10 nút + 2 nhãn luôn hiện. | Lưới là chính; các việc ít dùng nằm trong menu, chia nhóm, có phím tắt bên cạnh. |
+| Thứ bậc thị giác | Nút, lưới, chú thích cùng trọng lượng; lưới chỉ chiếm một góc. | Lưới chiếm trọn chiều rộng; một nút chính (Apply, màu nhấn); đỏ chỉ dùng cho lỗi và xoá. |
+| Tha thứ lỗi | Không Undo; Cancel bỏ hết không hỏi. | Undo/Redo nhiều bước; Cancel hỏi lại khi có thay đổi. |
+| Phản hồi và trạng thái | Chỉ một dòng đếm cột/hàng. | Biết đã sửa hay chưa; ô sai được đánh dấu tại chỗ, thông báo dẫn tới ô. |
+| Nhất quán | Khoảng cách, bo góc tuỳ tiện. | Khoảng cách theo bước 4 px, một bán kính bo, màu lấy từ theme của IDE; menu, phím (Tab/Enter/Ctrl+Z) như bảng tính và IDE. |
+
+**Đánh giá lại từ góc người dùng** (cảnh D26, ảnh `table-edit-*`, 25 kiểm tra trong cửa sổ OpenIDEA thật):
+
+- *Nhìn là hiểu?* Lưới giống bảng tính; ⋮ trên cột luôn thấy (mờ), trên hàng hiện khi rê chuột hoặc con trỏ ở hàng đó; + có viền nét đứt ở hai mép.
+- *Ít thao tác?* Sửa ô: 1 bấm + gõ. Thêm hàng: Tab/Enter ở ô cuối, hoặc 1 bấm. Thêm cột cuối: 1 bấm. Chèn/chuyển/xoá: 2 bấm (⋮ rồi mục), hoặc Alt+mũi tên để chuyển.
+- *Rõ bước?* Trạng thái ở chân trái, lối ra ở chân phải, nút chính cuối cùng; lỗi nói phải làm gì ("Column 3 needs a name.").
+- *Còn yếu:* tay nắm ⋮ của hàng không thấy khi chưa rê chuột tới (đổi lại lưới bớt rối); chưa kéo-thả để đổi thứ tự; chưa chọn nhiều ô; nút ✕ của khung không hỏi lại; từ tooltip vẫn cần hai lần bấm để mở hộp thoại.
