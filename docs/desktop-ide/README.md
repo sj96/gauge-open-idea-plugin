@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**263/263 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-25.
+**281/281 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-25.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -582,7 +582,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 447, 301, 296; of which the IDE took 413, 267, 265 to hand the change over and the plugin 24, 9, 10 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 462, 209, 273; of which the IDE took 417, 194, 257 to hand the change over and the plugin 22, 11, 11 to show it**
 
 - ✅ every word reaches the preview
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
@@ -658,7 +658,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 812 ms)
+- ✅ within 3 s of the key (took 783 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](76-reformat-not-chosen.png)
@@ -789,7 +789,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **click **Edit Table****
 
-- ✅ one click: the dialog is there within 3 s (took 179 ms)
+- ✅ one click: the dialog is there within 3 s (took 185 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 
@@ -843,6 +843,78 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 ![Edit Table: a table as a grid](100-table-edit-discard.png)
 
+## D27 Special parameters: the file a step takes
+
+A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The user reads the specification and wants to know what the step gets; changes a value of the CSV file; meets a file that is not there, and one that Gauge refuses. Each is done from the step, without looking for the file in the project.
+
+**open `greetings.spec`, whose steps take `users.csv`, `mail.txt`, `members.csv` (not there) and `uneven.csv` (a row with a value too few); its last step has a table of its own**
+
+- ✅ after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*
+- ✅ in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step
+- ✅ no line is put above the steps (the IDE would draw them all above the first step)
+- ✅ the two steps Gauge would refuse are marked as errors, the two others are not
+
+![Special parameters: the file a step takes](101-data-lines.png)
+
+**rest the pointer on `<table:members.csv>`**
+
+- ✅ the popup has Gauge's sentence and where the file was looked for
+
+![Special parameters: the file a step takes](102-data-missing.png)
+
+**rest the pointer on `<table:uneven.csv>`**
+
+- ✅ the popup says which row of the file does not fit
+
+![Special parameters: the file a step takes](103-data-uneven.png)
+
+**click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row**
+
+- ✅ one click opens the file as a grid: the dialog names the file and says it is a CSV file
+- ✅ the grid holds what was typed
+
+![Special parameters: the file a step takes](104-data-grid.png)
+
+**press **Apply****
+
+- ✅ the file is written as Gauge reads it: a value with a comma is quoted
+- ✅ the text after the step says the new size
+
+![Special parameters: the file a step takes](105-data-applied.png)
+
+**put the caret in `<table:members.csv>`, which is marked as an error, and press **Alt+Enter****
+
+- ✅ the first thing offered is *Create members.csv…*
+
+![Special parameters: the file a step takes](106-data-alt-enter.png)
+
+**click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`**
+
+- ✅ the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*
+- ✅ the button is off until the column has a name, and on after
+
+![Special parameters: the file a step takes](107-data-create.png)
+
+**press **Create file****
+
+- ✅ the file is there with what was typed
+- ✅ the step is not an error any more, without a key pressed in the specification; its button reads *Edit Table: members.csv* and its line the size
+
+![Special parameters: the file a step takes](108-data-created.png)
+
+**click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2**
+
+- ✅ the dialog says why Gauge does not read the file, and shows the missing value as an empty cell
+
+![Special parameters: the file a step takes](109-data-refused.png)
+
+**press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)**
+
+- ✅ the file fits now, no step of the specification is an error, and the line does not warn any more
+- ✅ the text file opens in an editor
+
+![Special parameters: the file a step takes](110-data-mended.png)
+
 ## D23 The preview in a zoomed IDE
 
 A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and opens the preview. The page has to fill its tool window, as at 100 %.
@@ -851,19 +923,19 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 - ✅ the page is as large as its frame
 
-![The preview in a zoomed IDE](101-zoom-100.png)
+![The preview in a zoomed IDE](111-zoom-100.png)
 
 **set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
 
 - ✅ the page still fills its frame
 
-![The preview in a zoomed IDE](102-zoom-110.png)
+![The preview in a zoomed IDE](112-zoom-110.png)
 
 **with the preview open, zoom the IDE out twice (Alt+Shift+-)**
 
 - ✅ the page fills the frame, which is larger now
 
-![The preview in a zoomed IDE](103-zoom-changed.png)
+![The preview in a zoomed IDE](113-zoom-changed.png)
 
 ## D22 A project of 20,000 specifications
 
@@ -874,27 +946,27 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
 
-![A project of 20,000 specifications](104-huge-project.png)
+![A project of 20,000 specifications](114-huge-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 20,000 specifications](105-huge-project-folder.png)
+![A project of 20,000 specifications](115-huge-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 20,000 specifications](106-huge-project-spec.png)
+![A project of 20,000 specifications](116-huge-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 20,000 specifications](107-huge-project-file.png)
+![A project of 20,000 specifications](117-huge-project-file.png)
 
 **look at the processes of the machine**
 
@@ -904,13 +976,13 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 20,000 specifications](108-huge-project-map.png)
+![A project of 20,000 specifications](118-huge-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 20,000 specifications](109-huge-project-again.png)
+![A project of 20,000 specifications](119-huge-project-again.png)
 
 ## D24 A project of 2,500 specifications
 
@@ -921,36 +993,36 @@ Between small and very large: the runner of such a project is asked for its step
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 2502 specifications
 
-![A project of 2,500 specifications](110-mid-project.png)
+![A project of 2,500 specifications](120-mid-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 2,500 specifications](111-mid-project-folder.png)
+![A project of 2,500 specifications](121-mid-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 2,500 specifications](112-mid-project-spec.png)
+![A project of 2,500 specifications](122-mid-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 2,500 specifications](113-mid-project-file.png)
+![A project of 2,500 specifications](123-mid-project-file.png)
 
 **open the **Gauge Mind Map** tool window**
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 2,500 specifications](114-mid-project-map.png)
+![A project of 2,500 specifications](124-mid-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 2,500 specifications](115-mid-project-again.png)
+![A project of 2,500 specifications](125-mid-project-again.png)

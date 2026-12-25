@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 183/183 điều kiểm tra đạt.
+**Kết quả:** 184/184 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -51,10 +51,13 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
    ![C3 bước 4](C3-4-go-trong-code.png)
 
-5. **Thao tác:** Mở tool window khi đang ở `Steps.java` và chưa xem spec nào.
+5. **Thao tác:** Trong một cửa sổ IDE khác (dự án khác) có người gõ vào một spec: plugin gửi nội dung mới kèm thay đổi đó.
+   - ✅ Preview của cửa sổ này giữ nguyên `login.spec`
+
+6. **Thao tác:** Mở tool window khi đang ở `Steps.java` và chưa xem spec nào.
    - ✅ Preview hướng dẫn mở một file `.spec`, không báo lỗi
 
-   ![C3 bước 5](C3-5-chua-co-spec.png)
+   ![C3 bước 6](C3-6-chua-co-spec.png)
 
 ## C4. Preview riêng một tab và quay lại code
 

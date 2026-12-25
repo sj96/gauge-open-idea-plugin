@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 447, 301, 296; of which the IDE took 413, 267, 265 to hand the change over and the plugin 24, 9, 10 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 462, 209, 273; of which the IDE took 417, 194, 257 to hand the change over and the plugin 22, 11, 11 to show it"
    }
   ]
  },
@@ -515,18 +515,63 @@
   ]
  },
  {
+  "title": "D27 Special parameters: the file a step takes",
+  "pictures": [
+   {
+    "file": "101-data-lines.png",
+    "did": "open `greetings.spec`, whose steps take `users.csv`, `mail.txt`, `members.csv` (not there) and `uneven.csv` (a row with a value too few); its last step has a table of its own"
+   },
+   {
+    "file": "102-data-missing.png",
+    "did": "rest the pointer on `<table:members.csv>`"
+   },
+   {
+    "file": "103-data-uneven.png",
+    "did": "rest the pointer on `<table:uneven.csv>`"
+   },
+   {
+    "file": "104-data-grid.png",
+    "did": "click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row"
+   },
+   {
+    "file": "105-data-applied.png",
+    "did": "press **Apply**"
+   },
+   {
+    "file": "106-data-alt-enter.png",
+    "did": "put the caret in `<table:members.csv>`, which is marked as an error, and press **Alt+Enter**"
+   },
+   {
+    "file": "107-data-create.png",
+    "did": "click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`"
+   },
+   {
+    "file": "108-data-created.png",
+    "did": "press **Create file**"
+   },
+   {
+    "file": "109-data-refused.png",
+    "did": "click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2"
+   },
+   {
+    "file": "110-data-mended.png",
+    "did": "press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)"
+   }
+  ]
+ },
+ {
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "101-zoom-100.png",
+    "file": "111-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "102-zoom-110.png",
+    "file": "112-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "103-zoom-changed.png",
+    "file": "113-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -535,27 +580,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "104-huge-project.png",
+    "file": "114-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "105-huge-project-folder.png",
+    "file": "115-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "106-huge-project-spec.png",
+    "file": "116-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "107-huge-project-file.png",
+    "file": "117-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "108-huge-project-map.png",
+    "file": "118-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "109-huge-project-again.png",
+    "file": "119-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -564,27 +609,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "110-mid-project.png",
+    "file": "120-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "111-mid-project-folder.png",
+    "file": "121-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "112-mid-project-spec.png",
+    "file": "122-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "113-mid-project-file.png",
+    "file": "123-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "114-mid-project-map.png",
+    "file": "124-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "115-mid-project-again.png",
+    "file": "125-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
