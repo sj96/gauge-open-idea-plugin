@@ -300,6 +300,23 @@ const tickMindMap = async (s, look = async () => {}, open = null) => {
 // The environment the IDE is started with (see the main function).
 const markerTitlesOf = (s) => s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].map((b) => b.getAttribute('aria-label') || b.title || '');");
 let ENV = {};
+/**
+ * Stops the runners that windows this run closed left behind: a window closed by the driver
+ * is stopped at once, and the runner of its project (a JVM of 300 MB, for one) stays, with
+ * no parent. A dozen of them slowed the scenes at the end of a whole run.
+ */
+const sweep = () => {
+  for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    try {
+      const parent = fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").pop().split(" ")[1];
+      const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+      if (parent === "1" && cwd.startsWith(WORK)) process.kill(Number(pid), "SIGKILL");
+    } catch {
+      // Gone meanwhile, or not ours to read.
+    }
+  }
+};
+
 const launch = async () => {
   const s = await Session.start(DRIVER, APP, [PROJECT]);
   await s.wait("body", "shop", 60000);
@@ -2614,6 +2631,8 @@ async function main() {
     for (const lang of LANGUAGES) {
       const root = path.join(WORK, `${lang.id}-shop`);
       await s.end();
+      await sleep(1000);
+      sweep();
       s = await Session.start(DRIVER, APP, [root]);
       await s.wait("body", `${lang.id}-shop`, 60000);
       await s.clickText("Trust Project").catch(() => {});
@@ -2658,6 +2677,7 @@ async function main() {
       const clicked = Date.now();
       await until("the caret in the source", async () => (await activeLine()).includes(lang.line), 30000).catch(() => {});
       const took = Date.now() - clicked;
+      if (process.env.LIBS_LOG) console.log(`  ${lang.id}: the caret ${took} ms after the tab`);
       await sleep(800);
       const tab = await text(s, "[role=tab][aria-selected=true]");
       const caret = await activeLine();
