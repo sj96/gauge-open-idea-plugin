@@ -1762,6 +1762,9 @@ async function zoomed(s) {
   await s.end();
   s = await launch();
   await s.clickText("Trust Project").catch(() => {});
+  // (The project comes back with the tool window it was left with: the Gauge one, here.)
+  await sleep(2000);
+  if (!(await onScreen(s, '[data-toolwindow="project"]'))) await s.click('[data-stripe-button="project"]');
   await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
   await open();
   const plain = await measure();
