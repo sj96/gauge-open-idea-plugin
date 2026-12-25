@@ -590,6 +590,8 @@ async function scenarioTable(s) {
   await until("Gauge's json-report", () => fs.existsSync(report) && fs.statSync(report).mtimeMs > since, 120000).catch(() => {});
   await sleep(2500);
   await s.wait('[data-toolwindow="run"]', "failing", 30000).catch(() => {});
+  // (The tree counts a test as ignored until its end was read: the totals a moment later.)
+  await s.wait('[data-toolwindow="run"]', "3 passed", 20000).catch(() => {});
   let ran = await runTree(s);
   if (!ran.includes("[amy")) {
     // Passed tests are hidden when one failed.
