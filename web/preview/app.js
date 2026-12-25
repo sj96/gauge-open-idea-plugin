@@ -57,6 +57,8 @@
 
   const session = Math.floor(Math.random() * 1e9);
   let request = 0;
+  // The project of the window this page is in, as the plugin names it in its answers.
+  let ownWindow = null;
   let retries = 0;
   let retryTimer = 0;
   let loadTimer = 0;
@@ -86,10 +88,14 @@
     }
     // Sent by the plugin with the change itself: newer than any answer still on its way.
     if (message.op === "data" && message.pushed) {
+      // Of another window of the IDE (a message to a view reaches it in every window):
+      // not this page's. The page knows its window from the answers to its own questions.
+      if (ownWindow && message.window && message.window !== ownWindow) return;
       marks.push(["changed", Date.now()]);
       clearTimeout(loadTimer);
       request += 1;
     } else if (message.op !== "data" || message.id !== `${session}:${request}`) return;
+    if (!message.pushed && message.window) ownWindow = message.window;
     // Beside the code, another kind of file has the focus: what is shown stays.
     if (message.idle && state.model && !state.model.idle) return;
     if (state.model?.path !== message.path) {

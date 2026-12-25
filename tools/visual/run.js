@@ -367,6 +367,14 @@ async function modes(browser) {
   await step(v, "Sửa trong code: đổi `\"3\" lần` thành `\"4\" lần` (chưa lưu).", [
     ["Preview hiện giá trị mới", /sai mật khẩu "?4"? lần/.test(all), all],
   ], "go-trong-code");
+  // The IDE sends a message for a view to that view in every window: what the plugin sends
+  // with a change made in another window (another project) is not this window's.
+  await page.evaluate(() => window.__fromPlugin(JSON.stringify({ op: "data", pushed: true, panel: true, window: "/another/project", error: "The specification of another window" })));
+  await page.waitForTimeout(500);
+  const kept = [await text(v, ".bar .title"), await page.locator("body").innerText()];
+  await step(v, "Trong một cửa sổ IDE khác (dự án khác) có người gõ vào một spec: plugin gửi nội dung mới kèm thay đổi đó.", [
+    ["Preview của cửa sổ này giữ nguyên `login.spec`", kept[0].includes("login.spec") && !kept[1].includes("another window") && /sai mật khẩu "?4"? lần/.test(await stepsText(v)), kept[1].slice(0, 200)],
+  ]);
   await v.close();
 
   v = await openPage(browser, { view: "preview-panel", project: SHOP, editor: "src/test/java/shop/Steps.java", width: 440, height: 300 });

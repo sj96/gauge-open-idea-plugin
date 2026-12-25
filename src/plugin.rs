@@ -1540,6 +1540,10 @@ impl Gauge {
         };
         model["version"] = json!(doc.version);
         model["panel"] = json!(panel);
+        // The window the model is of, by its project: a message to a view goes to that view
+        // in every window of the IDE, and the tool window of another window showed this
+        // one's specification when it was sent with a change (the page tells them apart).
+        model["window"] = json!(ctx.project().and_then(|project| project.root().ok()));
         Ok(model)
     }
 
@@ -2124,15 +2128,15 @@ impl Plugin for Gauge {
                     self.workspace.files_changed(batch);
                     self.cache = None;
                     refresh = true;
-                    let changed: Vec<String> = batch
-                        .created
-                        .iter()
-                        .chain(&batch.modified)
-                        .chain(&batch.removed)
-                        .map(|path| paths::normalize(path))
-                        .collect();
-                    if !changed.is_empty() {
-                        self.data_changed(&changed);
+                    // (Nothing to look at for a project whose open files name no data file:
+                    // the batches of a large project are thousands of paths.)
+                    if !self.data.is_empty() {
+                        let all = batch.created.iter().chain(&batch.modified).chain(&batch.removed);
+                        let named = |path: &String| self.data.values().any(|files| files.contains(path));
+                        let changed: Vec<String> = all.map(|path| paths::normalize(path)).filter(named).collect();
+                        if !changed.is_empty() {
+                            self.data_changed(&changed);
+                        }
                     }
                 }
                 Event::FileOpened(path) => {
@@ -4228,6 +4232,9 @@ mod tests {
         let model = posted(&host, PANEL_VIEW);
         assert_eq!(model["panel"], true);
         assert_eq!(model["name"], "Login");
+        // The model names its window: the IDE sends a message for a view to every window,
+        // and the page of another window does not take what was sent with a change here.
+        assert_eq!(model["window"], "/project");
         // Another kind of file gets the focus: the page is told to keep what it shows.
         host.open_editor("/project/src/Steps.java", "java", "class Steps {}", &[(0, 0, 0, 0)]);
         plugin.handle(PANEL_VIEW, ask, &host.invocation()).unwrap();

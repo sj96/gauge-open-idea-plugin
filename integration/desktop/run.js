@@ -862,6 +862,8 @@ async function teardownDashes(s) {
   await s.wait(pane("preview-panel"));
   const preview = await inPage(s, "preview", async () => {
     await s.wait(".scenario", null, 20000);
+    // (The page draws the scenarios, then the tear down: read once it is there.)
+    await s.wait(".frame.teardown", null, 10000).catch(() => {});
     await sleep(800);
     return s.run("return [document.querySelector('.scenario').innerText, document.querySelector('.frame.teardown')?.innerText ?? '', !!document.querySelector('.notice.warn')];");
   });
