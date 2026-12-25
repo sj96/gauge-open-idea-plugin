@@ -151,9 +151,16 @@ async fn run_buttons_lenses_and_quick_fixes() {
     let ide = Ide::start().await;
     let doc = ide.doc(SPEC);
     let gutter = serde_json::to_value(ide.plugins.language_gutter_actions(&doc, Some(&ide.root))).unwrap();
-    let lines: Vec<u64> = gutter.as_array().unwrap().iter().map(|g| g[1]["line"].as_u64().unwrap()).collect();
-    assert_eq!(lines, [0, 8, 23, 30]);
-    assert!(gutter.as_array().unwrap().iter().all(|g| g[1]["command"] == "run-at" && g[1]["icon"] == "run"));
+    let lines = |command: &str, icon: &str| -> Vec<u64> {
+        let all = gutter.as_array().unwrap().iter();
+        all.filter(|g| g[1]["command"] == command && g[1]["icon"] == icon).map(|g| g[1]["line"].as_u64().unwrap()).collect()
+    };
+    assert_eq!(lines("run-at", "run"), [0, 8, 23, 30]);
+    // The first line of a table, and a step that takes a CSV file: the button that opens
+    // it as a grid. A step that takes a text file: the button that opens the file.
+    assert_eq!(lines("edit-table", "db-table"), [15, 26]);
+    assert_eq!(lines("open-data", "file-text"), [28]);
+    assert_eq!(gutter.as_array().unwrap().len(), 7, "{gutter}");
 
     let lenses = serde_json::to_value(ide.plugins.language_code_lenses(&doc)).unwrap();
     let titles: Vec<&str> = lenses.as_array().unwrap().iter().map(|l| l[1]["title"].as_str().unwrap()).collect();
