@@ -101,6 +101,7 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | Preview chậm hơn cần thiết sau khi gõ: trang phải hỏi lại plugin để lấy nội dung mới (thêm một vòng, khoảng 15–70 ms) | 0.9.2 | desktop D17 (phần của plugin ≤ 100 ms, đo bằng đồng hồ của chính trang) | |
 | Reformat Code của IDE (Ctrl+Alt+L) không định dạng file spec, concept: IDE chỉ gọi formatter của plugin khi người dùng đã chọn nó trong Settings | 0.9.2 | unit `the_reformat_code_of_the_ide_formats_a_specification`; desktop D21 (spec và concept, chưa chọn gì trong Settings) | ✓ |
 | File mở trong lúc plugin đọc một dự án rất lớn không có màu: IDE chờ màu 50 ms, một lần, câu trả lời đến muộn bị bỏ. Giờ trong lúc dự án còn đang được đọc, plugin tự tô màu (decoration) theo màu mặc định của scheme, nằm dưới màu của IDE | 0.9.2 | unit `a_colour_of_the_user_marks_the_part`; desktop D22 và `MID_WITH_HUGE=1 ONLY=sizes` | ✓ |
+| File mở trong những giây đầu của một dự án lớn (trước khi các file cài đặt step được đọc) không có gạch chân "step chưa ai viết" cho đến khi spec cuối cùng được đọc xong (nhiều phút với 20.000 spec) — tìm ra từ check desktop D22 trượt không đều | 0.9.3 | unit `shows_the_problems_of_a_file_once_the_implementations_are_read`; desktop D22, `MID_WITH_HUGE=1 ONLY=sizes` | ✓ |
 
 ## Không phải lỗi của plugin, vẫn có kiểm tra giữ nguyên hiện trạng
 

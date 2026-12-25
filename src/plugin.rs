@@ -90,6 +90,8 @@ pub struct Gauge {
     multiline: bool,
     /// Files whose problems were answered before the project was read completely.
     stale: BTreeSet<String>,
+    /// Of those, the files whose problems were shown before the last specification was read.
+    early: BTreeSet<String>,
     /// A file was answered for while its project was still being read.
     reading: bool,
     /// The preview beside the code is open and follows the typing: the plugin listens to the
@@ -428,20 +430,38 @@ impl Gauge {
         RunnerFacts { library, classpath, jars, files: gauge.runner().files.clone() }
     }
 
-    /// Shows the problems that waited for the whole project or for the runner.
+    /// Shows the problems that waited for the project or for the runner.
+    ///
+    /// A step is checked as soon as the concepts and the implementations are read and the
+    /// runner answered: its problems are shown then (once), and again with the last
+    /// specification, when what nothing uses is known too. Waiting for the last specification
+    /// alone left a file that was opened in the first seconds of a large project without its
+    /// problems for minutes.
     fn publish_stale(&mut self) {
         for path in std::mem::take(&mut self.stale) {
+            // (Before the file is read: nothing new to say about it yet.)
+            let state = |g: &GaugeProject| {
+                (g.knows_definitions() && g.runner_asked && g.libraries_asked, g.is_complete() && g.runner_asked)
+            };
+            let (known, done) = self.workspace.locate(&path).map_or((true, true), |l| state(l.gauge));
+            let known = known || done;
+            if !done {
+                self.stale.insert(path.clone());
+            }
+            if !known || (!done && self.early.contains(&path)) {
+                continue;
+            }
             let Some(project) = host::project_of(&path) else { continue };
             let Ok(text) = project.read_file(&path) else { continue };
             let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
                 continue;
             };
-            if ctx.gauge.is_some_and(|g| !g.is_complete() || !g.runner_asked) {
-                drop(ctx);
-                self.stale.insert(path);
-                continue;
-            }
             let problems = diagnostics::semantic(&ctx);
+            drop(ctx);
+            match done {
+                true => self.early.remove(&path),
+                false => self.early.insert(path.clone()),
+            };
             if !problems.is_empty() && host::publish_diagnostics(&path, &problems).is_ok() {
                 self.published.insert(path);
             }
@@ -1905,6 +1925,10 @@ impl Plugin for Gauge {
         }
         // Every event is a chance to read on, and to see whether a runner answered.
         self.advance_all(EVENT_SLICE);
+        // What a step is checked against may be read by now: the files that wait are looked at.
+        if self.stale.iter().any(|path| !self.early.contains(path)) {
+            self.publish_stale();
+        }
         // Not while the user types: a piece of reading would hold the completion back. And
         // not in a call the plugin asked for: these come three to four times a second, and
         // a piece of a second and a half in each (a large project in another window) left
@@ -2124,6 +2148,11 @@ impl DiagnosticsProvider for Gauge {
         let complete = read && asked && ctx.gauge.is_none_or(|g| g.is_complete() || g.is_paused());
         drop(ctx);
         self.reading |= !read;
+        // The steps of the file were checked here: not shown a second time before the end.
+        match read && asked && !complete {
+            true => self.early.insert(path.clone()),
+            false => self.early.remove(&path),
+        };
         match complete {
             true => self.stale.remove(&path),
             false => self.stale.insert(path),
@@ -3162,6 +3191,63 @@ mod tests {
             plugin.runner_pending = false;
             assert_eq!(plugin.diagnostics(&doc).len(), 1);
         }
+    }
+
+    /// A file opened in the first moments of a large project, before the step implementations
+    /// are read, has its step problems held back. They are shown as soon as the
+    /// implementations are read, not only with the last specification (minutes later in a
+    /// project of 20,000: the step nobody wrote stayed without its underline).
+    #[test]
+    fn shows_the_problems_of_a_file_once_the_implementations_are_read() {
+        // (A project nothing is known of yet: no catalog of a session before.)
+        let granted = ["project.read", "editor.read", "editor.write", "storage", "events", "process:gauge"];
+        let host = MockHost::install().with_capabilities(&granted);
+        host.add_file("manifest.json", "{\"Language\": \"java\"}");
+        host.add_file("src/A.java", JAVA);
+        host.add_file("specs/login.spec", SPEC);
+        let mut plugin = Gauge::default();
+        // More text than one piece of reading takes: three step files, then specifications.
+        let filler = format!("// {}\n", "x".repeat(98)).repeat(4000);
+        for name in ["B", "C", "D"] {
+            host.add_file(&format!("src/{name}.java"), &format!("class {name} {{}}\n{filler}"));
+        }
+        let long = "* Open \"home\" page\n".repeat(20_000);
+        for i in 0..4 {
+            host.add_file(&format!("specs/big{i}.spec"), &format!("# Big {i}\n\n## One\n{long}"));
+        }
+        let doc = document("/project/specs/login.spec", SPEC);
+        // The first piece of reading: one step file. The file is asked about then, and its
+        // problems wait (as `diagnostics` leaves it when the implementations are not read).
+        {
+            let located = plugin.workspace.locate(&doc.path).unwrap();
+            located.gauge.pump(&located.host, Instant::now());
+            located.gauge.runner_asked = true;
+            located.gauge.libraries_asked = true;
+        }
+        let state = |plugin: &mut Gauge| {
+            let gauge = plugin.workspace.locate("/project/specs/login.spec").unwrap().gauge;
+            (gauge.knows_definitions(), gauge.is_complete())
+        };
+        assert_eq!(state(&mut plugin), (false, false));
+        plugin.asked.insert("/project".into(), (Instant::now(), None));
+        plugin.libraries_read.insert("/project".into());
+        plugin.stale.insert(doc.path.clone());
+        // Events come; each reads a piece. With the implementations read, and specifications
+        // still left to read, the step nobody wrote is shown.
+        let mut shown = Vec::new();
+        for _ in 0..40 {
+            plugin.handle_events(&[Event::FileSaved("/project/other.txt".into())], &host.invocation());
+            shown = host.diagnostics().get(&doc.path).cloned().unwrap_or_default();
+            if !shown.is_empty() || state(&mut plugin).1 {
+                break;
+            }
+        }
+        assert_eq!(state(&mut plugin), (true, false), "the specifications are not all read");
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_eq!(shown[0].range.start.line, 7, "* Missing step");
+        // Not shown a second time by the events that follow, until the project is read.
+        plugin.handle_events(&[Event::FileSaved("/project/other.txt".into())], &host.invocation());
+        assert_eq!(host.diagnostics().get(&doc.path).map(Vec::len), Some(1));
     }
 
     /// Gauge's daemon was started for a project of 100,000 specifications and took all
