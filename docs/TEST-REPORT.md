@@ -1,41 +1,47 @@
 # Test report
 
-**✅ All passed** — 647/647 checks in 5 suites.
+**✅ All passed** — 666/666 checks in 5 suites.
 
-Plugin 0.9.2 · commit `3b67b5d` + 80 uncommitted file(s) · 2026-12-24 11:11 UTC
+Plugin 0.9.3 · commit `f0c6451` + 66 uncommitted file(s) · 2026-12-25 11:36 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 166 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 556s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 245 | 0 | 1401s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 172 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 509s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 258 | 0 | 1391s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 183 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `11435c6` (plugin 0.9.2). Source changed: 7 files changed, 178 insertions(+), 51 deletions(-).
+Compared with commit `3b67b5d` (plugin 0.9.2). Source changed: 17 files changed, 1108 insertions(+), 21 deletions(-).
 
-**✅ Failed before, pass now (1)**
+**➕ New tests (20)**
 
-- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
+- Unit tests — Names what is wrong with a grid
+- Unit tests — Reads the table of a line
+- Unit tests — Writes a table as the formatter does
+- Unit tests — A table carries the action to edit it
+- Unit tests — The dialog edits a table as a grid
+- Unit tests — Shows the problems of a file once the implementations are read
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 860 ms)
+- Desktop: the plugin in OpenIDEA's window — nothing is drawn on the table for it: no underline
+- Desktop: the plugin in OpenIDEA's window — a popup names the table (2 columns, 2 rows) and offers to edit it
+- Desktop: the plugin in OpenIDEA's window — the popup has the link *More actions…*, whose list offers *Edit Table…*
+- Desktop: the plugin in OpenIDEA's window — the dialog is there within 3 s of choosing it (took 350 ms)
+- Desktop: the plugin in OpenIDEA's window — the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
+- Desktop: the plugin in OpenIDEA's window — it says which table it is, and has the buttons for rows and columns
+- Desktop: the plugin in OpenIDEA's window — Tab from the last cell goes on in a new row
+- Desktop: the plugin in OpenIDEA's window — while the new column has no name, the dialog says so and Apply is off
+- Desktop: the plugin in OpenIDEA's window — the grid holds what was typed, and Apply is on
+- Desktop: the plugin in OpenIDEA's window — the dialog closes
+- Desktop: the plugin in OpenIDEA's window — the table in the file is the grid, lined up as `gauge format` writes it; the rest of the file is as it was
+- Desktop: the plugin in OpenIDEA's window — the dialog opens on the table as it is now (3 columns, 3 rows)
+- Desktop: the plugin in OpenIDEA's window — Cancel closes it and the file is not changed
 
-**➕ New tests (8)**
+**➖ Tests removed (1)**
 
-- Unit tests — The reformat code of the ide formats a specification
-- Desktop: the plugin in OpenIDEA's window — It lists reading the project, the editor, events (also the actions of the IDE, for Reformat Code) and storage
-- Desktop: the plugin in OpenIDEA's window — the file was not formatted before
-- Desktop: the plugin in OpenIDEA's window — Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 781 ms)
-- Desktop: the plugin in OpenIDEA's window — the formatted text keeps its colours (scenario heading and parameters)
-- Desktop: the plugin in OpenIDEA's window — the concept is formatted the same way
-- Desktop: the plugin in OpenIDEA's window — the file is what `gauge format` writes
-
-**➖ Tests removed (3)**
-
-- Desktop: the plugin in OpenIDEA's window — It lists reading the project, the editor, events and storage
-- Desktop: the plugin in OpenIDEA's window — A limit of the IDE, kept here to be noticed when it changes: nothing is formatted and the IDE says *No language server available*; it asks a plugin only once the user chose it as the formatter of the language
-- Desktop: the plugin in OpenIDEA's window — the file is what `gauge format` writes: the table lined up and indented, one space after each `*`
 
 ## Unit tests
 
@@ -50,6 +56,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | editor › features | 5 | 0 |
 | editor › index | 3 | 0 |
 | editor › syntax | 6 | 0 |
+| editor › table | 3 | 0 |
 | gauge › format | 12 | 0 |
 | gauge › impls | 9 | 0 |
 | gauge › parse | 18 | 0 |
@@ -59,7 +66,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | jar | 3 | 0 |
 | libs | 6 | 0 |
 | paths | 2 | 0 |
-| plugin | 32 | 0 |
+| plugin | 35 | 0 |
 | preview | 5 | 0 |
 | project | 18 | 0 |
 | run | 2 | 0 |
@@ -72,45 +79,45 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
 - ✅ The ide installs the package and lists it without warnings
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
-- ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Files open in the plugins languages
+- ✅ Completion offers steps concepts and columns
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Structure and folds
+- ✅ Hover definition markers and links
 - ✅ Run buttons lenses and quick fixes
 - ✅ Problems are reported like gauge validate
-- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The preview page gets the specification with its data
-- ✅ The mind map page gets every specification
 - ✅ The gauge tree lists specifications and scenarios
+- ✅ The preview page gets the specification with its data
 - ✅ Commands reveal the tool windows
+- ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ The gutter button runs the scenario under it
-- ✅ A project that is not trusted runs nothing
 - ✅ Run anything suggests and runs gauge lines
+- ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
+- ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
-- ✅ Ai agents read the project over mcp
 - ✅ The preview tool window follows the focused editor
-- ✅ A saved specification updates the tree and the pages
 - ✅ The plugin stays within the ides limits
+- ✅ Ai agents read the project over mcp
+- ✅ A saved specification updates the tree and the pages
 
 **gauge**
 
@@ -122,17 +129,17 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **languages**
 
 - ✅ Javascript steps of a package and of a shared folder
+- ✅ Go steps of a package of another module
 - ✅ Python steps of a shared folder
 - ✅ Ruby steps of a file linked into the step folder
-- ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
 - ✅ Steps of a maven dependency are known from gauges runner
-- ✅ A gradle project gets the same from gradle
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
+- ✅ A gradle project gets the same from gradle
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -629,7 +636,7 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 291, 208, 196; of which the IDE took 242, 167, 175 to hand the change over and the plugin 14, 8, 15 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 402, 205, 108; of which the IDE took 335, 187, 85 to hand the change over and the plugin 19, 12, 10 to show it
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -687,7 +694,7 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 781 ms)
+- ✅ within 3 s of the key (took 860 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -791,6 +798,42 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 ![D25 Settings: Gauge's home and the mind map](desktop-ide/91-settings-home-of-the-ide.png)
 
+**D26 Edit Table: a table as a grid**
+
+- ✅ nothing is drawn on the table for it: no underline
+- ✅ a popup names the table (2 columns, 2 rows) and offers to edit it
+- ✅ the popup has the link *More actions…*, whose list offers *Edit Table…*
+- ✅ the dialog is there within 3 s of choosing it (took 350 ms)
+- ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
+- ✅ it says which table it is, and has the buttons for rows and columns
+- ✅ Tab from the last cell goes on in a new row
+- ✅ while the new column has no name, the dialog says so and Apply is off
+- ✅ the grid holds what was typed, and Apply is on
+- ✅ the dialog closes
+- ✅ the table in the file is the grid, lined up as `gauge format` writes it; the rest of the file is as it was
+- ✅ the dialog opens on the table as it is now (3 columns, 3 rows)
+- ✅ Cancel closes it and the file is not changed
+
+open `greetings.spec`, whose data table has 2 columns and 2 rows; rest the pointer on the cell `Hello, amy`
+
+![D26 Edit Table: a table as a grid](desktop-ide/92-table-edit-popup.png)
+
+move the pointer into the popup and press its link to edit the table
+
+![D26 Edit Table: a table as a grid](desktop-ide/93-table-edit-dialog.png)
+
+in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); press **Column › Insert right** and name the new column `lang`; type `vi` in its last row
+
+![D26 Edit Table: a table as a grid](desktop-ide/94-table-edit-grid.png)
+
+press **Apply**
+
+![D26 Edit Table: a table as a grid](desktop-ide/95-table-edit-applied.png)
+
+right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel**
+
+![D26 Edit Table: a table as a grid](desktop-ide/96-table-edit-cancel.png)
+
 **D23 The preview in a zoomed IDE**
 
 - ✅ the page is as large as its frame
@@ -799,15 +842,15 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 open a specification and its preview at 100 %
 
-![D23 The preview in a zoomed IDE](desktop-ide/92-zoom-100.png)
+![D23 The preview in a zoomed IDE](desktop-ide/97-zoom-100.png)
 
 set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
 
-![D23 The preview in a zoomed IDE](desktop-ide/93-zoom-110.png)
+![D23 The preview in a zoomed IDE](desktop-ide/98-zoom-110.png)
 
 with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
-![D23 The preview in a zoomed IDE](desktop-ide/94-zoom-changed.png)
+![D23 The preview in a zoomed IDE](desktop-ide/99-zoom-changed.png)
 
 **D22 A project of 20,000 specifications**
 
@@ -824,27 +867,27 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
 open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D22 A project of 20,000 specifications](desktop-ide/95-huge-project.png)
+![D22 A project of 20,000 specifications](desktop-ide/100-huge-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/96-huge-project-folder.png)
+![D22 A project of 20,000 specifications](desktop-ide/101-huge-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/97-huge-project-spec.png)
+![D22 A project of 20,000 specifications](desktop-ide/102-huge-project-spec.png)
 
 open one of the specifications
 
-![D22 A project of 20,000 specifications](desktop-ide/98-huge-project-file.png)
+![D22 A project of 20,000 specifications](desktop-ide/103-huge-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/99-huge-project-map.png)
+![D22 A project of 20,000 specifications](desktop-ide/104-huge-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D22 A project of 20,000 specifications](desktop-ide/100-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/105-huge-project-again.png)
 
 **D24 A project of 2,500 specifications**
 
@@ -860,27 +903,27 @@ close the IDE, start it again on the same project and open the Gauge tool window
 
 open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D24 A project of 2,500 specifications](desktop-ide/101-mid-project.png)
+![D24 A project of 2,500 specifications](desktop-ide/106-mid-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/102-mid-project-folder.png)
+![D24 A project of 2,500 specifications](desktop-ide/107-mid-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/103-mid-project-spec.png)
+![D24 A project of 2,500 specifications](desktop-ide/108-mid-project-spec.png)
 
 open one of the specifications
 
-![D24 A project of 2,500 specifications](desktop-ide/104-mid-project-file.png)
+![D24 A project of 2,500 specifications](desktop-ide/109-mid-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D24 A project of 2,500 specifications](desktop-ide/105-mid-project-map.png)
+![D24 A project of 2,500 specifications](desktop-ide/110-mid-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D24 A project of 2,500 specifications](desktop-ide/106-mid-project-again.png)
+![D24 A project of 2,500 specifications](desktop-ide/111-mid-project-again.png)
 
 ## Pages: preview and mind map
 

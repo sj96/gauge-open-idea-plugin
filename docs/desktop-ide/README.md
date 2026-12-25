@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**245/245 checks passed** — plugin 0.9.2, OpenIDEA 0.1.57 (debug build from source), 2026-12-24.
+**258/258 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-25.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -582,7 +582,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 291, 208, 196; of which the IDE took 242, 167, 175 to hand the change over and the plugin 14, 8, 15 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 402, 205, 108; of which the IDE took 335, 187, 85 to hand the change over and the plugin 19, 12, 10 to show it**
 
 - ✅ every word reaches the preview
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
@@ -658,7 +658,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 781 ms)
+- ✅ within 3 s of the key (took 860 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](76-reformat-not-chosen.png)
@@ -776,6 +776,48 @@ Two things a user sets once. Where Gauge keeps its plugins (GAUGE_HOME): a machi
 
 ![Settings: Gauge's home and the mind map](91-settings-home-of-the-ide.png)
 
+## D26 Edit Table: a table as a grid
+
+A user has a table in a specification and wants to change a cell and add a row. Typed as text, every `|` has to be lined up again by hand. They rest the pointer on the table, the popup offers to edit it; a dialog shows the table as a grid, and Apply writes it back lined up.
+
+**open `greetings.spec`, whose data table has 2 columns and 2 rows; rest the pointer on the cell `Hello, amy`**
+
+- ✅ nothing is drawn on the table for it: no underline
+- ✅ a popup names the table (2 columns, 2 rows) and offers to edit it
+
+![Edit Table: a table as a grid](92-table-edit-popup.png)
+
+**move the pointer into the popup and press its link to edit the table**
+
+- ✅ the popup has the link *More actions…*, whose list offers *Edit Table…*
+- ✅ the dialog is there within 3 s of choosing it (took 350 ms)
+- ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
+- ✅ it says which table it is, and has the buttons for rows and columns
+
+![Edit Table: a table as a grid](93-table-edit-dialog.png)
+
+**in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); press **Column › Insert right** and name the new column `lang`; type `vi` in its last row**
+
+- ✅ Tab from the last cell goes on in a new row
+- ✅ while the new column has no name, the dialog says so and Apply is off
+- ✅ the grid holds what was typed, and Apply is on
+
+![Edit Table: a table as a grid](94-table-edit-grid.png)
+
+**press **Apply****
+
+- ✅ the dialog closes
+- ✅ the table in the file is the grid, lined up as `gauge format` writes it; the rest of the file is as it was
+
+![Edit Table: a table as a grid](95-table-edit-applied.png)
+
+**right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel****
+
+- ✅ the dialog opens on the table as it is now (3 columns, 3 rows)
+- ✅ Cancel closes it and the file is not changed
+
+![Edit Table: a table as a grid](96-table-edit-cancel.png)
+
 ## D23 The preview in a zoomed IDE
 
 A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and opens the preview. The page has to fill its tool window, as at 100 %.
@@ -784,19 +826,19 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 - ✅ the page is as large as its frame
 
-![The preview in a zoomed IDE](92-zoom-100.png)
+![The preview in a zoomed IDE](97-zoom-100.png)
 
 **set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
 
 - ✅ the page still fills its frame
 
-![The preview in a zoomed IDE](93-zoom-110.png)
+![The preview in a zoomed IDE](98-zoom-110.png)
 
 **with the preview open, zoom the IDE out twice (Alt+Shift+-)**
 
 - ✅ the page fills the frame, which is larger now
 
-![The preview in a zoomed IDE](94-zoom-changed.png)
+![The preview in a zoomed IDE](99-zoom-changed.png)
 
 ## D22 A project of 20,000 specifications
 
@@ -807,27 +849,27 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
 
-![A project of 20,000 specifications](95-huge-project.png)
+![A project of 20,000 specifications](100-huge-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 20,000 specifications](96-huge-project-folder.png)
+![A project of 20,000 specifications](101-huge-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 20,000 specifications](97-huge-project-spec.png)
+![A project of 20,000 specifications](102-huge-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 20,000 specifications](98-huge-project-file.png)
+![A project of 20,000 specifications](103-huge-project-file.png)
 
 **look at the processes of the machine**
 
@@ -837,13 +879,13 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 20,000 specifications](99-huge-project-map.png)
+![A project of 20,000 specifications](104-huge-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 20,000 specifications](100-huge-project-again.png)
+![A project of 20,000 specifications](105-huge-project-again.png)
 
 ## D24 A project of 2,500 specifications
 
@@ -854,36 +896,36 @@ Between small and very large: the runner of such a project is asked for its step
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 2502 specifications
 
-![A project of 2,500 specifications](101-mid-project.png)
+![A project of 2,500 specifications](106-mid-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 2,500 specifications](102-mid-project-folder.png)
+![A project of 2,500 specifications](107-mid-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 2,500 specifications](103-mid-project-spec.png)
+![A project of 2,500 specifications](108-mid-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 2,500 specifications](104-mid-project-file.png)
+![A project of 2,500 specifications](109-mid-project-file.png)
 
 **open the **Gauge Mind Map** tool window**
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 2,500 specifications](105-mid-project-map.png)
+![A project of 2,500 specifications](110-mid-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 2,500 specifications](106-mid-project-again.png)
+![A project of 2,500 specifications](111-mid-project-again.png)

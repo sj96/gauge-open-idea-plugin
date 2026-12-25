@@ -104,13 +104,13 @@ openidea-plugin link .
 Every change merged into the default branch runs the unit tests, a build of the component, the IDE's package check and the page suites on GitHub Actions. The integration and desktop suites need OpenIDEA built from source and real Gauge with its runners, so they are run before each release.
 
 <!-- tests:start -->
-Last full run: plugin 0.9.2, 2026-12-24 — **647/647 checks passed**.
+Last full run: plugin 0.9.3, 2026-12-25 — **666/666 checks passed**.
 
 | Suite | Checks | Result |
 | --- | --- | --- |
-| Unit tests | 166 | ✅ passed |
+| Unit tests | 172 | ✅ passed |
 | Integration tests | 40 | ✅ passed |
-| Desktop: the plugin in OpenIDEA's window | 245 | ✅ passed |
+| Desktop: the plugin in OpenIDEA's window | 258 | ✅ passed |
 | Pages: preview and mind map | 183 | ✅ passed |
 | Pages: run configuration form | 13 | ✅ passed |
 <!-- tests:end -->
