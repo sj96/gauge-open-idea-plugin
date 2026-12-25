@@ -14,6 +14,7 @@ use openidea_plugin::{Location, Position, Range};
 pub const RUN_AT: &str = "run-at";
 pub const DEBUG_AT: &str = "debug-at";
 pub const FIND_USAGES_AT: &str = "usages-at";
+pub const EDIT_TABLE: &str = "edit-table";
 
 /// The argument of the commands that act on a place of a file.
 pub fn place_argument(path: &str, line: usize) -> String {
@@ -407,10 +408,19 @@ pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
 }
 
 pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
-    if ctx.gauge.is_none() {
-        return Vec::new();
-    }
     let mut out = Vec::new();
+    // Above every table, the way to edit it as a grid: seen without the pointer, one click.
+    for grid in super::table::all(&ctx.doc) {
+        out.push(CodeLens {
+            range: ctx.lines(grid.start, grid.start),
+            title: tr("Edit Table", "Sửa bảng").to_owned(),
+            command: EDIT_TABLE.to_owned(),
+            argument: Some(place_argument(&ctx.path, grid.start)),
+        });
+    }
+    if ctx.gauge.is_none() {
+        return out;
+    }
     let mut lens = |line: usize, title: String, command: &str| {
         out.push(CodeLens {
             range: ctx.lines(line, line),

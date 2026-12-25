@@ -2133,7 +2133,6 @@ impl DiagnosticsProvider for Gauge {
         self.paint_own_colours(&doc.path, &doc.language, &doc.text);
         let Some(ctx) = self.ctx(doc, Duration::from_millis(25)) else { return Vec::new() };
         let mut out = diagnostics::syntax(&ctx);
-        out.extend(diagnostics::tables(&ctx));
         // A step is checked against the concepts and the implementations: they are read
         // first, and the check does not wait for the specifications of a large project.
         let read = ctx.gauge.is_none_or(|g| g.knows_definitions());
@@ -2876,9 +2875,12 @@ mod tests {
         assert_eq!(host.editor_text(), other);
     }
 
-    /// The popup of the pointer on a table: a note that is no problem (a hint, nothing is
-    /// drawn for it) carries the action Edit Table…, which opens the dialog with the next
-    /// event (a dialog is not opened from an action of the editor itself).
+    /// Above a table: the line **Edit Table**, one click to the dialog, as Run and Debug stand
+    /// above a scenario. Nothing is reported about a table (a note on it, tried first for a
+    /// link in the popup of the pointer, made each table a row of Problems, and a link of
+    /// its own there would have cost the file its "no problems" mark). The same action is
+    /// in the list of Alt+Enter, and opens the dialog with the next event (a dialog is not
+    /// opened from an action of the editor itself).
     #[test]
     fn a_table_carries_the_action_to_edit_it() {
         let (host, mut plugin) = project();
@@ -2886,11 +2888,11 @@ mod tests {
         let file = "/project/specs/shop.spec";
         host.add_file("specs/shop.spec", text);
         let doc = document(file, text);
-        let notes: Vec<Diagnostic> =
-            plugin.diagnostics(&doc).into_iter().filter(|d| d.severity == openidea_plugin::Severity::Hint).collect();
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].message.starts_with("Table: 2 columns × 1 row.") && notes[0].message.contains("Edit Table…"));
-        assert_eq!((notes[0].range.start.line, notes[0].range.end.line), (2, 4));
+        assert!(!plugin.diagnostics(&doc).iter().any(|d| d.message.contains("Table")), "nothing reported");
+        let lenses: Vec<lf::CodeLens> =
+            plugin.code_lenses(&doc).into_iter().filter(|l| l.command == "edit-table").collect();
+        assert_eq!(lenses.len(), 1, "{lenses:?}");
+        assert_eq!((lenses[0].title.as_str(), lenses[0].range.start.line), ("Edit Table", 2));
         // The action is offered in the table only.
         let at = |line: u32| Range::new(Position::new(line, 1), Position::new(line, 1));
         let titles = |plugin: &mut Gauge, line: u32| -> Vec<String> {
@@ -2905,6 +2907,12 @@ mod tests {
         host.open_editor(file, "gauge", text, &[]);
         plugin.handle(TABLE_VIEW, ViewEvent::Message(r#"{"op":"load"}"#.into()), &host.invocation()).unwrap();
         assert_eq!(posted(&host, TABLE_VIEW)["rows"], json!([["amy", "Hello, amy"]]));
+        // The click on the line above the table: the command with the line of the table,
+        // wherever the caret is.
+        host.open_editor(file, "gauge", text, &[(7, 2, 7, 2)]);
+        plugin.table = None;
+        plugin.run_command("edit-table", &host.invocation(), lenses[0].argument.as_deref()).unwrap();
+        assert_eq!(plugin.table.as_ref().map(|(_, grid)| grid.start), Some(2));
     }
 
     #[test]

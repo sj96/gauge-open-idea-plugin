@@ -884,7 +884,7 @@ async function tableEdit(s) {
   heading(
     "D26",
     "Edit Table: a table as a grid",
-    "A user has a table in a specification and wants to change a cell and add a row. Typed as text, every `|` has to be lined up again by hand. They rest the pointer on the table, the popup offers to edit it; a dialog shows the table as a grid, and Apply writes it back lined up.",
+    "A user has a table in a specification and wants to change a cell and add a row. Typed as text, every `|` has to be lined up again by hand. They click **Edit Table** above the table; a dialog shows the table as a grid, and Apply writes it back lined up.",
   );
   const root = path.join(WORK, "table-shop");
   fs.rmSync(root, { recursive: true, force: true });
@@ -906,43 +906,25 @@ async function tableEdit(s) {
     s.run(
       `const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(${JSON.stringify(text)})); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode())) { const at = node.textContent.indexOf(${JSON.stringify(text)}); if (at >= 0) { const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + ${text.length}); const r = range.getBoundingClientRect(); const l = line.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), Math.round(l.top), Math.round(l.bottom)]; } } return null;`,
     );
-  const tipBox = () => s.run("const t = [...document.querySelectorAll('.cm-tooltip')].find((t) => /Table: /.test(t.innerText)); if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), t.innerText];");
-  const marks = await s.run("return { waves: document.querySelectorAll('.cm-content .cm-lintRange-warning, .cm-content .cm-lintRange-error, .cm-content .cm-lintRange-info').length, body: document.body.innerText };");
+  // The line above the table, as Run and Debug stand above a scenario.
+  const lens = () => s.run("const b = [...document.querySelectorAll('.cm-openidea-lensAction')].find((b) => b.innerText.trim() === 'Edit Table'); if (!b) return null; const r = b.getBoundingClientRect(); const row = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes('|name|')).getBoundingClientRect(); return { at: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)], above: r.bottom <= row.top + 2, all: [...document.querySelectorAll('.cm-openidea-lensAction')].map((b) => b.innerText.trim()) };");
+  await until("the line above the table", async () => (await lens()) != null, 15000).catch(() => {});
+  const seen = await lens();
   const at = await place("Hello, amy");
   await s.hover(at[0] - 80, at[1] + 120);
   await s.hover(at[0], at[1]);
-  await until("the popup", async () => (await tipBox()) != null, 8000).catch(() => {});
-  await sleep(600);
-  const tip = await tipBox();
+  await sleep(2500);
+  const quiet = await s.run("return { waves: document.querySelectorAll('.cm-content [class*=cm-lintRange]').length, tips: [...document.querySelectorAll('.cm-tooltip')].map((t) => t.innerText).filter((t) => /Table/.test(t)), widget: document.querySelector('[class*=cm-openidea-inspection]')?.innerText ?? '' };");
   await step(
     s,
-    "open `greetings.spec`, whose data table has 2 columns and 2 rows; rest the pointer on the cell `Hello, amy`",
+    "open `greetings.spec`, whose data table has 2 columns and 2 rows, and rest the pointer on the table",
     [
-      ["nothing is drawn on the table for it: no underline", marks.waves === 0, `${marks.waves} underlined pieces`],
-      ["a popup names the table (2 columns, 2 rows) and offers to edit it", !!tip && /Table: 2 columns × 2 rows/.test(tip[4]) && /Edit Table/.test(tip[4]), tip ? tip[4].slice(0, 300) : "no popup"],
+      ["above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)", !!seen && seen.above, JSON.stringify(seen)],
+      ["nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems", quiet.waves === 0 && quiet.tips.length === 0 && !/\d/.test(quiet.widget), JSON.stringify(quiet)],
     ],
-    "table-edit-popup",
+    "table-edit-lens",
   );
-  // Into the popup, a few pixels at a time, as a hand does; then its link.
-  if (tip) {
-    const target = [Math.min(tip[2] - 20, Math.max(tip[0] + 20, at[0])), tip[1] < at[2] ? tip[3] - 14 : tip[1] + 14];
-    for (let i = 1; i <= 8; i++) {
-      await s.hover(Math.round(at[0] + ((target[0] - at[0]) * i) / 8), Math.round(at[1] + ((target[1] - at[1]) * i) / 8));
-      await sleep(60);
-    }
-    await sleep(500);
-  }
-  const links = await s.run("return [...document.querySelectorAll('.cm-tooltip button')].map((b) => b.innerText.trim());");
-  await s.clickText(links.some((l) => /^Edit Table/.test(l)) ? "Edit Table…" : "More actions…", ".cm-tooltip *").catch(() => {});
-  await sleep(1200);
-  const offered = await s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => !e.closest('.cm-tooltip-hover')).map((e) => (e.innerText || '').trim()).filter(Boolean);");
-  await step(
-    s,
-    "move the pointer into the popup and press its link **More actions…**",
-    [["the list that opens offers *Edit Table…*", links.some((l) => /^More actions/.test(l)) && offered.some((o) => /^Edit Table…/.test(o)), JSON.stringify(links) + " → " + JSON.stringify(offered)]],
-    "table-edit-actions",
-  );
-  if (offered.some((o) => /Edit Table/.test(o))) await s.clickText("Edit Table…", "[role=menuitem], [role=option]").catch(() => {});
+  if (seen) await s.clickAt(seen.at[0], seen.at[1]);
   const chosen = Date.now();
   await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
   const waited = Date.now() - chosen;
@@ -955,9 +937,9 @@ async function tableEdit(s) {
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
-    "choose **Edit Table…** in the list",
+    "click **Edit Table**",
     [
-      [`the dialog is there within 3 s of choosing it (took ${waited} ms)`, waited < 3000, `${waited} ms`],
+      [`one click: the dialog is there within 3 s (took ${waited} ms)`, waited < 3000, `${waited} ms`],
       ["the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows", JSON.stringify(opened.header) === JSON.stringify(["name", "words"]) && JSON.stringify(opened.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Hi"]]), JSON.stringify(opened)],
       ["it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row", /greetings\.spec/.test(opened.top ?? "") && /line 3/.test(opened.top ?? "") && /2 columns × 2 rows/.test(opened.size ?? "") && JSON.stringify(opened.handles) === "[2,2,2]", JSON.stringify([opened.top, opened.size, opened.handles])],
     ],

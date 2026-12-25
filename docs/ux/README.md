@@ -684,8 +684,8 @@ Người dùng yêu cầu: "thêm chức năng có thể edit table markdown khi
 
 | Bước | Người dùng làm | Thấy gì |
 | --- | --- | --- |
-| 1 | Rê chuột lên bảng. | Tooltip: "Table: 2 columns × 2 rows. To edit it as a grid: More actions… › Edit Table…", có nút **More actions…**. |
-| 2 | Bấm **More actions…**, rồi **Edit Table…** trong danh sách. | Hộp thoại *Edit Table*: tên file, dòng của bảng, kích thước ("2 columns × 2 rows"); lưới chiếm hết chiều rộng, hàng tên cột (đậm, nền khác) rồi các hàng dữ liệu có số thứ tự. |
+| 1 | Nhìn bảng. | Ngay phía trên bảng có dòng **Edit Table** (như *Debug  Run* phía trên scenario), luôn hiện, không cần rê chuột. |
+| 2 | Bấm **Edit Table**. | Hộp thoại *Edit Table*: tên file, dòng của bảng, kích thước ("2 columns × 2 rows"); lưới chiếm hết chiều rộng, hàng tên cột (đậm, nền khác) rồi các hàng dữ liệu có số thứ tự. |
 | 3 | Bấm vào ô và gõ. Tab sang ô kế, Enter xuống ô dưới; ở ô cuối cả hai tạo hàng mới. | Ô đang gõ có viền màu nhấn; hàng và cột của nó được tô nhạt. Chân hộp thoại: "Changes not written to the file yet". |
 | 4 | Thêm hàng: **+ Add row** ngay dưới lưới. Thêm cột: **+** ngay bên phải cột cuối. | Hàng/cột mới hiện đúng chỗ vừa bấm; con trỏ vào tên cột mới. |
 | 5 | Việc của MỘT hàng: bấm tay nắm **⋮** ở số của hàng đó. Việc của MỘT cột: bấm **⋮** trong ô tên cột đó. Hoặc chuột phải vào một ô (menu của cả hàng lẫn cột của ô). | Menu: Insert above/below, Duplicate, Move up/down, Delete row — Insert left/right, Move left/right, Delete column. Mục không dùng được thì mờ; mục xoá màu đỏ, nằm cuối. |
@@ -698,10 +698,8 @@ Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; 
 
 **Giới hạn của IDE và lựa chọn.**
 
-- Tooltip của plugin chỉ là Markdown; link trong đó chỉ mở file hoặc trang web, không chạy được lệnh. Cách duy nhất để tooltip có nút bấm là gắn một ghi chú mức *hint* vào bảng: IDE không vẽ gì lên văn bản cho hint, và tooltip của nó có nút **More actions…** mở danh sách hành động, trong đó có *Edit Table…*. Vì vậy cần hai lần bấm, không phải một.
-- Hệ quả của ghi chú hint: mỗi bảng thành một dòng "info" trong tool window Problems (tab File). Dấu ✓ ở góc editor không đổi.
-- Tooltip hiện ở dòng đầu của bảng và che các hàng bên dưới trong lúc nó mở.
-- Hành động của editor không được mở hộp thoại trực tiếp ("can only ask the user from a command or event"); plugin mở nó ở sự kiện kế tiếp mà nó tự xin. Đo trong cửa sổ thật: 357 ms từ lúc chọn đến lúc hộp thoại hiện.
+- **Vì sao không phải tooltip.** Yêu cầu đầu là "hover vào table sẽ hiện tooltip cho phép mở cửa sổ edit". Tooltip của plugin chỉ là Markdown, link trong đó chỉ mở file hoặc trang web. Tooltip có nút là tooltip của một *ghi chú* (diagnostic), do IDE tự dựng: nó luôn có link **More actions…**, và chỉ thêm link của chính hành động khi ghi chú từ mức *weak warning* trở lên. Bản đầu dùng mức *hint*: tooltip chỉ có More actions… (hai lần bấm), câu chữ dài, mỗi bảng thành một dòng "info" trong Problems — người dùng: "quá rườm rà, tại sao phải thêm more". Thử mức *weak warning* trong cửa sổ thật: có link **Edit Table…** trực tiếp, nhưng mỗi bảng bị đếm là một cảnh báo (dấu ✓ của file thành "⚠ 1"), bảng bị gạch chấm, có vạch trên thanh cuộn. Người dùng chọn dòng **Edit Table** phía trên bảng (code lens): một lần bấm, thấy ngay không cần rê chuột, không ghi gì vào Problems, file giữ dấu ✓. Không còn tooltip nào trên bảng.
+- Hành động của editor không được mở hộp thoại trực tiếp ("can only ask the user from a command or event"); plugin mở nó ở sự kiện kế tiếp mà nó tự xin. (Áp dụng cho lối Alt+Enter.) Đo trong cửa sổ thật: 357 ms từ lúc chọn đến lúc hộp thoại hiện.
 - Một ô không chứa được `|` hay xuống dòng; tên cột không được trống hay trùng. Lưới tối đa 50 cột, 2.000 hàng.
 - File đổi trong lúc hộp thoại mở (bảng không còn như lúc mở): Apply từ chối và nói lý do, không ghi đè.
 - Nút ✕ của khung hộp thoại là của IDE: nó đóng mà trang không hỏi lại được.
@@ -723,4 +721,4 @@ Lối vào khác: Alt+Enter khi con trỏ ở trong bảng › *Edit Table…*; 
 - *Nhìn là hiểu?* Lưới giống bảng tính; ⋮ trên cột luôn thấy (mờ), trên hàng hiện khi rê chuột hoặc con trỏ ở hàng đó; + có viền nét đứt ở hai mép.
 - *Ít thao tác?* Sửa ô: 1 bấm + gõ. Thêm hàng: Tab/Enter ở ô cuối, hoặc 1 bấm. Thêm cột cuối: 1 bấm. Chèn/chuyển/xoá: 2 bấm (⋮ rồi mục), hoặc Alt+mũi tên để chuyển.
 - *Rõ bước?* Trạng thái ở chân trái, lối ra ở chân phải, nút chính cuối cùng; lỗi nói phải làm gì ("Column 3 needs a name.").
-- *Còn yếu:* tay nắm ⋮ của hàng không thấy khi chưa rê chuột tới (đổi lại lưới bớt rối); chưa kéo-thả để đổi thứ tự; chưa chọn nhiều ô; nút ✕ của khung không hỏi lại; từ tooltip vẫn cần hai lần bấm để mở hộp thoại.
+- *Còn yếu:* tay nắm ⋮ của hàng không thấy khi chưa rê chuột tới (đổi lại lưới bớt rối); chưa kéo-thả để đổi thứ tự; chưa chọn nhiều ô; nút ✕ của khung không hỏi lại; dòng **Edit Table** chiếm một dòng phía trên mỗi bảng.

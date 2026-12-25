@@ -223,13 +223,7 @@ async fn a_scenario_with_its_own_data_table_is_one_test_for_each_row() {
 
     // The editor: the parameters of the steps are the columns of the scenario's table.
     let problems = ide.plugins.provide_diagnostics(&ide.doc(rel), &ide_core::CancellationToken::new());
-    // (The note on the table that carries Edit Table… is no problem.)
-    let messages: Vec<String> = problems
-        .iter()
-        .flat_map(|(_, list)| list.iter())
-        .map(|d| d.message.clone())
-        .filter(|m| !m.starts_with("Table: "))
-        .collect();
+    let messages: Vec<String> = problems.iter().flat_map(|(_, list)| list.iter()).map(|d| d.message.clone()).collect();
     assert!(messages.is_empty(), "{messages:?}");
     let column = ide.plugins.provide_definition(&ide.doc(rel), ide_core::Pos::new(10, 15));
     assert_eq!(column.len(), 1, "{column:?}");
