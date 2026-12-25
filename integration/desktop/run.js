@@ -1757,6 +1757,12 @@ async function zoomed(s) {
     await until("the preview", () => onScreen(s, pane("preview-panel")), 15000);
     await sleep(2500);
   };
+  // Its own start, in the project every picture before was taken in: the scene does not
+  // depend on the window the scene before left.
+  await s.end();
+  s = await launch();
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
   await open();
   const plain = await measure();
   await step(s, "open a specification and its preview at 100 %", [["the page is as large as its frame", Math.abs(plain.page[0] - plain.frame[0]) <= 2 && Math.abs(plain.page[1] - plain.frame[1]) <= 2, JSON.stringify(plain)]], "zoom-100");
