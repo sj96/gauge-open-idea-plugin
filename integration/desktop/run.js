@@ -936,6 +936,12 @@ async function tableEdit(s) {
   await s.clickText(links.some((l) => /^Edit Table/.test(l)) ? "Edit Table…" : "More actions…", ".cm-tooltip *").catch(() => {});
   await sleep(1200);
   const offered = await s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => !e.closest('.cm-tooltip-hover')).map((e) => (e.innerText || '').trim()).filter(Boolean);");
+  await step(
+    s,
+    "move the pointer into the popup and press its link **More actions…**",
+    [["the list that opens offers *Edit Table…*", links.some((l) => /^More actions/.test(l)) && offered.some((o) => /^Edit Table…/.test(o)), JSON.stringify(links) + " → " + JSON.stringify(offered)]],
+    "table-edit-actions",
+  );
   if (offered.some((o) => /Edit Table/.test(o))) await s.clickText("Edit Table…", "[role=menuitem], [role=option]").catch(() => {});
   const chosen = Date.now();
   await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
@@ -949,9 +955,8 @@ async function tableEdit(s) {
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
-    "move the pointer into the popup and press its link to edit the table",
+    "choose **Edit Table…** in the list",
     [
-      ["the popup has the link *More actions…*, whose list offers *Edit Table…*", links.some((l) => /^More actions/.test(l)) && offered.some((o) => /^Edit Table…/.test(o)), JSON.stringify(links) + " → " + JSON.stringify(offered)],
       [`the dialog is there within 3 s of choosing it (took ${waited} ms)`, waited < 3000, `${waited} ms`],
       ["the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows", JSON.stringify(opened.header) === JSON.stringify(["name", "words"]) && JSON.stringify(opened.rows) === JSON.stringify([["amy", "Hello, amy"], ["bo", "Hi"]]), JSON.stringify(opened)],
       ["it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row", /greetings\.spec/.test(opened.top ?? "") && /line 3/.test(opened.top ?? "") && /2 columns × 2 rows/.test(opened.size ?? "") && JSON.stringify(opened.handles) === "[2,2,2]", JSON.stringify([opened.top, opened.size, opened.handles])],
@@ -1015,12 +1020,35 @@ async function tableEdit(s) {
     ],
     "table-edit-applied",
   );
-  // The same from the editor's menu, and left with Cancel.
+  // The ways in from the keyboard: Alt+Enter with the caret in the table, and Find Action.
   const cell = await place("Xin chào");
+  await s.clickAt(cell[0], cell[1]);
+  await sleep(400);
+  await s.chord(KEY.alt, KEY.enter);
+  await sleep(1200);
+  const listed = () => s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').trim().split('\\n')[0]).filter(Boolean);");
+  const quick = await listed();
+  await step(s, "put the caret in the table and press **Alt+Enter**", [["the list of the caret offers *Edit Table…*", quick.some((o) => /^Edit Table…/.test(o)), JSON.stringify(quick)]], "table-edit-alt-enter");
+  await s.keys(KEY.escape);
+  await sleep(400);
+  await s.chord(KEY.control, KEY.shift, "a");
+  await sleep(1000);
+  await s.keys("Edit Table");
+  await sleep(1500);
+  const found = await s.run("return [...document.querySelectorAll('[role=option], [role=menuitem], [role=listbox] *, [cmdk-item]')].filter((e) => e.children.length < 6 && e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').trim()).filter((t) => /Edit Table/.test(t)).slice(0, 4);");
+  await step(s, "press **Ctrl+Shift+A** (Find Action) and type `Edit Table`", [["Find Action lists *Gauge: Edit Table…*", found.some((o) => /Gauge: Edit Table…/.test(o)), JSON.stringify(found)]], "table-edit-find-action");
+  await s.keys(KEY.escape);
+  await sleep(300);
+  await s.keys(KEY.escape);
+  await sleep(400);
+  // The same from the editor's menu, and left with Cancel.
   await s.clickAt(cell[0], cell[1], { button: 2 });
   await s.wait("[role=menu]", "Gauge", 10000);
   await s.clickText("Gauge", "[role=menuitem]");
   await s.wait("body", "Edit Table…", 10000);
+  await sleep(300);
+  const inMenu = await listed();
+  await step(s, "right-click in the table and open **Gauge**", [["the menu of the editor has *Edit Table…* under **Gauge**", inMenu.some((o) => /Edit Table…$/.test(o)), JSON.stringify(inMenu)]], "table-edit-menu");
   const item = await s.run("const m = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Edit Table…$/.test(e.innerText.trim())); if (!m) return null; const r = m.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
   if (item) await s.clickAt(item[0], item[1]);
   await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
@@ -1036,7 +1064,7 @@ async function tableEdit(s) {
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
-    "right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel**",
+    "choose **Edit Table…**; type in a cell, then press **Cancel**",
     [
       ["the dialog opens on the table as it is now (3 columns, 3 rows)", (again.header ?? []).length === 3 && (again.rows ?? []).length === 3, JSON.stringify(again)],
       ["what was typed is not thrown away without a question: the dialog stays and asks", /Discard the changes/.test(again.asked?.ask ?? "") && (await count(s, "iframe[src*='web/table']")) === 1, JSON.stringify(again.asked?.ask)],
