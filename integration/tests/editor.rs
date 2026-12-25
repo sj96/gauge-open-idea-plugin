@@ -123,8 +123,10 @@ async fn problems_are_reported_like_gauge_validate() {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
     let list = found[0][1].as_array().unwrap();
+    // (The note on a table that carries Edit Table… is a hint, not a problem.)
     let summary: Vec<(String, String, u64)> = list
         .iter()
+        .filter(|d| d["severity"] != "hint")
         .map(|d| {
             (
                 d["severity"].as_str().unwrap().to_owned(),
