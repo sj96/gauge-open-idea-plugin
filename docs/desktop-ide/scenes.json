@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 402, 205, 108; of which the IDE took 335, 187, 85 to hand the change over and the plugin 19, 12, 10 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 447, 301, 296; of which the IDE took 413, 267, 265 to hand the change over and the plugin 24, 9, 10 to show it"
    }
   ]
  },
@@ -477,24 +477,40 @@
   "title": "D26 Edit Table: a table as a grid",
   "pictures": [
    {
-    "file": "92-table-edit-popup.png",
-    "did": "open `greetings.spec`, whose data table has 2 columns and 2 rows; rest the pointer on the cell `Hello, amy`"
+    "file": "92-table-edit-lens.png",
+    "did": "open `greetings.spec`, whose data table has 2 columns and 2 rows, and rest the pointer on the table"
    },
    {
     "file": "93-table-edit-dialog.png",
-    "did": "move the pointer into the popup and press its link to edit the table"
+    "did": "click **Edit Table**"
    },
    {
     "file": "94-table-edit-grid.png",
-    "did": "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); press **Column › Insert right** and name the new column `lang`; type `vi` in its last row"
+    "did": "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); open the handle **⋮** of the column `words`, choose **Insert column right** and name the new column `lang`; type `vi` in its last row; delete row 1 from its handle, then press **Undo**"
    },
    {
     "file": "95-table-edit-applied.png",
     "did": "press **Apply**"
    },
    {
-    "file": "96-table-edit-cancel.png",
-    "did": "right-click in the table › **Gauge** › **Edit Table…**; type in a cell, then press **Cancel**"
+    "file": "96-table-edit-alt-enter.png",
+    "did": "put the caret in the table and press **Alt+Enter**"
+   },
+   {
+    "file": "97-table-edit-find-action.png",
+    "did": "press **Ctrl+Shift+A** (Find Action) and type `Edit Table`"
+   },
+   {
+    "file": "98-table-edit-menu.png",
+    "did": "right-click in the table and open **Gauge**"
+   },
+   {
+    "file": "99-table-edit-cancel.png",
+    "did": "choose **Edit Table…**; type in a cell, then press **Cancel**"
+   },
+   {
+    "file": "100-table-edit-discard.png",
+    "did": "press **Discard**"
    }
   ]
  },
@@ -502,15 +518,15 @@
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "97-zoom-100.png",
+    "file": "101-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "98-zoom-110.png",
+    "file": "102-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "99-zoom-changed.png",
+    "file": "103-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -519,27 +535,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "100-huge-project.png",
+    "file": "104-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "101-huge-project-folder.png",
+    "file": "105-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "102-huge-project-spec.png",
+    "file": "106-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "103-huge-project-file.png",
+    "file": "107-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "104-huge-project-map.png",
+    "file": "108-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "105-huge-project-again.png",
+    "file": "109-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -548,27 +564,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "106-mid-project.png",
+    "file": "110-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "107-mid-project-folder.png",
+    "file": "111-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "108-mid-project-spec.png",
+    "file": "112-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "109-mid-project-file.png",
+    "file": "113-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "110-mid-project-map.png",
+    "file": "114-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "111-mid-project-again.png",
+    "file": "115-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
