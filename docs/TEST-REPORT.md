@@ -2,52 +2,33 @@
 
 **✅ All passed** — 694/694 checks in 5 suites.
 
-Plugin 0.9.3 · commit `7f8c077` + 88 uncommitted file(s) · 2026-12-25 22:48 UTC
+Plugin 0.9.3 · commit `8e9e9a8` + 34 uncommitted file(s) · 2026-12-26 11:32 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 176 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 510s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 281 | 0 | 1418s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 184 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 579s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 281 | 0 | 1430s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 184 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `7270123` (plugin 0.9.3). Source changed: 18 files changed, 1212 insertions(+), 80 deletions(-).
+Compared with commit `7f8c077` (plugin 0.9.3). Source changed: 7 files changed, 88 insertions(+), 35 deletions(-).
 
-**➕ New tests (25)**
+**➕ New tests (4)**
 
-- Unit tests — Names what is wrong with a csv grid
-- Unit tests — Reads a csv file as a grid
-- Unit tests — Writes a grid as a csv file gauge reads back
-- Unit tests — The csv file of a step is edited as a grid
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 770 ms)
+- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 198 ms)
+- Desktop: the plugin in OpenIDEA's window — above the first step one line of words to click, each naming what it opens: the files by name, the table by its step
+- Desktop: the plugin in OpenIDEA's window — the step is not an error any more, without a key pressed in the specification; the words above read *Edit members.csv* and its line the size
+
+**➖ Tests removed (4)**
+
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 783 ms)
 - Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 185 ms)
-- Desktop: the plugin in OpenIDEA's window — after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*
-- Desktop: the plugin in OpenIDEA's window — in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step
 - Desktop: the plugin in OpenIDEA's window — no line is put above the steps (the IDE would draw them all above the first step)
-- Desktop: the plugin in OpenIDEA's window — the two steps Gauge would refuse are marked as errors, the two others are not
-- Desktop: the plugin in OpenIDEA's window — the popup has Gauge's sentence and where the file was looked for
-- Desktop: the plugin in OpenIDEA's window — the popup says which row of the file does not fit
-- Desktop: the plugin in OpenIDEA's window — one click opens the file as a grid: the dialog names the file and says it is a CSV file
-- Desktop: the plugin in OpenIDEA's window — the grid holds what was typed
-- Desktop: the plugin in OpenIDEA's window — the file is written as Gauge reads it: a value with a comma is quoted
-- Desktop: the plugin in OpenIDEA's window — the text after the step says the new size
-- Desktop: the plugin in OpenIDEA's window — the first thing offered is *Create members.csv…*
-- Desktop: the plugin in OpenIDEA's window — the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*
-- Desktop: the plugin in OpenIDEA's window — the button is off until the column has a name, and on after
-- Desktop: the plugin in OpenIDEA's window — the file is there with what was typed
 - Desktop: the plugin in OpenIDEA's window — the step is not an error any more, without a key pressed in the specification; its button reads *Edit Table: members.csv* and its line the size
-- Desktop: the plugin in OpenIDEA's window — the dialog says why Gauge does not read the file, and shows the missing value as an empty cell
-- Desktop: the plugin in OpenIDEA's window — the file fits now, no step of the specification is an error, and the line does not warn any more
-- Desktop: the plugin in OpenIDEA's window — the text file opens in an editor
-- Pages: preview and mind map — Preview của cửa sổ này giữ nguyên `login.spec`
-
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 812 ms)
-- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 179 ms)
 
 ## Unit tests
 
@@ -85,50 +66,50 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
 - ✅ The ide installs the package and lists it without warnings
+- ✅ The installed package holds every file the manifest points to
 - ✅ Every contribution of the manifest is registered
 
 **2 Editor**
 
-- ✅ Format lays a specification out like gauge format
-- ✅ Completion offers steps concepts and columns
-- ✅ Files open in the plugins languages
 - ✅ Code is coloured with kinds the default schemes colour
-- ✅ Run buttons lenses and quick fixes
+- ✅ Format lays a specification out like gauge format
+- ✅ Files open in the plugins languages
+- ✅ Completion offers steps concepts and columns
 - ✅ Hover definition markers and links
-- ✅ Structure and folds
 - ✅ Problems are reported like gauge validate
+- ✅ Structure and folds
+- ✅ Run buttons lenses and quick fixes
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The gauge tree lists specifications and scenarios
-- ✅ The preview page gets the specification with its data
 - ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ Commands reveal the tool windows
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
+- ✅ The gutter button runs the scenario under it
 - ✅ Run anything suggests and runs gauge lines
+- ✅ The ide lists the run configurations of the project
 - ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
-- ✅ The gutter button runs the scenario under it
-- ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
-- ✅ A saved specification updates the tree and the pages
-- ✅ The plugin stays within the ides limits
 - ✅ Ai agents read the project over mcp
 - ✅ The preview tool window follows the focused editor
+- ✅ A saved specification updates the tree and the pages
+- ✅ The plugin stays within the ides limits
 
 **gauge**
 
-- ✅ A row chosen in the preview is the only row gauge runs
 - ✅ A scenario with its own data table is one test for each row
+- ✅ A row chosen in the preview is the only row gauge runs
 - ✅ The test tree of a real run agrees with gauges reports
 - ✅ One scenario run from the gutter is the only one gauge runs
 
@@ -142,10 +123,10 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **maven**
 
-- ✅ A gradle project gets the same from gradle
 - ✅ Steps of a maven dependency are known from gauges runner
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
+- ✅ A gradle project gets the same from gradle
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -642,7 +623,7 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 462, 209, 273; of which the IDE took 417, 194, 257 to hand the change over and the plugin 22, 11, 11 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 549, 228, 262; of which the IDE took 456, 202, 249 to hand the change over and the plugin 19, 12, 8 to show it
 
 ![D17 The preview follows the typing](desktop-ide/68-preview-follows-typing.png)
 
@@ -700,7 +681,7 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 783 ms)
+- ✅ within 3 s of the key (took 770 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -808,7 +789,7 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 - ✅ above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)
 - ✅ nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems
-- ✅ one click: the dialog is there within 3 s (took 185 ms)
+- ✅ one click: the dialog is there within 3 s (took 198 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 - ✅ Tab from the last cell goes on in a new row
@@ -865,7 +846,7 @@ press **Discard**
 
 - ✅ after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*
 - ✅ in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step
-- ✅ no line is put above the steps (the IDE would draw them all above the first step)
+- ✅ above the first step one line of words to click, each naming what it opens: the files by name, the table by its step
 - ✅ the two steps Gauge would refuse are marked as errors, the two others are not
 - ✅ the popup has Gauge's sentence and where the file was looked for
 - ✅ the popup says which row of the file does not fit
@@ -877,7 +858,7 @@ press **Discard**
 - ✅ the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*
 - ✅ the button is off until the column has a name, and on after
 - ✅ the file is there with what was typed
-- ✅ the step is not an error any more, without a key pressed in the specification; its button reads *Edit Table: members.csv* and its line the size
+- ✅ the step is not an error any more, without a key pressed in the specification; the words above read *Edit members.csv* and its line the size
 - ✅ the dialog says why Gauge does not read the file, and shows the missing value as an empty cell
 - ✅ the file fits now, no step of the specification is an error, and the line does not warn any more
 - ✅ the text file opens in an editor
@@ -894,7 +875,7 @@ rest the pointer on `<table:uneven.csv>`
 
 ![D27 Special parameters: the file a step takes](desktop-ide/103-data-uneven.png)
 
-click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row
+click **Edit users.csv** above the steps; change `Hi` to `Good morning, bo`, press **Tab** and type a third row
 
 ![D27 Special parameters: the file a step takes](desktop-ide/104-data-grid.png)
 
@@ -906,7 +887,7 @@ put the caret in `<table:members.csv>`, which is marked as an error, and press *
 
 ![D27 Special parameters: the file a step takes](desktop-ide/106-data-alt-enter.png)
 
-click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`
+click **Create members.csv** above the steps; name the column `name`, press **+ Add row** and type `dung`
 
 ![D27 Special parameters: the file a step takes](desktop-ide/107-data-create.png)
 
@@ -914,11 +895,11 @@ press **Create file**
 
 ![D27 Special parameters: the file a step takes](desktop-ide/108-data-created.png)
 
-click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2
+click the table button in the gutter of the fourth step (tooltip **Edit Table: uneven.csv**), the other way in; type `Hi` in the empty cell of row 2
 
 ![D27 Special parameters: the file a step takes](desktop-ide/109-data-refused.png)
 
-press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)
+press **Apply**, then click **Open mail.txt** above the steps
 
 ![D27 Special parameters: the file a step takes](desktop-ide/110-data-mended.png)
 

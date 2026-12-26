@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 462, 209, 273; of which the IDE took 417, 194, 257 to hand the change over and the plugin 22, 11, 11 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 549, 228, 262; of which the IDE took 456, 202, 249 to hand the change over and the plugin 19, 12, 8 to show it"
    }
   ]
  },
@@ -531,7 +531,7 @@
    },
    {
     "file": "104-data-grid.png",
-    "did": "click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row"
+    "did": "click **Edit users.csv** above the steps; change `Hi` to `Good morning, bo`, press **Tab** and type a third row"
    },
    {
     "file": "105-data-applied.png",
@@ -543,7 +543,7 @@
    },
    {
     "file": "107-data-create.png",
-    "did": "click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`"
+    "did": "click **Create members.csv** above the steps; name the column `name`, press **+ Add row** and type `dung`"
    },
    {
     "file": "108-data-created.png",
@@ -551,11 +551,11 @@
    },
    {
     "file": "109-data-refused.png",
-    "did": "click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2"
+    "did": "click the table button in the gutter of the fourth step (tooltip **Edit Table: uneven.csv**), the other way in; type `Hi` in the empty cell of row 2"
    },
    {
     "file": "110-data-mended.png",
-    "did": "press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)"
+    "did": "press **Apply**, then click **Open mail.txt** above the steps"
    }
   ]
  },

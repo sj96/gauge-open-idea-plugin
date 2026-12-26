@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**281/281 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-25.
+**281/281 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-26.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -582,7 +582,7 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 462, 209, 273; of which the IDE took 417, 194, 257 to hand the change over and the plugin 22, 11, 11 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 549, 228, 262; of which the IDE took 456, 202, 249 to hand the change over and the plugin 19, 12, 8 to show it**
 
 - ✅ every word reaches the preview
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
@@ -658,7 +658,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 783 ms)
+- ✅ within 3 s of the key (took 770 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](76-reformat-not-chosen.png)
@@ -789,7 +789,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **click **Edit Table****
 
-- ✅ one click: the dialog is there within 3 s (took 185 ms)
+- ✅ one click: the dialog is there within 3 s (took 198 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 
@@ -851,7 +851,7 @@ A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The
 
 - ✅ after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*
 - ✅ in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step
-- ✅ no line is put above the steps (the IDE would draw them all above the first step)
+- ✅ above the first step one line of words to click, each naming what it opens: the files by name, the table by its step
 - ✅ the two steps Gauge would refuse are marked as errors, the two others are not
 
 ![Special parameters: the file a step takes](101-data-lines.png)
@@ -868,7 +868,7 @@ A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The
 
 ![Special parameters: the file a step takes](103-data-uneven.png)
 
-**click the table button in the gutter of the first step (**Edit Table: users.csv**); change `Hi` to `Good morning, bo`, press **Tab** and type a third row**
+**click **Edit users.csv** above the steps; change `Hi` to `Good morning, bo`, press **Tab** and type a third row**
 
 - ✅ one click opens the file as a grid: the dialog names the file and says it is a CSV file
 - ✅ the grid holds what was typed
@@ -888,7 +888,7 @@ A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The
 
 ![Special parameters: the file a step takes](106-data-alt-enter.png)
 
-**click the button in the gutter of the third step (**Create members.csv**); name the column `name`, press **+ Add row** and type `dung`**
+**click **Create members.csv** above the steps; name the column `name`, press **+ Add row** and type `dung`**
 
 - ✅ the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*
 - ✅ the button is off until the column has a name, and on after
@@ -898,17 +898,17 @@ A step takes its data from a file: `<table:users.csv>` or `<file:mail.txt>`. The
 **press **Create file****
 
 - ✅ the file is there with what was typed
-- ✅ the step is not an error any more, without a key pressed in the specification; its button reads *Edit Table: members.csv* and its line the size
+- ✅ the step is not an error any more, without a key pressed in the specification; the words above read *Edit members.csv* and its line the size
 
 ![Special parameters: the file a step takes](108-data-created.png)
 
-**click the button in the gutter of the fourth step (**Edit Table: uneven.csv**); type `Hi` in the empty cell of row 2**
+**click the table button in the gutter of the fourth step (tooltip **Edit Table: uneven.csv**), the other way in; type `Hi` in the empty cell of row 2**
 
 - ✅ the dialog says why Gauge does not read the file, and shows the missing value as an empty cell
 
 ![Special parameters: the file a step takes](109-data-refused.png)
 
-**press **Apply**, then click the button in the gutter of the second step (**Open mail.txt**)**
+**press **Apply**, then click **Open mail.txt** above the steps**
 
 - ✅ the file fits now, no step of the specification is an error, and the line does not warn any more
 - ✅ the text file opens in an editor
