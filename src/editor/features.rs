@@ -564,15 +564,41 @@ pub fn gutter(ctx: &Ctx) -> Vec<GutterAction> {
 
 pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
     let mut out = Vec::new();
-    // Above every table, the way to edit it as a grid: seen without the pointer, one click.
-    // (Where the IDE leaves the line: it moves a lens above the lines of a `*` list, as above
-    // the lines of a comment, so the table of a step has the button in the gutter alone.)
-    for grid in super::table::all(&ctx.doc).into_iter().filter(|grid| lens_stays(ctx, grid.start)) {
+    // The way to a table or to the file of a step, as words to click: seen without the
+    // pointer, one click. The IDE draws a lens above the lines of a `*` list that end just
+    // above its line (as above the comment of a declaration), so what belongs to a step is
+    // drawn above the first step of the scenario: each then says what it is about, the
+    // file by its name and the table by its step. (The button in the gutter marks the line.)
+    let steps = ctx.doc.steps();
+    for grid in super::table::all(&ctx.doc) {
+        let title = match steps.iter().find(|s| s.line < grid.start && s.end_line >= grid.start) {
+            Some(step) if !lens_stays(ctx, grid.start) => {
+                let said = step.text.display();
+                let said = said.trim_end_matches("<table>").trim();
+                let short: String = said.chars().take(32).collect();
+                let more = if short.len() < said.len() { "…" } else { "" };
+                format!("{} “{short}{more}”", tr("Edit table of", "Sửa bảng của"))
+            }
+            _ => tr("Edit Table", "Sửa bảng").to_owned(),
+        };
         out.push(CodeLens {
             range: ctx.lines(grid.start, grid.start),
-            title: tr("Edit Table", "Sửa bảng").to_owned(),
+            title,
             command: EDIT_TABLE.to_owned(),
             argument: Some(place_argument(&ctx.path, grid.start)),
+        });
+    }
+    for mark in data_marks(ctx) {
+        let (verb, command) = match (mark.table, mark.about.is_some()) {
+            (true, true) => (tr("Edit", "Sửa"), EDIT_TABLE),
+            (false, true) => (tr("Open", "Mở"), OPEN_DATA),
+            (table, false) => (tr("Create", "Tạo"), if table { EDIT_TABLE } else { OPEN_DATA }),
+        };
+        out.push(CodeLens {
+            range: ctx.lines(mark.line, mark.line),
+            title: format!("{verb} {}", mark.name),
+            command: command.to_owned(),
+            argument: Some(serde_json::json!({ "path": ctx.path, "line": mark.line, "data": mark.path }).to_string()),
         });
     }
     if ctx.gauge.is_none() {

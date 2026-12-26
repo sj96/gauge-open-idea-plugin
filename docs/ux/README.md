@@ -737,7 +737,7 @@ Người dùng yêu cầu: "lập phương án hỗ trợ cho special parameters
 | --- | --- | --- |
 | 1 | Mở spec. | Sau mỗi step có file: chữ mờ ghi file chứa gì (`2 columns × 2 rows`, `2 lines`, `file not found`, `… · Gauge cannot read it`). Ở lề trái của dòng đó: nút bảng (CSV) hoặc nút văn bản. |
 | 2 | Rê chuột vào tham số bị gạch đỏ. | Câu của Gauge kèm lý do: file được tìm ở đâu (đường dẫn đầy đủ), hoặc "row 2 has 1 value for 2 columns". |
-| 3 | Bấm nút ở lề (tooltip *Edit Table: users.csv*). | Hộp thoại Edit Table mở file CSV dạng lưới, ghi rõ "CSV file" và đường dẫn. Sửa như bảng thường; dấu `\|` là ký tự thường. |
+| 3 | Bấm **Edit users.csv** ở dòng chữ phía trên các step (hoặc nút ở lề, tooltip *Edit Table: users.csv*). | Hộp thoại Edit Table mở file CSV dạng lưới, ghi rõ "CSV file" và đường dẫn. Sửa như bảng thường; dấu `\|` là ký tự thường. |
 | 4 | **Apply**. | File được ghi theo `csv_delimiter`, giá trị có dấu phẩy được đặt trong nháy; chữ sau step đổi theo (`2 columns × 3 rows`). |
 | 5 | Ở step có file chưa tồn tại: bấm nút (tooltip *Create members.csv*) hoặc **Alt+Enter** › *Create members.csv…*. | Lưới trống, ghi chú "does not exist yet: Apply creates it", nút chính là **Create file** (tắt cho đến khi cột có tên). Tạo xong: gạch đỏ tự mất, không cần gõ gì vào spec. |
 | 6 | Ở step có CSV bị Gauge từ chối: bấm nút. | Hộp thoại nói vì sao Gauge không đọc được, ô thiếu hiện là ô trống; Apply ghi lại file đúng dạng. |
@@ -750,3 +750,5 @@ Người dùng yêu cầu: "lập phương án hỗ trợ cho special parameters
 - Sau khi tạo file, gạch đỏ vẫn còn cho đến khi gõ vào spec: sửa (plugin tự công bố lại lỗi khi file dữ liệu đổi).
 
 **Đánh giá lại từ góc nhìn người dùng.** Nhìn một lần biết step nhận gì; một lần bấm tới file; lỗi nói được phải làm gì và tự mất khi xong. Điểm còn yếu: nút ở lề nhỏ (phải biết rê chuột xem tooltip lần đầu); dòng có hai file chỉ có nút cho file đầu (file thứ hai qua Alt+Enter); file nằm ngoài dự án không xem/sửa được; giá trị CSV nhiều dòng chưa sửa được trong lưới; chưa có: tạo CSV từ gợi ý khi gõ, chuyển bảng ↔ CSV, tìm nơi dùng một file dữ liệu.
+
+**Điều chỉnh lần hai** (phản hồi: "vẫn còn khó hiểu với người dùng phổ thông", chỗ được chọn: nút nhỏ ở lề trái). Biểu tượng ở lề không có chữ: phải rê chuột mới biết để làm gì. Thêm chỗ bấm có chữ: **Edit users.csv**, **Open mail.txt**, **Create members.csv**, **Edit table of “Sign in each of”**. Vì IDE vẽ mọi lens của một dãy step lên trên step đầu tiên, các chữ này nằm thành một dòng ngay dưới tiêu đề scenario, và mỗi chữ tự nói nó mở gì (tên file, hoặc tên step có bảng). Nút ở lề được giữ để chỉ đúng dòng. Điểm còn yếu: chữ không nằm đúng dòng của step (giới hạn của IDE — muốn đúng dòng cần IDE đổi cách đặt lens với dòng bắt đầu bằng `*`); IDE xếp các chữ theo bảng chữ cái, không theo thứ tự step.

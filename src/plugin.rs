@@ -3176,9 +3176,24 @@ mod tests {
         host.add_file("specs/shop.spec", text);
         plugin.workspace = Workspace::default();
         let doc = document(file, text);
-        // In the gutter of each step a button to its file, and after the line what the
-        // file is. (Not a lens: the IDE draws the lenses of a list of steps above the first.)
-        assert!(!plugin.code_lenses(&doc).iter().any(|l| l.command != "run-at" && l.command != "debug-at"));
+        // Words to click for each file (the IDE draws them in one line above the first
+        // step, so each names its file), a button in the gutter of each step, and after
+        // the line what the file is.
+        let words: Vec<(String, String)> = plugin
+            .code_lenses(&doc)
+            .into_iter()
+            .filter(|l| l.command != "run-at" && l.command != "debug-at")
+            .map(|l| (l.title, l.command))
+            .collect();
+        let word = |title: &str, command: &str| (title.to_owned(), command.to_owned());
+        assert_eq!(
+            words,
+            [
+                word("Edit users.csv", "edit-table"),
+                word("Create mail.txt", "open-data"),
+                word("Create new.csv", "edit-table")
+            ]
+        );
         let buttons: Vec<(u32, String, String, String)> = plugin
             .gutter_actions(&doc)
             .into_iter()
@@ -3302,13 +3317,20 @@ mod tests {
             plugin.code_lenses(&doc).into_iter().filter(|l| l.command == "edit-table").collect();
         assert_eq!(lenses.len(), 1, "{lenses:?}");
         assert_eq!((lenses[0].title.as_str(), lenses[0].range.start.line), ("Edit Table", 2));
-        // Every table has the button in the gutter of its first line. The table of a step
-        // has no lens: the IDE draws a lens above the lines of a `*` list that end just
-        // above it, so it stood above the first step of the scenario, for every table of it.
+        // Every table has the button in the gutter of its first line. The lens of the table
+        // of a step says which step: the IDE draws a lens above the lines of a `*` list that
+        // end just above it, so it stands above the first step of the scenario, and two
+        // tables of a scenario both read "Edit Table" there.
         let under = "# Shop\n\n## Greets\n* Open \"home\" page\n* Greet each of\n   |name|\n   |-|\n   |amy|\n";
         host.add_file("specs/under.spec", under);
         let step_table = document("/project/specs/under.spec", under);
-        assert!(!plugin.code_lenses(&step_table).iter().any(|l| l.command == "edit-table"));
+        let named: Vec<String> = plugin
+            .code_lenses(&step_table)
+            .into_iter()
+            .filter(|l| l.command == "edit-table")
+            .map(|l| l.title)
+            .collect();
+        assert_eq!(named, ["Edit table of “Greet each of”"]);
         let button = |plugin: &mut Gauge, doc: &Document| -> Vec<(u32, String)> {
             let all = plugin.gutter_actions(doc);
             all.into_iter().filter(|a| a.command == "edit-table").map(|a| (a.line, a.tooltip)).collect()
