@@ -1,0 +1,513 @@
+[
+  {
+    "level": "L1",
+    "task": "sees at a glance which steps take a file and how to get to it",
+    "did": "opens greetings.spec and looks",
+    "saw": {
+      "words": [
+        "Create members.csv",
+        "Edit big.csv",
+        "Edit mid.csv",
+        "Edit multi.csv",
+        "Edit users.csv",
+        "Edit users.csv",
+        "Edit users.csv",
+        "Open mail.txt",
+        "Open mail.txt"
+      ],
+      "notes": [
+        [
+          "* Sign in as <table:users.csv>",
+          "2 columns × 2 rows"
+        ],
+        [
+          "* The greeting reads <file:mail.txt>",
+          "2 lines"
+        ],
+        [
+          "* Sign in as <table:members.csv>",
+          "file not found"
+        ],
+        [
+          "* Sign in as <table:big.csv>",
+          "6 columns × 3000 rows"
+        ],
+        [
+          "* Sign in as <table:mid.csv>",
+          "6 columns × 1500 rows"
+        ],
+        [
+          "* Sign in as <table:multi.csv>",
+          "2 columns × 1 row"
+        ],
+        [
+          "* Send <file:mail.txt> to <table:users.csv>",
+          "mail.txt: 2 lines   users.csv: 2 columns × 2 rows"
+        ],
+        [
+          "* Dispatch <table:users.csv> now",
+          "2 columns × 2 rows"
+        ]
+      ],
+      "errors": [
+        "* Sign in as <table:members.csv>"
+      ]
+    },
+    "ok": true,
+    "picture": "levels-first-look"
+  },
+  {
+    "level": "L1",
+    "task": "resting the pointer on a file parameter shows what is in the file",
+    "did": "rests the pointer on `users.csv` in the first step",
+    "saw": {
+      "text": "table — the rows of a CSV file\ndata/users.csv — 2 rows × 2 columns\nname\twords\namy\tHello, amy\nbo\tHi",
+      "links": []
+    },
+    "ok": true,
+    "picture": "levels-hover-data"
+  },
+  {
+    "level": "L1",
+    "task": "the error popup says in plain words what to do, and offers to do it",
+    "did": "rests the pointer on the red `<table:members.csv>`",
+    "saw": {
+      "text": "Dynamic parameter <table:members.csv> could not be resolved: File /tmp/gauge-desktop/levels-shop/data/members.csv doesn't exist\nsj96.gauge gauge.data\n\nCreate members.csv…\nAlt+Shift+Enter\n\nMore actions…\nAlt+Enter\ntable — the rows of a CSV file\n⚠ File /tmp/gauge-desktop/levels-shop/data/members.csv doesn't exist.",
+      "links": [
+        "Create members.csv…\nAlt+Shift+Enter",
+        "More actions…\nAlt+Enter"
+      ]
+    },
+    "ok": true,
+    "picture": "levels-hover-error"
+  },
+  {
+    "level": "L1",
+    "task": "closing the dialog with its ✕ after a change asks before the change is lost",
+    "did": "clicks **Edit users.csv**, changes a cell, then clicks the ✕ at the top right of the dialog",
+    "saw": {
+      "openedIn": 287,
+      "closeButtonFound": true,
+      "dialogStillOpen": false,
+      "asked": false,
+      "file": "name,words\namy,\"Hello, amy\"\nbo,Hi\n"
+    },
+    "ok": false,
+    "picture": "levels-close-x"
+  },
+  {
+    "level": "L1",
+    "task": "changing a value of the CSV file takes one click, typing, one click",
+    "did": "clicks **Edit users.csv**, types in a cell, clicks **Apply**",
+    "saw": {
+      "openedIn": 275,
+      "top": "data/users.csv\nCSV file\n2 columns × 2 rows\n\n\n",
+      "closed": true,
+      "file": "name,words\namy,\"Hello, amy\"\nbo,Good morning\n"
+    },
+    "ok": true,
+    "picture": "levels-edit-apply"
+  },
+  {
+    "level": "L1",
+    "task": "making the missing file: the dialog says what is needed before Create file works",
+    "did": "clicks **Create members.csv**, clicks **Create file** at once, then names the column, adds a row, clicks **Create file**",
+    "saw": {
+      "notes": [
+        "data/members.csv does not exist yet: Apply creates it."
+      ],
+      "whenEmpty": {
+        "on": false,
+        "status": "Column 1 needs a name."
+      },
+      "whenFilled": {
+        "on": true,
+        "status": "The file is not created yet"
+      },
+      "closed": true,
+      "file": "name\ndung\n",
+      "after": {
+        "errors": [],
+        "words": [
+          "Edit big.csv",
+          "Edit members.csv",
+          "Edit mid.csv",
+          "Edit multi.csv",
+          "Edit users.csv",
+          "Edit users.csv",
+          "Edit users.csv",
+          "Open mail.txt",
+          "Open mail.txt"
+        ]
+      }
+    },
+    "ok": true,
+    "picture": "levels-create"
+  },
+  {
+    "level": "L2",
+    "task": "right-click on the step › Gauge › Edit Table… opens the CSV file of that step",
+    "did": "right-clicks `users.csv` in the first step, **Gauge**, **Edit Table…**",
+    "saw": {
+      "gaugeMenu": [
+        "Git",
+        "Compare With…",
+        "Compare with Clipboard",
+        "Gauge: Preview Specification",
+        "Gauge: Run Scenario at Caret",
+        "Gauge: Debug Scenario at Caret",
+        "Gauge: Run Specification",
+        "Gauge: Find Step Usages",
+        "Gauge: Rename Step…",
+        "Gauge: Format Specification",
+        "Gauge: Edit Table…",
+        "Gauge: Syntax Colours…"
+      ],
+      "top": "data/users.csv\nCSV file\n2 columns × 2 rows\n\n\n",
+      "toast": ""
+    },
+    "ok": true,
+    "picture": "levels-menu"
+  },
+  {
+    "level": "L2",
+    "task": "Ctrl+click on the file name opens the file",
+    "did": "holds Ctrl and clicks `users.csv` in the step",
+    "saw": {
+      "activeTab": "users.csv\n\nText\n",
+      "dialog": false
+    },
+    "ok": true,
+    "picture": "levels-ctrl-click"
+  },
+  {
+    "level": "L2",
+    "task": "a CSV file broken by hand in the text editor is reported at the step once saved",
+    "did": "in the text of `users.csv` adds a line `zed` (one value for two columns), saves, goes back to the specification",
+    "saw": {
+      "ms": 4,
+      "errors": [
+        "* Sign in as <table:users.csv>",
+        "* Send <file:mail.txt> to <table:users.csv>",
+        "* Dispatch <table:users.csv> now"
+      ],
+      "notes": [
+        [
+          "* Sign in as <table:users.csv>",
+          "2 columns × 2 rows"
+        ],
+        [
+          "* Send <file:mail.txt> to <table:users.csv>",
+          "mail.txt: 2 lines   users.csv: 2 columns × 2 rows"
+        ],
+        [
+          "* Dispatch <table:users.csv> now",
+          "2 columns × 2 rows"
+        ]
+      ],
+      "tip": {
+        "text": "Dynamic parameter <table:users.csv> could not be resolved: data/users.csv: row 3 has 1 value for 2 columns\nsj96.gauge gauge.data\n\nEdit Table: users.csv…\nAlt+Shift+Enter\n\nMore actions…\nAlt+Enter\ntable — the rows of a CSV file\ndata/users.csv — 3 rows × 2 columns\nname\twords\namy\tHello, amy\nbo\tGood morning\nzed",
+        "links": [
+          "Edit Table: users.csv…\nAlt+Shift+Enter",
+          "More actions…\nAlt+Enter"
+        ]
+      }
+    },
+    "ok": true,
+    "picture": "levels-broken-by-hand"
+  },
+  {
+    "level": "L2",
+    "task": "the broken file is mended from the step: the dialog shows the hole and Apply writes a good file",
+    "did": "clicks **Edit users.csv**, types in the empty cell, **Apply** (the file is still open in a text tab)",
+    "saw": {
+      "notes": [
+        "Gauge does not read this file as it is (row 3 has 1 value for 2 columns). The grid shows what could be read; Apply writes a file Gauge reads."
+      ],
+      "closed": true,
+      "fileOnDisk": "name,words\namy,\"Hello, amy\"\nbo,Good morning\nzed\n",
+      "errorsAfterApply": [
+        "* Sign in as <table:users.csv>",
+        "* Send <file:mail.txt> to <table:users.csv>",
+        "* Dispatch <table:users.csv> now"
+      ],
+      "stepNote": [
+        [
+          "* Sign in as <table:users.csv>",
+          "2 columns × 3 rows · Gauge cannot read it"
+        ]
+      ],
+      "tabs": [
+        "greetings.spec",
+        "users.csv"
+      ],
+      "toast": ""
+    },
+    "ok": false,
+    "picture": "levels-mended"
+  },
+  {
+    "level": "L2",
+    "task": "after saving the text tab the step is right again",
+    "did": "finds the change unsaved in the `users.csv` tab, presses **Ctrl+S**, closes the tab",
+    "saw": {
+      "textInTab": "name,words\namy,\"Hello, amy\"\nbo,Good morning\nzed,Bye\n",
+      "fileOnDisk": "name,words\namy,\"Hello, amy\"\nbo,Good morning\nzed,Bye\n",
+      "errors": [],
+      "tabs": [
+        "greetings.spec",
+        "users.csv"
+      ]
+    },
+    "ok": true,
+    "picture": "levels-saved-tab"
+  },
+  {
+    "level": "L2",
+    "task": "a CSV file of 1,500 rows opens as a grid quickly",
+    "did": "clicks **Edit mid.csv** (1,500 rows × 6 columns)",
+    "saw": {
+      "ms": 1114,
+      "top": "data/mid.csv\nCSV file\n6 columns × 1500 rows\n\n\n",
+      "rowsDrawn": 1500
+    },
+    "ok": true,
+    "picture": "levels-mid"
+  },
+  {
+    "level": "L2",
+    "task": "a CSV file of 3,000 rows: opens, or says plainly why not and what to do instead",
+    "did": "clicks **Edit big.csv** (3,000 rows)",
+    "saw": {
+      "dialog": false,
+      "toast": "",
+      "said": "",
+      "csvTabs": [
+        "users.csv"
+      ]
+    },
+    "ok": false,
+    "picture": "levels-big"
+  },
+  {
+    "level": "L3",
+    "task": "Alt+Enter, Enter on the step opens its CSV file; the grid is edited and applied without the mouse",
+    "did": "caret on the first step, **Alt+Enter**, **Enter**, types, **Tab**, types, **Ctrl+Enter**",
+    "saw": {
+      "offered": [
+        "Edit Table: users.csv…"
+      ],
+      "top": "data/users.csv\nCSV file\n2 columns × 3 rows\n\n\n",
+      "focusOnOpen": [
+        "INPUT",
+        "0",
+        "0"
+      ],
+      "closed": true,
+      "file": "name,words\namy,\"Hello, amy\"\nbo,Good morning\nzed,Bye\n"
+    },
+    "ok": false,
+    "picture": "levels-alt-enter"
+  },
+  {
+    "level": "L3",
+    "task": "Esc in the grid after a change asks before it is lost",
+    "did": "opens the file, types in a cell, presses **Esc**",
+    "saw": {
+      "dialogStillOpen": true,
+      "asks": true
+    },
+    "ok": true,
+    "picture": "levels-esc"
+  },
+  {
+    "level": "L3",
+    "task": "typing `<table:` in a new step offers the CSV files of the project",
+    "did": "on a new line types `* Sign in as <table:`, then `us`, **Enter**",
+    "saw": {
+      "offered": [],
+      "narrowed": [
+        "customers.csv",
+        "users.csv",
+        "Press ↵ to insert, ⇥ to replace",
+        "Sort by name"
+      ],
+      "line": "* Sign in as <table:users.csv>",
+      "noted": [
+        [
+          "* Sign in as <table:users.csv>",
+          "2 columns × 3 rows"
+        ]
+      ]
+    },
+    "ok": false,
+    "picture": "levels-complete"
+  },
+  {
+    "level": "L3",
+    "task": "typing `<file:` offers the text files",
+    "did": "on a new line types `* The greeting reads <file:`",
+    "saw": {
+      "offered": []
+    },
+    "ok": false,
+    "picture": "levels-complete-file"
+  },
+  {
+    "level": "L3",
+    "task": "Find Action › Edit Table with the caret on the step opens its CSV file",
+    "did": "caret on the first step, **Ctrl+Shift+A**, types `Edit Table`, **Enter**",
+    "saw": {
+      "listed": [
+        "Gauge: Edit Table…",
+        "Edit Data",
+        "Show Diagram Popup"
+      ],
+      "top": "data/users.csv\nCSV file\n2 columns × 3 rows\n\n\n",
+      "toast": ""
+    },
+    "ok": true,
+    "picture": "levels-find-action"
+  },
+  {
+    "level": "L4",
+    "task": "a CSV file with a value of several lines: said plainly, with a way on",
+    "did": "clicks **Edit multi.csv** (a quoted value over two lines)",
+    "saw": {
+      "dialog": false,
+      "toast": "",
+      "said": "Edit multi.csv",
+      "noteAfterStep": [
+        [
+          "* Sign in as <table:multi.csv>",
+          "2 columns × 1 row"
+        ]
+      ]
+    },
+    "ok": false,
+    "picture": "levels-multi"
+  },
+  {
+    "level": "L4",
+    "task": "a file outside the project (absolute path): the editor says what it knows of it",
+    "did": "looks at the step with an absolute path outside the project, rests the pointer on it",
+    "saw": {
+      "note": [],
+      "words": [],
+      "error": [],
+      "tip": {
+        "text": "table — the rows of a CSV file\n⚠ /tmp/gauge-desktop/levels-outside.csv is outside the project.",
+        "links": []
+      }
+    },
+    "ok": true,
+    "picture": "levels-outside"
+  },
+  {
+    "level": "L4",
+    "task": "a step with two files has a way to each",
+    "did": "looks at `* Send <file:mail.txt> to <table:users.csv>` and presses **Alt+Enter** on it",
+    "saw": {
+      "words": [
+        "Edit big.csv",
+        "Edit members.csv",
+        "Edit mid.csv",
+        "Edit multi.csv",
+        "Edit users.csv",
+        "Edit users.csv",
+        "Edit users.csv",
+        "Open mail.txt",
+        "Open mail.txt"
+      ],
+      "noted": [
+        [
+          "* Send <file:mail.txt> to <table:users.csv>",
+          "mail.txt: 2 lines   users.csv: 2 columns × 3 rows"
+        ]
+      ],
+      "altEnter": [
+        "Open mail.txt",
+        "Edit Table: users.csv…"
+      ]
+    },
+    "ok": true,
+    "picture": "levels-two-files"
+  },
+  {
+    "level": "L4",
+    "task": "a step nobody implemented is underlined, with a file parameter as without",
+    "did": "looks at three steps the project does not implement: `Send <file:…> to <table:…>`, `Dispatch <table:users.csv> now`, `Dispatch it now`",
+    "saw": {
+      "underlined": [],
+      "tipWithFile": "Step of a library Dispatch <table:users.csv> now\nGauge's runner has this step; it is not in the sources of this project (a dependency implements it).",
+      "tipPlain": "Step of a library Dispatch it now\nGauge's runner has this step; it is not in the sources of this project (a dependency implements it)."
+    },
+    "ok": false,
+    "picture": "levels-unimplemented"
+  },
+  {
+    "level": "L4",
+    "task": "the same in a specification without any data file",
+    "did": "opens `plain.spec`, whose step `Parcel it now` nobody implemented",
+    "saw": {
+      "underlined": [],
+      "tip": "Step implementation not found\nsj96.gauge gauge.step.unimplemented\n\nCreate step implementation for 'Parcel it now'\nAlt+Shift+Enter\n\nMore actions…\nAlt+Enter\nStep Parcel it now\nNo implementation found."
+    },
+    "ok": false,
+    "picture": "levels-unimplemented-plain"
+  },
+  {
+    "level": "L4",
+    "task": "a data file changed behind the IDE: the text after the step follows",
+    "did": "adds a row to `data/mid.csv` in a terminal and looks at the specification",
+    "saw": {
+      "ms": 258,
+      "notes": [
+        [
+          "* Sign in as <table:mid.csv>",
+          "6 columns × 1501 rows"
+        ]
+      ]
+    },
+    "ok": true,
+    "picture": "levels-changed-outside"
+  },
+  {
+    "level": "L4",
+    "task": "a data file deleted behind the IDE is reported without touching the specification",
+    "did": "deletes `data/mail.txt` in a terminal and looks at the specification",
+    "saw": {
+      "ms": 20130,
+      "errors": [],
+      "words": [
+        "Create mail.txt",
+        "Create mail.txt"
+      ],
+      "notes": [
+        [
+          "* The greeting reads <file:mail.txt>",
+          "2 lines"
+        ],
+        [
+          "* Send <file:mail.txt> to <table:users.csv>",
+          "mail.txt: 2 lines   users.csv: 2 columns × 3 rows"
+        ]
+      ]
+    },
+    "ok": false,
+    "picture": "levels-deleted"
+  },
+  {
+    "level": "L4",
+    "task": "the CSV file changed on disk while its dialog is open: Apply does not write over it",
+    "did": "opens **Edit users.csv**, the file gets a new row from outside, changes a cell and clicks **Apply**",
+    "saw": {
+      "dialogStillOpen": true,
+      "status": "The file changed since the table was opened: close this dialog and open the table again.",
+      "keptOutsideRow": true,
+      "toast": ""
+    },
+    "ok": true,
+    "picture": "levels-stale"
+  }
+]

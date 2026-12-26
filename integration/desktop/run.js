@@ -1274,6 +1274,390 @@ async function dataFiles(s) {
   return s;
 }
 
+// ONLY=levels: the data files of a step and the tables, used the way four kinds of users
+// would (a newcomer with the mouse, a regular user with the menus, a practised one with the
+// keyboard, an expert at the edges). Not a part of the full run: what a check finds is a
+// finding for the report (docs/ux/USER-LEVELS.md), written to levels.json beside the pictures.
+async function userLevels(s) {
+  const found = [];
+  const root = path.join(WORK, "levels-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const data = (name) => path.join(root, "data", name);
+  fs.writeFileSync(data("users.csv"), 'name,words\namy,"Hello, amy"\nbo,Hi\n');
+  fs.writeFileSync(data("mail.txt"), "Dear customer,\nyour order is on its way.\n");
+  fs.writeFileSync(data("big.csv"), "id,name,city,tier,channel,note\n" + Array.from({ length: 3000 }, (_, i) => `${i},user ${i},Hue,gold,web,n${i}`).join("\n") + "\n");
+  fs.writeFileSync(data("mid.csv"), "id,name,city,tier,channel,note\n" + Array.from({ length: 1500 }, (_, i) => `${i},user ${i},Hue,gold,web,n${i}`).join("\n") + "\n");
+  fs.writeFileSync(data("multi.csv"), 'name,words\namy,"Hello\namy"\n');
+  const outside = path.join(WORK, "levels-outside.csv");
+  fs.writeFileSync(outside, "name\namy\n");
+  const spec = ["# Greetings", "", "## Greets", "* Sign in as <table:users.csv>", "* The greeting reads <file:mail.txt>", "* Sign in as <table:members.csv>", "* Sign in as <table:big.csv>", "* Sign in as <table:mid.csv>", "* Sign in as <table:multi.csv>", `* Sign in as <table:${outside}>`, "* Send <file:mail.txt> to <table:users.csv>", "* Dispatch <table:users.csv> now", "* Dispatch it now", ""];
+  const specFile = path.join(root, "specs", "account", "greetings.spec");
+  fs.writeFileSync(specFile, spec.join("\n"));
+  fs.writeFileSync(path.join(root, "specs", "account", "plain.spec"), "# Plain\n\n## One\n* Sign out\n* Parcel it now\n");
+  await s.end();
+  await sleep(1000);
+  sweep();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "levels-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "greetings.spec");
+  await s.wait("button.cm-plugin-gutter-action", null, 30000);
+  await sleep(6000);
+
+  const lineText = "(l) => { const c = l.cloneNode(true); c.querySelectorAll('.cm-plugin-after').forEach((n) => n.remove()); return c.textContent; }";
+  const words = () => s.run("return [...document.querySelectorAll('.cm-openidea-lensAction')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.innerText.trim(), at: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] }; }).filter((l) => !/^(Run|Debug)$/.test(l.text));");
+  const notes = () => s.run(`const t = ${lineText}; return [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.querySelector('.cm-plugin-after')).map((l) => [t(l), l.querySelector('.cm-plugin-after').textContent.trim()]);`);
+  const wrong = () => s.run(`const t = ${lineText}; return [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.querySelector('.cm-lintRange-error')).map(t);`);
+  // The middle of a text in the editor.
+  const place = (text) =>
+    s.run(
+      `const line = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(${JSON.stringify(text)})); if (!line) return null; const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode())) { const at = node.textContent.indexOf(${JSON.stringify(text)}); if (at >= 0) { const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + ${text.length}); const r = range.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; } } return null;`,
+    );
+  const tip = async (textAt) => {
+    await s.hover(700, 20);
+    await until("the popup gone", async () => (await count(s, ".cm-tooltip")) === 0, 4000).catch(() => {});
+    const at = await place(textAt);
+    await s.hover(at[0] - 50, at[1] + 120);
+    await s.hover(at[0], at[1]);
+    await s.wait(".cm-tooltip", null, 6000).catch(() => {});
+    await sleep(900);
+    return s.run("const t = document.querySelector('.cm-tooltip'); return t ? { text: t.innerText.trim(), links: [...t.querySelectorAll('a, button')].map((a) => a.innerText.trim()).filter(Boolean) } : null;");
+  };
+  const calm = async () => {
+    await s.hover(700, 20);
+    await sleep(500);
+  };
+  const dialogOpen = async () => (await count(s, "iframe[src*='web/table']")) > 0;
+  const inDialog = (work) => inPage(s, "table", work);
+  const grid = () => s.run("return { header: [...document.querySelectorAll('thead input')].map((i) => i.value), rows: document.querySelectorAll('tbody tr').length, first: [...(document.querySelector('tbody tr')?.querySelectorAll('input') ?? [])].map((i) => i.value), top: document.querySelector('.top')?.innerText, notes: [...document.querySelectorAll('.note')].map((n) => n.innerText), status: document.querySelector('.status')?.innerText, footer: document.querySelector('footer, .foot, .bottom')?.innerText, apply: document.querySelector('.apply')?.innerText, on: !document.querySelector('.apply')?.disabled };");
+  const waitDialog = async (ms = 8000) => {
+    const started = Date.now();
+    await s.wait("iframe[src*='web/table']", null, ms).catch(() => {});
+    if (!(await dialogOpen())) return null;
+    const seen = await inDialog(async () => {
+      await s.wait("thead input", null, 20000);
+      return grid();
+    }).catch((error) => ({ error: String(error) }));
+    return { ms: Date.now() - started, ...seen };
+  };
+  const closed = async (ms = 6000) => {
+    await until("the dialog closed", async () => !(await dialogOpen()), ms).catch(() => {});
+    await sleep(700);
+    return !(await dialogOpen());
+  };
+  const clickWords = async (name) => {
+    const all = await words();
+    const one = all.find((w) => w.text === name) ?? all.find((w) => w.text.includes(name));
+    if (one) await s.clickAt(one.at[0], one.at[1]);
+    return !!one;
+  };
+  const type = async (row, column, value) => {
+    await s.click(`input[data-row="${row}"][data-column="${column}"]`);
+    await s.run(`document.querySelector('input[data-row="${row}"][data-column="${column}"]').select();`);
+    await s.keys(value);
+  };
+  const toasts = () => s.run("return [...document.querySelectorAll('[role=alert], [role=status], [data-notification], .notification')].map((n) => (n.innerText || '').trim()).filter(Boolean).join(' | ').slice(0, 400);");
+  const menuItems = () => s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').trim().split('\\n')[0]).filter(Boolean);");
+  // One finding: who, what they wanted, what they did, what they saw, and whether it went
+  // the way that user would expect.
+  const note = async (level, task, did, saw, ok, picture) => {
+    found.push({ level, task, did, saw, ok: !!ok, picture: picture ? `levels-${picture}` : null });
+    await s.hover(900, 600).catch(() => {});
+    await sleep(700);
+    console.log(`  [${level}] ${ok ? "ok " : "!! "} ${task} — ${typeof saw === "string" ? saw.slice(0, 260) : JSON.stringify(saw).slice(0, 260)}`);
+    await step(s, `${level}: ${did}`, [[task, ok, typeof saw === "string" ? saw : JSON.stringify(saw)]], picture ? `levels-${picture}` : undefined).catch(() => {});
+  };
+  const attempt = async (level, task, work) => {
+    try {
+      await work();
+    } catch (error) {
+      await note(level, task, "(the script could not finish this)", String(error).slice(0, 300), false, null);
+      await s.keys(KEY.escape).catch(() => {});
+    }
+  };
+
+  heading("L1", "A newcomer: the mouse only, no knowledge of Gauge", "Reads the specification, wants to see and change the data of a step, meets an error.");
+  await attempt("L1", "sees at a glance which steps take a file and how to get to it", async () => {
+    const seen = { words: (await words()).map((w) => w.text), notes: await notes(), errors: await wrong() };
+    await note("L1", "sees at a glance which steps take a file and how to get to it", "opens greetings.spec and looks", seen, seen.words.length >= 5 && seen.notes.length >= 5, "first-look");
+  });
+  await attempt("L1", "resting the pointer on a file parameter shows what is in the file", async () => {
+    const seen = await tip("users.csv");
+    await note("L1", "resting the pointer on a file parameter shows what is in the file", "rests the pointer on `users.csv` in the first step", seen ?? "no popup", !!seen && /amy/.test(seen.text), "hover-data");
+  });
+  await attempt("L1", "the error popup says in plain words what to do, and offers to do it", async () => {
+    const seen = await tip("members.csv");
+    await note("L1", "the error popup says in plain words what to do, and offers to do it", "rests the pointer on the red `<table:members.csv>`", seen ?? "no popup", !!seen && seen.links.some((l) => /Create members\.csv/.test(l)), "hover-error");
+    await calm();
+  });
+  await attempt("L1", "closing the dialog with its ✕ after a change asks before the change is lost", async () => {
+    await clickWords("Edit users.csv");
+    const opened = await waitDialog();
+    await inDialog(async () => type(1, 1, "Changed by mistake"));
+    const x = await s.run("const f = document.querySelector(\"iframe[src*='web/table']\"); let box = f; for (let i = 0; i < 6 && box; i++) { const b = [...box.querySelectorAll('button')].find((b) => /close/i.test(b.getAttribute('aria-label') ?? b.title ?? '') || b.innerText.trim() === '×'); if (b) { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; } box = box.parentElement; } return null;");
+    if (x) await s.clickAt(x[0], x[1]);
+    await sleep(1200);
+    const still = await dialogOpen();
+    const asked = still ? await inDialog(async () => s.run("return document.body.innerText.includes('Discard');")).catch(() => false) : false;
+    await note("L1", "closing the dialog with its ✕ after a change asks before the change is lost", "clicks **Edit users.csv**, changes a cell, then clicks the ✕ at the top right of the dialog", { openedIn: opened?.ms, closeButtonFound: !!x, dialogStillOpen: still, asked, file: fs.readFileSync(data("users.csv"), "utf8") }, still && asked, "close-x");
+    if (still) {
+      await inDialog(async () => { await s.click(".cancel").catch(() => {}); await sleep(400); await s.click(".discard").catch(() => {}); }).catch(() => {});
+      await closed();
+    }
+  });
+  await attempt("L1", "changing a value of the CSV file takes one click, typing, one click", async () => {
+    await clickWords("Edit users.csv");
+    const opened = await waitDialog();
+    await inDialog(async () => { await type(1, 1, "Good morning"); await s.click(".apply"); });
+    const gone = await closed();
+    const file = fs.readFileSync(data("users.csv"), "utf8");
+    await note("L1", "changing a value of the CSV file takes one click, typing, one click", "clicks **Edit users.csv**, types in a cell, clicks **Apply**", { openedIn: opened?.ms, top: opened?.top, closed: gone, file }, gone && file.includes("bo,Good morning"), "edit-apply");
+  });
+  await attempt("L1", "making the missing file: the dialog says what is needed before Create file works", async () => {
+    await clickWords("Create members.csv");
+    const opened = await waitDialog();
+    const blocked = await inDialog(async () => { await s.click(".apply").catch(() => {}); await sleep(400); return grid(); });
+    await s.shot(path.join(OUT, "levels-create-blocked.png")).catch(() => {});
+    const done = await inDialog(async () => { await type(-1, 0, "name"); await s.click(".add-row"); await sleep(300); await s.keys("dung"); await sleep(300); const g = await grid(); await s.click(".apply"); return g; });
+    const gone = await closed();
+    await until("the error gone", async () => !(await wrong()).some((l) => l.includes("members.csv")), 12000).catch(() => {});
+    const after = { errors: await wrong(), words: (await words()).map((w) => w.text) };
+    await note("L1", "making the missing file: the dialog says what is needed before Create file works", "clicks **Create members.csv**, clicks **Create file** at once, then names the column, adds a row, clicks **Create file**", { notes: opened?.notes, whenEmpty: { on: blocked.on, status: blocked.status }, whenFilled: { on: done.on, status: done.status }, closed: gone, file: fs.existsSync(data("members.csv")) ? fs.readFileSync(data("members.csv"), "utf8") : null, after }, blocked.on === false && /name/i.test(blocked.status ?? "") && gone && !after.errors.some((l) => l.includes("members.csv")), "create");
+  });
+
+  heading("L2", "A regular user: the mouse and the menus", "Knows specifications, uses the right-click menu and Ctrl+click, edits the CSV file as text too.");
+  await attempt("L2", "right-click on the step › Gauge › Edit Table… opens the CSV file of that step", async () => {
+    const at = await place("users.csv");
+    await s.clickAt(at[0], at[1], { button: 2 });
+    await s.wait("[role=menu]", "Gauge", 10000);
+    await s.clickText("Gauge", "[role=menuitem]");
+    await sleep(900);
+    const items = await menuItems();
+    const item = await s.run("const m = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Edit Table…$/.test(e.innerText.trim())); if (!m) return null; const r = m.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
+    if (item) await s.clickAt(item[0], item[1]);
+    else await s.keys(KEY.escape);
+    const opened = item ? await waitDialog() : null;
+    await note("L2", "right-click on the step › Gauge › Edit Table… opens the CSV file of that step", "right-clicks `users.csv` in the first step, **Gauge**, **Edit Table…**", { gaugeMenu: items.slice(-12), top: opened?.top ?? null, toast: await toasts() }, /users\.csv/.test(opened?.top ?? ""), "menu");
+    if (opened) { await inDialog(async () => s.click(".cancel")).catch(() => {}); await closed(); }
+    await s.keys(KEY.escape);
+  });
+  await attempt("L2", "Ctrl+click on the file name opens the file", async () => {
+    const at = await place("users.csv");
+    await s.clickAt(at[0], at[1], { keys: [KEY.control] });
+    await s.wait("[role=tab][aria-selected=true]", "users.csv", 8000).catch(() => {});
+    const tab = await text(s, "[role=tab][aria-selected=true]");
+    await note("L2", "Ctrl+click on the file name opens the file", "holds Ctrl and clicks `users.csv` in the step", { activeTab: tab, dialog: await dialogOpen() }, tab.includes("users.csv"), "ctrl-click");
+  });
+  await attempt("L2", "a CSV file broken by hand in the text editor is reported at the step once saved", async () => {
+    // In the text tab of users.csv: a row with one value only.
+    await s.chord(KEY.control, KEY.end);
+    await s.keys("zed");
+    await s.keys(KEY.enter);
+    await s.chord(KEY.control, "s");
+    await sleep(1500);
+    await openFile(s, ["specs", "account"], "greetings.spec");
+    const started = Date.now();
+    await until("the error at the step", async () => (await wrong()).some((l) => l === spec[3]), 15000).catch(() => {});
+    const took = Date.now() - started;
+    const seen = { errors: await wrong(), notes: (await notes()).filter(([l]) => l.includes("users.csv")), tip: await tip("users.csv") };
+    await calm();
+    await note("L2", "a CSV file broken by hand in the text editor is reported at the step once saved", "in the text of `users.csv` adds a line `zed` (one value for two columns), saves, goes back to the specification", { ms: took, ...seen }, seen.errors.includes(spec[3]) && /row 3 has 1 value/.test(seen.tip?.text ?? ""), "broken-by-hand");
+  });
+  await attempt("L2", "the broken file is mended from the step: the dialog shows the hole and Apply writes a good file", async () => {
+    await clickWords("Edit users.csv");
+    const opened = await waitDialog();
+    await inDialog(async () => { await type(2, 1, "Bye"); await s.click(".apply"); });
+    const gone = await closed();
+    await until("the error gone", async () => !(await wrong()).includes(spec[3]), 12000).catch(() => {});
+    const errors = await wrong();
+    const tabs = await s.run("return [...document.querySelectorAll('[role=tab]')].map((t) => t.innerText.trim()).filter((t) => /csv|spec/.test(t));");
+    const stepNote = (await notes()).filter(([l]) => l === spec[3]);
+    await note("L2", "the broken file is mended from the step: the dialog shows the hole and Apply writes a good file", "clicks **Edit users.csv**, types in the empty cell, **Apply** (the file is still open in a text tab)", { notes: opened?.notes, closed: gone, fileOnDisk: fs.readFileSync(data("users.csv"), "utf8"), errorsAfterApply: errors, stepNote, tabs, toast: await toasts() }, gone && !errors.includes(spec[3]), "mended");
+    // What a user then has to find out: the change is in the text tab, not saved.
+    await s.clickText("users.csv", "[role=tab]").catch(() => {});
+    await sleep(800);
+    const inTab = (await s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].map((l) => l.textContent);")).join("\n");
+    await s.chord(KEY.control, "s");
+    await sleep(1200);
+    await s.click("[role=tab][aria-selected=true] button, [role=tab][aria-selected=true] [aria-label*=Close]").catch(() => {});
+    await sleep(600);
+    await openFile(s, ["specs", "account"], "greetings.spec");
+    await until("the error gone", async () => !(await wrong()).includes(spec[3]), 12000).catch(() => {});
+    await note("L2", "after saving the text tab the step is right again", "finds the change unsaved in the `users.csv` tab, presses **Ctrl+S**, closes the tab", { textInTab: inTab, fileOnDisk: fs.readFileSync(data("users.csv"), "utf8"), errors: await wrong(), tabs: await s.run("return [...document.querySelectorAll('[role=tab]')].map((t) => t.innerText.trim()).filter((t) => /csv|spec/.test(t));") }, !(await wrong()).includes(spec[3]), "saved-tab");
+  });
+  await attempt("L2", "a CSV file of 1,500 rows opens as a grid quickly", async () => {
+    await clickWords("Edit mid.csv");
+    const opened = await waitDialog(20000);
+    await note("L2", "a CSV file of 1,500 rows opens as a grid quickly", "clicks **Edit mid.csv** (1,500 rows × 6 columns)", { ms: opened?.ms, top: opened?.top, rowsDrawn: opened?.rows }, !!opened && opened.ms < 3000 && /1500 rows/.test(opened.top ?? ""), "mid");
+    if (opened) { await inDialog(async () => s.click(".cancel")).catch(() => {}); await closed(); }
+  });
+  await attempt("L2", "a CSV file of 3,000 rows: opens, or says plainly why not and what to do instead", async () => {
+    await clickWords("Edit big.csv");
+    await sleep(1500);
+    const all = await body(s);
+    await s.shot(path.join(OUT, "levels-big-after-click.png")).catch(() => {});
+    const toast = await toasts();
+    const opened = await waitDialog(4000);
+    const tabsNow = await s.run("return [...document.querySelectorAll('[role=tab]')].map((t) => t.innerText.trim()).filter((t) => /csv/.test(t));");
+    const said = (all.match(/[^\n]*2000[^\n]*/) ?? [""])[0];
+    await note("L2", "a CSV file of 3,000 rows: opens, or says plainly why not and what to do instead", "clicks **Edit big.csv** (3,000 rows)", { dialog: !!opened, ms: opened?.ms, top: opened?.top, toast, said, csvTabs: tabsNow }, !!opened || /open|editor/i.test(said + toast) || tabsNow.some((t) => t.includes("big.csv")), "big");
+    if (opened) { await inDialog(async () => s.click(".cancel")).catch(() => {}); await closed(); }
+  });
+
+  heading("L3", "A practised user: the keyboard", "Alt+Enter, completion, Find Action, the keys of the grid.");
+  await attempt("L3", "Alt+Enter, Enter on the step opens its CSV file; the grid is edited and applied without the mouse", async () => {
+    const at = await place("Sign in as");
+    await s.clickAt(at[0], at[1]);
+    await sleep(400);
+    await s.chord(KEY.alt, KEY.enter);
+    await sleep(1200);
+    const items = await menuItems();
+    await s.keys(KEY.enter);
+    const opened = await waitDialog();
+    const focus = opened ? await inDialog(async () => s.run("const a = document.activeElement; return a ? [a.tagName, a.dataset?.row ?? null, a.dataset?.column ?? null] : null;")) : null;
+    if (opened) await inDialog(async () => { await s.keys("anh"); await s.keys(KEY.tab); await s.keys("Chào"); await s.chord(KEY.control, KEY.enter); });
+    const gone = await closed();
+    await note("L3", "Alt+Enter, Enter on the step opens its CSV file; the grid is edited and applied without the mouse", "caret on the first step, **Alt+Enter**, **Enter**, types, **Tab**, types, **Ctrl+Enter**", { offered: items.slice(0, 5), top: opened?.top, focusOnOpen: focus, closed: gone, file: fs.readFileSync(data("users.csv"), "utf8") }, /^Edit Table: users\.csv/.test(items[0] ?? "") && gone && /^anh,Chào$/m.test(fs.readFileSync(data("users.csv"), "utf8")), "alt-enter");
+  });
+  await attempt("L3", "Esc in the grid after a change asks before it is lost", async () => {
+    await clickWords("Edit users.csv");
+    await waitDialog();
+    const seen = await inDialog(async () => { await type(0, 0, "oops"); await s.keys(KEY.escape); await sleep(600); return s.run("return document.body.innerText;"); });
+    const still = await dialogOpen();
+    await note("L3", "Esc in the grid after a change asks before it is lost", "opens the file, types in a cell, presses **Esc**", { dialogStillOpen: still, asks: /Discard/.test(seen) }, still && /Discard/.test(seen), "esc");
+    if (still) { await inDialog(async () => { await s.click(".cancel").catch(() => {}); await sleep(300); await s.click(".discard").catch(() => {}); }).catch(() => {}); await closed(); }
+  });
+  await attempt("L3", "typing `<table:` in a new step offers the CSV files of the project", async () => {
+    const at = await place("Send ");
+    await s.clickAt(at[0], at[1]);
+    await s.keys(KEY.end);
+    await s.keys(KEY.enter);
+    await s.keys("* Sign in as <table:");
+    await s.wait(".cm-tooltip-autocomplete", null, 8000).catch(() => {});
+    await sleep(600);
+    const offered = (await text(s, ".cm-tooltip-autocomplete")).split("\n").filter(Boolean);
+    await s.shot(path.join(OUT, "levels-complete-table.png")).catch(() => {});
+    await s.keys("us");
+    await sleep(700);
+    const narrowed = (await text(s, ".cm-tooltip-autocomplete")).split("\n").filter(Boolean);
+    await s.keys(KEY.enter);
+    await sleep(1500);
+    const line = (await s.run(`const t = ${lineText}; return [...document.querySelectorAll('.cm-content > .cm-line')].map(t);`)).find((l) => l.startsWith("* Sign in as <table:us")) ?? "";
+    const noted = (await notes()).filter(([l]) => l === line);
+    await note("L3", "typing `<table:` in a new step offers the CSV files of the project", "on a new line types `* Sign in as <table:`, then `us`, **Enter**", { offered: offered.slice(0, 12), narrowed: narrowed.slice(0, 6), line, noted }, offered.some((o) => /users\.csv/.test(o)) && /<table:users\.csv>/.test(line), "complete");
+    // The line is taken out again.
+    await s.chord(KEY.control, "z");
+    await s.chord(KEY.control, "z");
+    await s.chord(KEY.control, "z");
+    await sleep(800);
+  });
+  await attempt("L3", "typing `<file:` offers the text files", async () => {
+    const at = await place("Send ");
+    await s.clickAt(at[0], at[1]);
+    await s.keys(KEY.end);
+    await s.keys(KEY.enter);
+    await s.keys("* The greeting reads <file:");
+    await s.wait(".cm-tooltip-autocomplete", null, 8000).catch(() => {});
+    await sleep(600);
+    const offered = (await text(s, ".cm-tooltip-autocomplete")).split("\n").filter(Boolean);
+    await note("L3", "typing `<file:` offers the text files", "on a new line types `* The greeting reads <file:`", { offered: offered.slice(0, 12) }, offered.some((o) => /mail\.txt/.test(o)), "complete-file");
+    await s.keys(KEY.escape);
+    for (let i = 0; i < 6; i++) await s.chord(KEY.control, "z");
+    await sleep(800);
+  });
+  await attempt("L3", "Find Action › Edit Table with the caret on the step opens its CSV file", async () => {
+    const at = await place("Sign in as");
+    await s.clickAt(at[0], at[1]);
+    await s.chord(KEY.control, KEY.shift, "a");
+    await sleep(900);
+    await s.keys("Edit Table");
+    await sleep(1200);
+    const items = await menuItems();
+    await s.keys(KEY.enter);
+    const opened = await waitDialog();
+    await note("L3", "Find Action › Edit Table with the caret on the step opens its CSV file", "caret on the first step, **Ctrl+Shift+A**, types `Edit Table`, **Enter**", { listed: items.slice(0, 4), top: opened?.top ?? null, toast: await toasts() }, /users\.csv/.test(opened?.top ?? ""), "find-action");
+    if (opened) { await inDialog(async () => s.click(".cancel")).catch(() => {}); await closed(); }
+    await s.keys(KEY.escape);
+  });
+
+  heading("L4", "An expert: the edges", "Files the grid cannot show, files outside the project, two files in a step, files changed behind the IDE.");
+  await attempt("L4", "a CSV file with a value of several lines: said plainly, with a way on", async () => {
+    await clickWords("Edit multi.csv");
+    await sleep(1500);
+    const all = await body(s);
+    await s.shot(path.join(OUT, "levels-multi-after-click.png")).catch(() => {});
+    const toast = await toasts();
+    const opened = await waitDialog(4000);
+    const said = (all.match(/[^\n]*(several lines|more than one line|multi)[^\n]*/i) ?? [""])[0];
+    await note("L4", "a CSV file with a value of several lines: said plainly, with a way on", "clicks **Edit multi.csv** (a quoted value over two lines)", { dialog: !!opened, toast, said, noteAfterStep: (await notes()).filter(([l]) => l.includes("multi.csv")) }, !opened && /open/i.test(said + toast), "multi");
+    if (opened) { await inDialog(async () => s.click(".cancel")).catch(() => {}); await closed(); }
+  });
+  await attempt("L4", "a file outside the project (absolute path): the editor says what it knows of it", async () => {
+    const seen = { note: (await notes()).filter(([l]) => l.includes("levels-outside")), words: (await words()).map((w) => w.text).filter((w) => /outside/.test(w)), error: (await wrong()).filter((l) => l.includes("levels-outside")), tip: await tip("levels-outside") };
+    await calm();
+    await note("L4", "a file outside the project (absolute path): the editor says what it knows of it", "looks at the step with an absolute path outside the project, rests the pointer on it", seen, seen.note.length > 0 || /outside/i.test(seen.tip?.text ?? ""), "outside");
+  });
+  await attempt("L4", "a step with two files has a way to each", async () => {
+    const all = (await words()).map((w) => w.text);
+    const line = spec[10];
+    const noted = (await notes()).filter(([l]) => l === line);
+    const at = await place("Send ");
+    await s.clickAt(at[0], at[1]);
+    await s.chord(KEY.alt, KEY.enter);
+    await sleep(1200);
+    const items = await menuItems();
+    await s.keys(KEY.escape);
+    await note("L4", "a step with two files has a way to each", "looks at `* Send <file:mail.txt> to <table:users.csv>` and presses **Alt+Enter** on it", { words: all, noted, altEnter: items.slice(0, 5) }, noted.length === 1 && /mail\.txt/.test(noted[0][1]) && /users\.csv/.test(noted[0][1]) && items.some((i) => /Open mail\.txt/.test(i)) && items.some((i) => /Edit Table: users\.csv/.test(i)), "two-files");
+  });
+  await attempt("L4", "a step nobody implemented is underlined, with a file parameter as without", async () => {
+    const errors = await wrong();
+    const seen = { underlined: errors.filter((l) => /Dispatch|Send/.test(l)), tipWithFile: (await tip("Dispatch"))?.text ?? null };
+    seen.tipPlain = (await tip("it now"))?.text ?? null;
+    await calm();
+    await note("L4", "a step nobody implemented is underlined, with a file parameter as without", "looks at three steps the project does not implement: `Send <file:…> to <table:…>`, `Dispatch <table:users.csv> now`, `Dispatch it now`", seen, [spec[10], spec[11], spec[12]].every((l) => errors.includes(l)), "unimplemented");
+  });
+  await attempt("L4", "the same in a specification without any data file", async () => {
+    await openFile(s, ["specs", "account"], "plain.spec");
+    await until("the error", async () => (await wrong()).length > 0, 15000).catch(() => {});
+    const seen = { underlined: await wrong(), tip: (await tip("Parcel"))?.text ?? null };
+    await calm();
+    await note("L4", "the same in a specification without any data file", "opens `plain.spec`, whose step `Parcel it now` nobody implemented", seen, seen.underlined.includes("* Parcel it now"), "unimplemented-plain");
+    await openFile(s, ["specs", "account"], "greetings.spec");
+    await sleep(1500);
+  });
+  await attempt("L4", "a data file changed behind the IDE: the text after the step follows", async () => {
+    fs.appendFileSync(data("mid.csv"), "x,y,z,a,b,c\n");
+    const started = Date.now();
+    await until("the note", async () => (await notes()).some(([l, n]) => l.includes("mid.csv") && /1501 rows/.test(n)), 20000).catch(() => {});
+    const seen = { ms: Date.now() - started, notes: (await notes()).filter(([l]) => l.includes("mid.csv")) };
+    await note("L4", "a data file changed behind the IDE: the text after the step follows", "adds a row to `data/mid.csv` in a terminal and looks at the specification", seen, /1501 rows/.test(seen.notes[0]?.[1] ?? ""), "changed-outside");
+  });
+  await attempt("L4", "a data file deleted behind the IDE is reported without touching the specification", async () => {
+    fs.rmSync(data("mail.txt"));
+    const started = Date.now();
+    await until("the error", async () => (await wrong()).includes(spec[4]), 20000).catch(() => {});
+    const took = Date.now() - started;
+    const seen = { ms: took, errors: (await wrong()).filter((l) => l.includes("mail.txt")), words: (await words()).map((w) => w.text).filter((w) => /mail/.test(w)), notes: (await notes()).filter(([l]) => l.includes("mail.txt")) };
+    await note("L4", "a data file deleted behind the IDE is reported without touching the specification", "deletes `data/mail.txt` in a terminal and looks at the specification", seen, seen.errors.includes(spec[4]) && seen.words.includes("Create mail.txt"), "deleted");
+  });
+  await attempt("L4", "the CSV file changed on disk while its dialog is open: Apply does not write over it", async () => {
+    await clickWords("Edit users.csv");
+    await waitDialog();
+    fs.appendFileSync(data("users.csv"), "late,Added outside\n");
+    await sleep(1500);
+    const seen = await inDialog(async () => { await type(0, 1, "Mine"); await s.click(".apply"); await sleep(1500); return s.run("return { status: document.querySelector('.status')?.innerText, all: document.body.innerText.slice(-400) };"); });
+    const still = await dialogOpen();
+    const file = fs.readFileSync(data("users.csv"), "utf8");
+    await note("L4", "the CSV file changed on disk while its dialog is open: Apply does not write over it", "opens **Edit users.csv**, the file gets a new row from outside, changes a cell and clicks **Apply**", { dialogStillOpen: still, status: seen.status, keptOutsideRow: file.includes("late,Added outside"), toast: await toasts() }, file.includes("late,Added outside") && still && /changed/i.test((seen.status ?? "") + seen.all), "stale");
+    if (still) { await inDialog(async () => { await s.click(".cancel").catch(() => {}); await sleep(300); await s.click(".discard").catch(() => {}); }).catch(() => {}); await closed(); }
+  });
+  fs.writeFileSync(path.join(OUT, "levels.json"), JSON.stringify(found, null, 2));
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -3002,6 +3386,7 @@ async function main() {
     if (!ONLY || ONLY === "settings") s = await settingsScene(s);
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
+    if (ONLY === "levels") s = await userLevels(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
     if (!ONLY || ONLY === "mid" || ONLY === "sizes") s = await hugeProject(s, true);
