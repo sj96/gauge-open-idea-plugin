@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 549, 228, 262; of which the IDE took 456, 202, 249 to hand the change over and the plugin 19, 12, 8 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 212, 231, 130; of which the IDE took 185, 216, 110 to hand the change over and the plugin 20, 10, 11 to show it"
    }
   ]
  },
@@ -560,18 +560,27 @@
   ]
  },
  {
+  "title": "D28 A large Maven project: the steps of its dependencies",
+  "pictures": [
+   {
+    "file": "111-maven-large-library-steps.png",
+    "did": "Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait."
+   }
+  ]
+ },
+ {
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "111-zoom-100.png",
+    "file": "112-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "112-zoom-110.png",
+    "file": "113-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "113-zoom-changed.png",
+    "file": "114-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -580,27 +589,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "114-huge-project.png",
+    "file": "115-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "115-huge-project-folder.png",
+    "file": "116-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "116-huge-project-spec.png",
+    "file": "117-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "117-huge-project-file.png",
+    "file": "118-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "118-huge-project-map.png",
+    "file": "119-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "119-huge-project-again.png",
+    "file": "120-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -609,27 +618,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "120-mid-project.png",
+    "file": "121-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "121-mid-project-folder.png",
+    "file": "122-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "122-mid-project-spec.png",
+    "file": "123-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "123-mid-project-file.png",
+    "file": "124-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "124-mid-project-map.png",
+    "file": "125-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "125-mid-project-again.png",
+    "file": "126-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
