@@ -1658,6 +1658,73 @@ async function userLevels(s) {
   return s;
 }
 
+// D28: a Maven project too large for Gauge's daemon (more than 10,000 files). The steps of
+// its dependencies were never read: the plugin started neither the daemon nor Maven for it.
+async function largeMaven(s) {
+  const root = path.join(WORK, "maven-large");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "maven", "shop"), root, { recursive: true });
+  for (const made of ["target", "reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const SPECS = 10400;
+  for (let n = 0; n < SPECS; n++) {
+    const dir = path.join(root, "specs", "bulk", `m${String(n % 40).padStart(2, "0")}`);
+    if (n < 40) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `TC_${String(n).padStart(5, "0")}.spec`), `# Bill ${n}\n\n## Pay ${n}\n* Open the shop as "user ${n}"\n`);
+  }
+  await s.end();
+  await sleep(1000);
+  sweep();
+  const daemons = () => spawnSync("pgrep", ["-f", "gauge daemon"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean).length;
+  // (The windows of the scenes before are not opened again: their runners are not this project's.)
+  for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
+  heading("D28", "A large Maven project: the steps of its dependencies", `A project of ${SPECS.toLocaleString("en")} specifications whose \`pom.xml\` depends on a jar with steps. Gauge's own daemon is not started for a project this large (it loads every specification), and with it the plugin left out Maven: every step of a dependency read as not implemented, whatever was reloaded or restarted.`);
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "maven-large", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 60000);
+  await openFile(s, ["specs"], "wishlist.spec");
+  const started = Date.now();
+  let sawDaemon = 0;
+  const copied = () => fs.existsSync(path.join(root, "target", "gauge-openidea"));
+  // The editor is asked again now and then: each look is a chance for the plugin to go on.
+  const nudge = async () => {
+    const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('# Wishlist')); if (!l) return null; const r = l.getBoundingClientRect(); return [Math.round(r.left + 200), Math.round(r.top + r.height / 2)];");
+    if (!at) return;
+    await s.clickAt(at[0], at[1]);
+    await s.keys(`${KEY.end} `);
+    await sleep(300);
+    await s.keys(KEY.backspace);
+    await sleep(1500);
+  };
+  await until(
+    "the library's steps in the gutter",
+    async () => {
+      sawDaemon = Math.max(sawDaemon, daemons());
+      await nudge();
+      if (process.env.BIGMAVEN_LOG) console.log(`    ${Math.round((Date.now() - started) / 1000)} s: copied ${copied()}, markers ${(await markerTitlesOf(s)).length}, lenses ${await count(s, ".cm-openidea-lensAction")}, daemons ${daemons()}, mvn ${spawnSync("pgrep", ["-fc", "copy-dependencies"], { encoding: "utf8" }).stdout.trim()}`);
+      return copied() && (await markerTitlesOf(s)).some((t) => t.includes("library"));
+    },
+    Number(process.env.BIGMAVEN_WAIT_S ?? 420) * 1000,
+  ).catch(() => {});
+  const took = Math.round((Date.now() - started) / 1000);
+  await sleep(1500);
+  const markers = await markerTitlesOf(s);
+  const jars = copied() ? fs.readdirSync(path.join(root, "target", "gauge-openidea")).filter((d) => /^[0-9a-f]{8}$/.test(d)).flatMap((d) => fs.readdirSync(path.join(root, "target", "gauge-openidea", d))) : [];
+  const waves = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
+  await step(
+    s,
+    `Open the Maven project \`maven-large\` (${SPECS.toLocaleString("en")} specifications; its \`pom.xml\` depends on \`shared-steps\`), then \`specs/wishlist.spec\`, and wait.`,
+    [
+      ["Maven copied the project's dependencies, the step library among them", jars.includes("shared-steps-1.0.0.jar"), `${jars.join(" ") || "nothing copied"} (after ${took} s)`],
+      ["`* Open the shop as \"Binh\"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar", markers.some((t) => t.includes("Implemented in a library") && t.includes("SharedSteps.open") && t.includes("shared-steps-1.0.0.jar")), markers.join(" | ") || "no markers"],
+      ["Only `* Pay with a card`, which nobody implements, is underlined as a problem", waves.length === 1 && waves[0].includes("Pay with a card"), waves.join(" | ") || "nothing underlined"],
+      ["Gauge's daemon was not started for the large project", sawDaemon === 0 && daemons() === 0, `${sawDaemon} seen`],
+    ],
+    "maven-large-library-steps",
+  );
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -3386,6 +3453,7 @@ async function main() {
     if (!ONLY || ONLY === "settings") s = await settingsScene(s);
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
+    if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (ONLY === "levels") s = await userLevels(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);

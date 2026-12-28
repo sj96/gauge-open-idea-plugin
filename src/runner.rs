@@ -431,6 +431,9 @@ pub enum Outcome {
     Answered(Answer, Option<String>),
     /// Gauge did not answer (not installed, no runner, too slow): why.
     Failed(String),
+    /// Gauge was not to be asked (a project too large for its daemon): the libraries were
+    /// prepared and read, as far as the build tool went.
+    Read,
 }
 
 enum Phase {
@@ -458,6 +461,9 @@ pub struct Job {
     known: Vec<JarFacts>,
     /// Whether the runner can tell the files it reads.
     tells_files: bool,
+    /// Whether Gauge's daemon is asked after the build. Not for a project too large for it:
+    /// the steps of the libraries are read from the jars all the same.
+    asks: bool,
 }
 
 /// Whether the runner of this language answers Gauge through gRPC, as the daemon needs to
@@ -561,6 +567,11 @@ fn locate_sources(project: &Project, root: &str, libraries: &str, jars: &mut [Ja
 }
 
 impl Job {
+    /// Whether Gauge's daemon is (to be) started in this round.
+    pub fn asks(&self) -> bool {
+        self.asks
+    }
+
     /// Ends the round where it is: what it started is stopped.
     pub fn stop(mut self) {
         match self.phase.take() {
@@ -581,6 +592,7 @@ impl Job {
         build: Option<Build>,
         known: Vec<JarFacts>,
         tells_files: bool,
+        asks: bool,
     ) -> Self {
         let mut job = Self {
             root: root.trim_end_matches('/').to_owned(),
@@ -593,6 +605,7 @@ impl Job {
             jars: None,
             known,
             tells_files,
+            asks,
         };
         if let Some(build) = build {
             let started = build.copy(&job.root).and_then(|command| {
@@ -612,6 +625,10 @@ impl Job {
     }
 
     fn ask(&mut self, project: &Project) {
+        if !self.asks {
+            self.phase = None;
+            return;
+        }
         let (session, first) = Session::open(&self.root, &self.specs_dir);
         let session = if self.tells_files { session } else { session.without_files() };
         let command = Command::new(crate::run::PROGRAM).args(["daemon", "--lsp", "--dir", &self.root]);
@@ -637,6 +654,7 @@ impl Job {
     pub fn advance(&mut self, project: &Project, wait_ms: u32) -> Outcome {
         let now = Instant::now();
         match self.phase.take() {
+            None if !self.asks => Outcome::Read,
             None => Outcome::Failed("gauge daemon --lsp did not start".to_owned()),
             Some(Phase::Build(child, build)) => {
                 let libraries = build.libraries.clone();

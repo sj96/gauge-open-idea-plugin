@@ -83,6 +83,13 @@ pub struct Gauge {
     /// In a test: the runner is being asked and has not answered.
     #[cfg(test)]
     runner_pending: bool,
+    /// In a test: the runners are asked as in the IDE (they are not, otherwise).
+    #[cfg(test)]
+    asks_in_test: bool,
+    /// The build problems the user was told of (project and problem): each once.
+    told: HashSet<(String, String)>,
+    /// The command that asks the runner is at work: it says itself what came of it.
+    commanded: bool,
     workspace: Workspace,
     cache: Option<Cached>,
     results: Results,
@@ -293,11 +300,22 @@ impl Gauge {
             return;
         }
         self.read_libraries();
-        let enabled = !self.offline && !cfg!(test) && host::setting_bool("askRunner").unwrap_or(true);
+        #[cfg(test)]
+        let in_ide = self.asks_in_test;
+        #[cfg(not(test))]
+        let in_ide = true;
+        let enabled = !self.offline && in_ide && host::setting_bool("askRunner").unwrap_or(true);
         // Not before the list of files held still once: of a large project the IDE first
         // shows a small part, and Gauge's daemon must not be started for a large one.
-        let ready = |g: &&GaugeProject| g.may_ask_runner() || (cfg!(test) && g.is_complete());
-        let roots: Vec<String> = self.workspace.known().filter(ready).map(|g| g.root()).collect();
+        // (A project already known to be too large for the daemon has only its libraries
+        // prepared, which needs no whole list: its list holds still after minutes.)
+        let ready = |g: &&GaugeProject| {
+            g.may_ask_runner() || (g.size() > ASK_FILES && g.knows_definitions()) || (cfg!(test) && g.is_complete())
+        };
+        // (A round that was started goes on, also while the list of files is looked at again.)
+        let asking = &self.asking;
+        let roots: Vec<String> =
+            self.workspace.known().filter(|g| ready(g) || asking.contains_key(&g.root())).map(|g| g.root()).collect();
         // A daemon that was told to stop is let go once it did, or after a few seconds.
         self.leaving.retain(|(child, since)| {
             since.elapsed() < LEAVE_LIMIT && child.poll(1 << 16).is_ok_and(|chunk| chunk.status.is_none())
@@ -310,7 +328,8 @@ impl Gauge {
                 // them it took 3.4 GB here, for 100,000 more than 10 GB, and the machine
                 // stopped it. A project that large is not asked; its steps are read from the
                 // source files, as with the setting off.
-                if !Self::asks_runner(enabled, located.gauge.size(), &located.gauge.config.runner) {
+                let asks = Self::asks_runner(enabled, located.gauge.size(), &located.gauge.config.runner);
+                if !asks && !enabled {
                     located.gauge.runner_asked = true;
                     continue;
                 }
@@ -323,16 +342,27 @@ impl Gauge {
                 let gauge = &*located.gauge;
                 // The Java runner of a Maven or Gradle project sees the dependencies through a class path.
                 let build = run::build_of(&located.host, gauge);
+                // A project too large for Gauge's daemon still has its libraries read: the
+                // build tool copies the jars and the plugin reads the steps in them. (They
+                // were not read at all: a project of 20,000 specifications showed every
+                // step of a Maven dependency as not implemented.)
+                if !asks && build.is_none() {
+                    located.gauge.runner_asked = true;
+                    self.asked.insert(root, (Instant::now(), None));
+                    continue;
+                }
                 let specs_dir = gauge.config.specs_dirs.first().cloned().unwrap_or_default();
                 let known = gauge.runner().jars.clone();
                 let tells_files = runner::tells_files(&gauge.config.runner);
-                let job = Job::start(&located.host, &root, &specs_dir, build, known, tells_files);
+                let job = Job::start(&located.host, &root, &specs_dir, build, known, tells_files, asks);
                 self.asking.insert(root.clone(), job);
             }
             let Some(located) = self.workspace.locate(&manifest) else { continue };
             // The project turned out to be large while its runner was being asked: the
             // daemon is stopped before it has read much of it.
+            // (A job that only prepares the libraries starts no daemon and goes on.)
             if located.gauge.size() > ASK_FILES
+                && self.asking.get(&root).is_some_and(Job::asks)
                 && let Some(job) = self.asking.remove(&root)
             {
                 job.stop();
@@ -370,6 +400,15 @@ impl Gauge {
         // Problems were held back for this answer: they are shown now, also when the
         // runner has nothing the sources do not have.
         let waited = !located.gauge.runner_asked;
+        // The libraries could not be prepared: said once, with what to do. (It was said
+        // only to who ran the command: the steps of a dependency stayed "not implemented"
+        // without a word, through reloads of the build and restarts.)
+        if let Some(build) = &problem
+            && !self.commanded
+            && self.told.insert((root.clone(), build.clone()))
+        {
+            host::notify(NotificationLevel::Warning, "Gauge", &Self::build_advice(build));
+        }
         let changed = match outcome {
             Outcome::Answered(answer, classpath) => {
                 let jars = jars.unwrap_or_else(|| located.gauge.runner().jars.clone());
@@ -408,6 +447,41 @@ impl Gauge {
             self.publish_stale();
             views_changed();
         }
+    }
+
+    /// What to tell the user when the build tool did not prepare the libraries: `problem`
+    /// is `mvn: …` or `gradle: …`.
+    fn build_advice(problem: &str) -> String {
+        let tool = if problem.starts_with("gradle") { "gradle" } else { "mvn" };
+        // The IDE refused the program: not allowed, or not on PATH when it was allowed.
+        let refused = ["Denied", "not found on PATH", "NotFound", "Capability"].iter().any(|word| problem.contains(word));
+        let advice = if refused {
+            format!(
+                "{} `{tool}` {} process:{tool} {}",
+                tr("The plugin may not run", "Plugin chưa được phép chạy"),
+                tr(
+                    "(it copies the project's dependencies to read their steps). Put it on PATH, then in Settings › Plugins › Gauge clear the permission",
+                    "(để chép các dependency của dự án và đọc step trong đó). Hãy đưa nó vào PATH, rồi trong Settings › Plugins › Gauge bỏ chọn quyền",
+                ),
+                tr("and select it again.", "và chọn lại."),
+            )
+        } else {
+            format!(
+                "{} `{tool} test-compile` {}",
+                tr("Check that", "Hãy kiểm tra"),
+                tr(
+                    "works in a terminal in the project, then run “Gauge: Reload Steps from the Runner”.",
+                    "chạy được trong terminal ở dự án, rồi chạy lệnh “Gauge: Reload Steps from the Runner”.",
+                ),
+            )
+        };
+        format!(
+            "{} {problem} {advice}",
+            tr(
+                "The steps of the project's dependencies were not read:",
+                "Chưa đọc được step trong các dependency của dự án:",
+            ),
+        )
     }
 
     /// What the runner's answer adds to the sources: the steps only it has.
@@ -2062,6 +2136,7 @@ impl Plugin for Gauge {
                     host::begin_task(tr("Asking Gauge's runner for its steps", "Đang hỏi runner của Gauge"), true);
                 let end = Instant::now() + Duration::from_secs(360);
                 let mut rounds = 0;
+                self.commanded = true;
                 loop {
                     self.ask_runners(400);
                     rounds += 1;
@@ -2070,6 +2145,7 @@ impl Plugin for Gauge {
                         break;
                     }
                 }
+                self.commanded = false;
                 self.asking.remove(&root);
                 let problem = self.asked.get(&root).and_then(|(_, problem)| problem.clone());
                 let located = self.workspace.locate(&path).ok_or_else(not_gauge)?;
@@ -3618,6 +3694,54 @@ mod tests {
         for specs in [2995, 3004, 3600] {
             answers_at_size(specs);
         }
+    }
+
+    /// A project too large for Gauge's daemon (more than 10,000 files) had no step of its
+    /// Maven dependencies read: neither the daemon nor the build was started, whatever was
+    /// reloaded or restarted. The build tool is started for it, Gauge is not, and a build
+    /// that cannot be started is told once.
+    #[test]
+    fn the_libraries_of_a_project_too_large_for_the_daemon_are_still_read() {
+        let large = |granted: &[&str]| {
+            let host = MockHost::install().with_capabilities(granted);
+            host.add_file("manifest.json", "{\"Language\": \"java\"}");
+            host.add_file("env/default/default.properties", "gauge_reports_dir = reports\n");
+            host.add_file("pom.xml", "<project><artifactId>shop</artifactId></project>");
+            host.add_file("src/A.java", JAVA);
+            // (Fewer than the IDE gives for one pattern of each kind: the list is whole at once.)
+            for n in 0..ASK_FILES / 2 + 20 {
+                host.add_file(&format!("specs/m{}/TC_{n:05}.spec", n % 7), "# Bill\n\n## Pay\n* Sign out\n");
+                host.add_file(&format!("specs/c{}/C_{n:05}.cpt", n % 7), &format!("# Concept {n}\n* Sign out\n"));
+            }
+            let mut plugin = Gauge { asks_in_test: true, ..Gauge::default() };
+            // (The project is listed in parts.)
+            for _ in 0..40 {
+                plugin.settle("/project/specs/m0/TC_00000.spec");
+                plugin.advance("/project/specs/m0/TC_00000.spec", EVENT_SLICE);
+            }
+            let size = plugin.workspace.locate("/project/manifest.json").unwrap().gauge.size();
+            assert!(size > ASK_FILES, "{size}");
+            (host, plugin)
+        };
+        let base = ["project.read", "editor.read", "storage", "events", "process:gauge"];
+
+        // With Maven allowed: the build runs for the libraries.
+        let (_host, mut plugin) = large(&[&base[..], &["process:mvn"]].concat());
+        plugin.ask_runners(0);
+        assert!(plugin.asking.contains_key("/project"), "the build for the libraries is not started");
+        assert!(!plugin.workspace.locate("/project/manifest.json").unwrap().gauge.runner_asked);
+
+        // Without it: said once, with what to do; Gauge's daemon is not started.
+        let (host, mut plugin) = large(&base);
+        for _ in 0..3 {
+            plugin.ask_runners(0);
+        }
+        assert!(plugin.asking.is_empty());
+        assert!(plugin.workspace.locate("/project/manifest.json").unwrap().gauge.runner_asked);
+        let told: Vec<String> = host.notifications().into_iter().map(|n| n.body).collect();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("dependencies were not read") && told[0].contains("process:mvn"), "{told:?}");
+        assert!(!told[0].contains("daemon"), "{told:?}");
     }
 
     /// A file opened while the runner is asked has its step problems held back: a step not
