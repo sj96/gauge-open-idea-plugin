@@ -2997,7 +2997,7 @@ async function main() {
     await s.window(main);
 
     rest: {
-    if (ONLY && ONLY !== "main") break rest;
+    if (ONLY && !/^main/.test(ONLY)) break rest;
     // ------------------------------------------------------------ D2
     heading("D2", "Run right after installing", "The IDE reads a plugin's run configurations when it opens a project. Until then a run cannot start: the user must be told what to do, not shown an internal error.");
     await openPane(s, "specs");
@@ -3441,6 +3441,7 @@ async function main() {
       "run-file-with-edited-options",
     );
 
+    if (ONLY === "main8") break rest;
     // ------------------------------------------------------------ D9
     heading("D9", "The mind map, and its export as an image", "The whole project at a glance: specifications, their scenarios and tags. For a document or a chat the map is saved as an image: the whole map, not what happens to be in view.");
     await tickMindMap(s);

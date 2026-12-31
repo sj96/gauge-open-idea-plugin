@@ -198,16 +198,28 @@ code {
   font-family: var(--font-mono);
 }
 .command .line {
+  flex: 1 1 auto;
   color: var(--fg-strong);
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
 }
+/* (The note may break into two lines: the command keeps the width.) */
 .command .target {
-  flex: 1;
+  flex: 0 2 auto;
+  min-width: 7em;
   color: var(--fg-muted);
   font-style: italic;
-  white-space: nowrap;
+}
+/* In the narrow form of the IDE the note takes two lines and the command the rest. */
+@media (max-width: 640px) {
+  .command .line {
+    flex: 1 1 0;
+  }
+  .command .target {
+    flex: 0 1 auto;
+    max-width: 10.5em;
+  }
 }
 
 /* One line for an option: its name and flag on the left, the control on the right. */
