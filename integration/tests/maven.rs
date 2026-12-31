@@ -14,10 +14,9 @@ const WISHLIST: &str = "specs/wishlist.spec";
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn unimplemented(ide: &Ide, rel: &str) -> Vec<u32> {
-    let found = ide.plugins.provide_diagnostics(&ide.doc(rel), &CancellationToken::new());
+    let found = ide.problems(rel);
     let mut lines: Vec<u32> = found
         .iter()
-        .flat_map(|(_, list)| list.iter())
         .filter(|d| d.message.contains("implementation not found"))
         .map(|d| d.range.start.line)
         .collect();

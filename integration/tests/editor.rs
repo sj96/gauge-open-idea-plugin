@@ -115,14 +115,14 @@ async fn problems_are_reported_like_gauge_validate() {
     // that at once or the next time it is called, and then says everything.
     let mut found = serde_json::Value::Null;
     for _ in 0..20 {
-        let answer = ide.plugins.provide_diagnostics(&ide.doc(SPEC), &CancellationToken::new());
-        found = serde_json::to_value(&answer).unwrap();
+        // (The step nothing implements is published, the error of the file is answered.)
+        found = serde_json::to_value(ide.problems(SPEC)).unwrap();
         if found.to_string().contains("implementation not found") {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
-    let list = found[0][1].as_array().unwrap();
+    let list = found.as_array().unwrap();
     let summary: Vec<(String, String, u64)> = list
         .iter()
         .map(|d| {

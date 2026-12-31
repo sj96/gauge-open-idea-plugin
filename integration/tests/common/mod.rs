@@ -64,6 +64,8 @@ pub fn stage_package(to: &Path) {
     }
 }
 
+type Published = Arc<Mutex<std::collections::BTreeMap<PathBuf, Vec<ide_core::Diagnostic>>>>;
+
 pub struct Ide {
     pub host: Arc<Host>,
     pub plugins: Arc<PluginHost>,
@@ -71,6 +73,9 @@ pub struct Ide {
     pub root: PathBuf,
     /// Everything the plugin host told the window, as the frontend receives it (JSON).
     events: Arc<Mutex<Vec<Value>>>,
+    /// The problems the plugin published for a file (the IDE draws them with the ones it
+    /// asks for): the steps nothing implements, what is wrong with a data file.
+    published: Published,
     /// The arguments of every call of the stand-in `gauge`.
     pub gauge_log: PathBuf,
     _tmp: tempfile::TempDir,
@@ -188,6 +193,8 @@ impl Ide {
         stage_package(&package);
 
         let events: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let published: Published = Arc::default();
+        let told = published.clone();
         let seen = events.clone();
         let sink = move |client: Option<&str>, event: PluginEvent| {
             let mut value = serde_json::to_value(&event).unwrap_or(Value::Null);
@@ -212,7 +219,14 @@ impl Ide {
             local_data_dir: base.join("local"),
             languages: Arc::new(languages),
             syntax: Arc::default(),
-            sink_for: Box::new(|_| Arc::new(ide_core::NullSink)),
+            sink_for: Box::new(move |_| {
+                let told = told.clone();
+                Arc::new(move |event: ide_core::IdeEvent| {
+                    if let ide_core::IdeEvent::Diagnostics { path, items, .. } = event {
+                        told.lock().unwrap().insert(path.into_path_buf(), items);
+                    }
+                })
+            }),
             owner: |w| w,
             runtime: tokio::runtime::Handle::current(),
             project_environment: false,
@@ -231,7 +245,7 @@ impl Ide {
         plugins.choose_program(ID, "process:gauge", Some(&root), Some(gauge)).expect("approve gauge");
         // The IDE asks for the run configurations when it lists them.
         plugins.refresh_run_configurations(&root);
-        Self { host, plugins, root, events, gauge_log, _tmp: tmp }
+        Self { host, plugins, root, events, published, gauge_log, _tmp: tmp }
     }
 
     pub fn path(&self, rel: &str) -> PathBuf {
@@ -246,6 +260,19 @@ impl Ide {
     pub fn doc(&self, rel: &str) -> ProviderDocument {
         let language = if rel.ends_with(".cpt") { "gauge-concept" } else { "gauge" };
         ProviderDocument { path: self.path(rel), language: language.into(), version: 1, text: self.text(rel) }
+    }
+
+    /// What the editor shows for a file: the problems the plugin answers when asked and
+    /// the ones it published, by line.
+    pub fn problems(&self, rel: &str) -> Vec<ide_core::Diagnostic> {
+        let answered = self.plugins.provide_diagnostics(&self.doc(rel), &ide_core::CancellationToken::new());
+        let mut all: Vec<ide_core::Diagnostic> = answered.into_iter().flat_map(|(_, list)| list).collect();
+        let path = self.path(rel);
+        let same = |known: &Path| known == path || known.canonicalize().ok() == path.canonicalize().ok();
+        let published = self.published.lock().unwrap();
+        all.extend(published.iter().filter(|(known, _)| same(known)).flat_map(|(_, list)| list.iter().cloned()));
+        all.sort_by(|a, b| (a.range.start.line, &a.message).cmp(&(b.range.start.line, &b.message)));
+        all
     }
 
     /// The user opens a file in an editor tab.
