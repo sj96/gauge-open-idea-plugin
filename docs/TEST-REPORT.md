@@ -1,73 +1,48 @@
 # Test report
 
-**❌ Not all passed** — 751/756 checks in 5 suites.
+**❌ Not all passed** — 755/756 checks in 5 suites.
 
-Plugin 0.9.3 · commit `f0bc79f` + 38 uncommitted file(s) · 2026-12-31 18:18 UTC
+Plugin 0.9.3 · commit `5dde101` + 44 uncommitted file(s) · 2026-12-31 18:58 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 187 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 592s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 321 | 5 | 1676s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 190 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 539s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 325 | 1 | 1627s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 190 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `d961f17` (plugin 0.9.3). Source changed: 5 files changed, 18 insertions(+), 5 deletions(-).
+Compared with commit `f0bc79f` (plugin 0.9.3). Source changed: 5 files changed, 17 insertions(+), 4 deletions(-).
 
-**❌ Passed before, fail now (3)**
+**❌ Passed before, fail now (1)**
 
+- Desktop: the plugin in OpenIDEA's window — once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+
+**✅ Failed before, pass now (4)**
+
+- Desktop: the plugin in OpenIDEA's window — the dialog closes and the file is not changed
 - Desktop: the plugin in OpenIDEA's window — the dialog is there again with what was typed, not closed with the change lost
 - Desktop: the plugin in OpenIDEA's window — it asks whether to discard the changes, with *Keep editing* and *Discard*
 - Desktop: the plugin in OpenIDEA's window — the change is written to the file and the dialog stays closed
 
-**✅ Failed before, pass now (3)**
-
-- Desktop: the plugin in OpenIDEA's window — Maven copied the project's dependencies, the step library among them
-- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
-- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card`, which nobody implements, is underlined as a problem
-
 **➕ New tests (2)**
+
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 772 ms)
+- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 202 ms)
+
+**➖ Tests removed (2)**
 
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 769 ms)
 - Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 181 ms)
 
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 771 ms)
-- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 207 ms)
-
 ## Failures
 
-### Desktop: the plugin in OpenIDEA's window › D12 Steps from outside the step files, in every runner's language › The source is shown within 10 s of the click
+### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 
 ```
-got: 10501 ms
-```
-
-### Desktop: the plugin in OpenIDEA's window › D26 Edit Table: a table as a grid › the dialog closes and the file is not changed
-
-```
-got: ["# Greetings","","   |name|words           |lang|","   |----|----------------|----|","   |amy |Hello, amy      |    |","   |bo  |Good morning, bo|    |","   |chi |Xin chào        |vi  |",""]
-```
-
-### Desktop: the plugin in OpenIDEA's window › D26 Edit Table: a table as a grid › the dialog is there again with what was typed, not closed with the change lost
-
-```
-got: {"error":"Error: the page table: not after 20 s"}
-```
-
-### Desktop: the plugin in OpenIDEA's window › D26 Edit Table: a table as a grid › it asks whether to discard the changes, with *Keep editing* and *Discard*
-
-```
-got: 
-```
-
-### Desktop: the plugin in OpenIDEA's window › D26 Edit Table: a table as a grid › the change is written to the file and the dialog stays closed
-
-```
-got: ["   |name|words           |lang|","   |----|----------------|----|","   |amy |Hello, amy      |    |","   |bo  |Good morning, bo|    |","   |chi |Xin chào        |vi  |"]
+got: ms [IDE, plugin]: [[238,282],[289,10],[296,9]]
 ```
 
 ## Unit tests
@@ -106,28 +81,28 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
-- ✅ The installed package holds every file the manifest points to
 - ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
+- ✅ The installed package holds every file the manifest points to
 
 **2 Editor**
 
+- ✅ Files open in the plugins languages
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Code is coloured with kinds the default schemes colour
-- ✅ Files open in the plugins languages
-- ✅ Run buttons lenses and quick fixes
 - ✅ Hover definition markers and links
 - ✅ Problems are reported like gauge validate
+- ✅ Run buttons lenses and quick fixes
 - ✅ Structure and folds
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The gauge tree lists specifications and scenarios
-- ✅ Commands reveal the tool windows
-- ✅ The preview page gets the specification with its data
 - ✅ The mind map page gets every specification
+- ✅ The preview page gets the specification with its data
+- ✅ Commands reveal the tool windows
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
@@ -156,16 +131,16 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **languages**
 
 - ✅ Ruby steps of a file linked into the step folder
-- ✅ Python steps of a shared folder
 - ✅ Javascript steps of a package and of a shared folder
+- ✅ Python steps of a shared folder
 - ✅ Go steps of a package of another module
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
+- ✅ A gradle project gets the same from gradle
 - ✅ The runner is asked in the background when a specification is opened
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ A gradle project gets the same from gradle
 - ✅ Steps of a maven dependency are known from gauges runner
 
 ## Desktop: the plugin in OpenIDEA's window
@@ -472,7 +447,7 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `index.js`
 - ✅ The caret is on the implementation: `step("Open the shop as <user>"`
-- ❌ The source is shown within 10 s of the click
+- ✅ The source is shown within 10 s of the click
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
@@ -669,10 +644,10 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 408, 387, 364; of which the IDE took 347, 316, 273 to hand the change over and the plugin 14, 53, 56 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 316, 328, 316; of which the IDE took 238, 289, 296 to hand the change over and the plugin 282, 10, 9 to show it
 
 ![D17 The preview follows the typing](desktop-ide/69-preview-follows-typing.png)
 
@@ -730,7 +705,7 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 769 ms)
+- ✅ within 3 s of the key (took 772 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -851,7 +826,7 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 - ✅ above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)
 - ✅ nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems
-- ✅ one click: the dialog is there within 3 s (took 181 ms)
+- ✅ one click: the dialog is there within 3 s (took 202 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 - ✅ no stray word: the dialog had the text `null` above the grid
@@ -867,10 +842,10 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 - ✅ the menu of the editor has *Edit Table…* under **Gauge**
 - ✅ the dialog opens on the table as it is now (3 columns, 3 rows)
 - ✅ what was typed is not thrown away without a question: the dialog stays and asks
-- ❌ the dialog closes and the file is not changed
-- ❌ the dialog is there again with what was typed, not closed with the change lost
-- ❌ it asks whether to discard the changes, with *Keep editing* and *Discard*
-- ❌ the change is written to the file and the dialog stays closed
+- ✅ the dialog closes and the file is not changed
+- ✅ the dialog is there again with what was typed, not closed with the change lost
+- ✅ it asks whether to discard the changes, with *Keep editing* and *Discard*
+- ✅ the change is written to the file and the dialog stays closed
 
 open `greetings.spec`, whose data table has 2 columns and 2 rows, and rest the pointer on the table
 
@@ -1103,7 +1078,7 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
+open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)
 
 ![D22 A project of 20,000 specifications](desktop-ide/132-huge-project.png)
 

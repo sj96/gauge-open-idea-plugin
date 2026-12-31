@@ -750,6 +750,7 @@ async function previewLatency(s) {
   const file = path.join(PROJECT, "specs", "account", "login.spec");
   const original = fs.readFileSync(path.join(REPO, "integration", "gauge", "project", "specs", "account", "login.spec"), "utf8");
   const times = [];
+  const allMarks = [];
   const parts = [];
   // A window for each word: after the questions to the page of the preview, WebDriver's keys
   // no longer reach the editor of that window.
@@ -796,6 +797,7 @@ async function previewLatency(s) {
     const heard = marks.find((m) => m[0] === "changed")?.[1];
     const drawn = marks.filter((m) => m[0] === "shown").at(-1)?.[1];
     parts.push(heard == null || drawn == null ? null : [heard, drawn - heard]);
+    allMarks.push(marks);
     times.push(seen == null ? null : [before - typed, seen - typed]);
   }
   const shown = times.filter(Boolean);
@@ -807,7 +809,7 @@ async function previewLatency(s) {
     `open \`login.spec\` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: ${shown.map((t) => t[1]).join(", ") || "nothing shown"}; of which the IDE took ${own.map((p) => p[0]).join(", ")} to hand the change over and the plugin ${own.map((p) => p[1]).join(", ")} to show it`,
     [
       ["every word reaches the preview", shown.length === times.length, JSON.stringify(times)],
-      ["once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)", own.length === parts.length && ownWorst <= 100, `ms [IDE, plugin]: ${JSON.stringify(parts)}`],
+      ["once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)", own.length === parts.length && ownWorst <= 100, `ms [IDE, plugin]: ${JSON.stringify(parts)}; every mark of the page: ${JSON.stringify(allMarks)}`],
       ["in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)", shown.length > 0 && worst <= 1000, `ms after the last key, [not yet, shown]: ${JSON.stringify(times)}`],
     ],
     "preview-follows-typing",

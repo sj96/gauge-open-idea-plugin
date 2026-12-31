@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**321/326 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-31.
+**325/326 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-31.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -368,7 +368,7 @@ Teams share steps in other ways than a jar: a package in `node_modules`, a folde
 
 - ✅ Its source opens: `index.js`
 - ✅ The caret is on the implementation: `step("Open the shop as <user>"`
-- ❌ The source is shown within 10 s of the click — got: `10501 ms`
+- ✅ The source is shown within 10 s of the click
 
 ![Steps from outside the step files, in every runner's language](40-js-library-source.png)
 
@@ -592,10 +592,10 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 408, 387, 364; of which the IDE took 347, 316, 273 to hand the change over and the plugin 14, 53, 56 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 316, 328, 316; of which the IDE took 238, 289, 296 to hand the change over and the plugin 282, 10, 9 to show it**
 
 - ✅ every word reaches the preview
-- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more) — got: `ms [IDE, plugin]: [[238,282],[289,10],[296,9]]`
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
 ![The preview follows the typing](69-preview-follows-typing.png)
@@ -668,7 +668,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 769 ms)
+- ✅ within 3 s of the key (took 772 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](77-reformat-not-chosen.png)
@@ -814,7 +814,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **click **Edit Table****
 
-- ✅ one click: the dialog is there within 3 s (took 181 ms)
+- ✅ one click: the dialog is there within 3 s (took 202 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 
@@ -868,20 +868,20 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **press **Discard****
 
-- ❌ the dialog closes and the file is not changed — got: `["# Greetings",""," |name|words |lang|"," |----|----------------|----|"," |amy |Hello, amy | |"," |bo |Good morning, bo| |"," |chi |Xin chào |vi |",""]`
+- ✅ the dialog closes and the file is not changed
 
 ![Edit Table: a table as a grid](103-table-edit-discard.png)
 
 **click **Edit Table** again, type `anna` over `amy`, then press the **✕** of the dialog's title bar**
 
-- ❌ the dialog is there again with what was typed, not closed with the change lost — got: `{"error":"Error: the page table: not after 20 s"}`
-- ❌ it asks whether to discard the changes, with *Keep editing* and *Discard* — got: ``
+- ✅ the dialog is there again with what was typed, not closed with the change lost
+- ✅ it asks whether to discard the changes, with *Keep editing* and *Discard*
 
 ![Edit Table: a table as a grid](104-table-edit-cross.png)
 
 **press **Keep editing**, then **Apply****
 
-- ❌ the change is written to the file and the dialog stays closed — got: `[" |name|words |lang|"," |----|----------------|----|"," |amy |Hello, amy | |"," |bo |Good morning, bo| |"," |chi |Xin chào |vi |"]`
+- ✅ the change is written to the file and the dialog stays closed
 
 ![Edit Table: a table as a grid](105-table-edit-cross-applied.png)
 
@@ -1095,7 +1095,7 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.
 
-**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)**
+**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)**
 
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
