@@ -176,7 +176,7 @@
         "div",
         { class: "foot" },
         h("button", { class: "reset", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to the IDE's colours"),
-        h("span", { class: "hint" }, changed === 0 ? "Every element uses the IDE's colours." : `${changed} with a colour of their own.`, " A colour is saved and shown in the open files as soon as it is chosen."),
+        h("span", { class: "hint" }, changed === 0 ? "Every element uses the IDE's colours." : `${changed} with a colour of their own.`, " A colour is saved as soon as it is chosen. A file that is open shows it at the next change in that file, or when it is opened again."),
         // A way out that says so: the dialog had only the × of its title bar.
         h("button", { class: "done primary", onclick: () => (api?.dialog?.close ? api.dialog.close() : window.close()) }, "Done"),
       ),

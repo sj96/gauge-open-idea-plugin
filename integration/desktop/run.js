@@ -1149,7 +1149,14 @@ async function dataFiles(s) {
   const lenses = async () => notes();
   await until("the buttons of the steps", async () => (await buttons()).length >= 5 && (await notes()).length >= 4, 20000).catch(() => {});
   await sleep(2500);
-  const first = { buttons: (await buttons()).map((b) => [b.title, b.line]), notes: await notes(), lenses: await words() };
+  const first = {
+    buttons: (await buttons()).map((b) => [b.title, b.line]),
+    notes: await notes(),
+    lenses: await words(),
+    colours: await s.run("const all = [...document.querySelectorAll('.cm-plugin-after')]; const of = (text) => { const n = all.find((n) => n.textContent.includes(text)); return n ? getComputedStyle(n.firstElementChild ?? n).color : null; }; return { missing: of('file not found'), size: of('2 lines') };"),
+    heads: await s.run("return [...document.querySelectorAll('.cm-openidea-lens')].map((row) => row.innerText.replace(/\\s+/g, ' ').trim()).filter((t) => /Run/.test(t));"),
+    markers: await s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].length;"),
+  };
   const wrong = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.querySelector('.cm-lintRange-error') && /<(table|file):/.test(l.textContent)).map((l) => { const copy = l.cloneNode(true); copy.querySelectorAll('.cm-plugin-after').forEach((n) => n.remove()); return copy.textContent; });");
   const marked = await wrong();
   await step(
@@ -1158,7 +1165,10 @@ async function dataFiles(s) {
     [
       ["after each step that takes a file, what the file holds: the size of the table, the lines of the text, *file not found*, *Gauge cannot read it*", JSON.stringify(first.notes) === JSON.stringify(["2 columns × 2 rows", "2 lines", "file not found", "2 columns × 2 rows · Gauge cannot read it"]), JSON.stringify(first.notes)],
       ["in the gutter of each of those lines a button that says what it does, and one on the first line of the table of the last step", JSON.stringify(first.buttons) === JSON.stringify([["Edit Table: users.csv", spec[3]], ["Open mail.txt", spec[4]], ["Create members.csv", spec[5]], ["Edit Table: uneven.csv", spec[6]], ["Edit Table", spec[8]]]), JSON.stringify(first.buttons)],
-      ["above the first step one line of words to click, each naming what it opens: the files by name, the table by its step", JSON.stringify(first.lenses.map((l) => l.text)) === JSON.stringify(["Create members.csv", "Edit table of “Sign in each of”", "Edit uneven.csv", "Edit users.csv", "Open mail.txt"]) && first.lenses.every((l) => l.above), JSON.stringify(first.lenses)],
+      ["above the first step only the words that belong there: *Edit users.csv* of that step, and the table of the last step named by its step. (Five words stood in one line, in the order of the alphabet: Create members.csv, Edit uneven.csv, Edit users.csv, Open mail.txt, which was whose was a guess.)", JSON.stringify(first.lenses.map((l) => l.text).filter((t) => !/Run|Debug/.test(t))) === JSON.stringify(["Edit table of “Sign in each of”", "Edit users.csv"]), JSON.stringify(first.lenses.map((l) => l.text))],
+      ["above a heading **Run** stands before **Debug** (it was Debug, then Run)", first.heads.length === 2 && first.heads.every((row) => /^▶ ?Run Debug$/.test(row)), JSON.stringify(first.heads)],
+      ["*file not found* is in the colour of an error, not grey like the sizes", first.colours.missing !== first.colours.size && (() => { const [r, g, b] = (first.colours.missing ?? "").match(/\d+/g)?.map(Number) ?? [0, 0, 0]; return r > 150 && r > g + 60 && r > b + 60; })(), JSON.stringify(first.colours)],
+      ["no marker in the gutter of the steps this project implements: one on every line said nothing", first.markers === 0, String(first.markers)],
       ["the two steps Gauge would refuse are marked as errors, the two others are not", JSON.stringify(marked) === JSON.stringify([spec[5], spec[6]]), JSON.stringify(marked)],
     ],
     "data-lines",
@@ -1175,7 +1185,10 @@ async function dataFiles(s) {
     return text(s, ".cm-tooltip");
   };
   const missingTip = await tipOf("members.csv");
-  await step(s, "rest the pointer on `<table:members.csv>`", [["the popup has Gauge's sentence and where the file was looked for", /Dynamic parameter <table:members\.csv> could not be resolved: File .*data-shop\/data\/members\.csv doesn't exist/.test(missingTip), missingTip.slice(0, 300)]], "data-missing");
+  await step(s, "rest the pointer on `<table:members.csv>`", [
+    ["the popup has Gauge's sentence and the file as the project names it (`data/members.csv`), not its path on this machine, which filled two lines", /Dynamic parameter <table:members\.csv> could not be resolved: File data\/members\.csv doesn't exist/.test(missingTip) && !missingTip.includes("/tmp/"), missingTip.slice(0, 300)],
+    ["the sentence is there once (it was in the popup twice, one above the other)", (missingTip.match(/doesn't exist/g) ?? []).length === 1, missingTip.slice(0, 300)],
+  ], "data-missing");
   const unevenTip = await tipOf("uneven.csv");
   await step(s, "rest the pointer on `<table:uneven.csv>`", [["the popup says which row of the file does not fit", /could not be resolved: data\/uneven\.csv: row 2 has 1 value for 2 columns/.test(unevenTip), unevenTip.slice(0, 300)]], "data-uneven");
   await s.hover(700, 20);
@@ -1263,7 +1276,7 @@ async function dataFiles(s) {
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
-    "click **Create members.csv** above the steps; name the column `name`, press **+ Add row** and type `dung`",
+    "click the button **Create members.csv** in the gutter of that step; name the column `name`, press **+ Add row** and type `dung`",
     [
       ["the dialog opens on an empty table and says the file is made on Apply; its main button reads *Create file*", (fresh.notes ?? []).some((n) => /data\/members\.csv does not exist yet: Apply creates it/.test(n)) && fresh.apply === "Create file", JSON.stringify(fresh)],
       ["the button is off until the column has a name, and on after", filled.before?.on === false && filled.on === true, JSON.stringify([filled.before?.on, filled.on, filled.status])],
@@ -1274,14 +1287,14 @@ async function dataFiles(s) {
   const made = fs.existsSync(data("members.csv")) ? fs.readFileSync(data("members.csv"), "utf8") : null;
   await until("the error gone", async () => !(await wrong()).some((l) => l.includes("members.csv")), 15000).catch(() => {});
   await until("the new note", async () => (await notes()).includes("1 column × 1 row"), 10000).catch(() => {});
-  await until("the new words", async () => (await words()).some((w) => w.text === "Edit members.csv"), 10000).catch(() => {});
+  await until("the new button", async () => (await buttons()).some((b) => b.title === "Edit Table: members.csv"), 10000).catch(() => {});
   const afterMade = { notes: await notes(), buttons: (await buttons()).map((b) => b.title), words: (await words()).map((w) => w.text), wrong: await wrong() };
   await step(
     s,
     "press **Create file**",
     [
       ["the file is there with what was typed", made === "name\ndung\n", JSON.stringify(made)],
-      ["the step is not an error any more, without a key pressed in the specification; the words above read *Edit members.csv* and its line the size", !afterMade.wrong.some((l) => l.includes("members.csv")) && afterMade.notes.includes("1 column × 1 row") && afterMade.buttons.includes("Edit Table: members.csv") && afterMade.words.includes("Edit members.csv"), JSON.stringify(afterMade)],
+      ["the step is not an error any more, without a key pressed in the specification; its button in the gutter reads *Edit Table: members.csv* and its line the size", !afterMade.wrong.some((l) => l.includes("members.csv")) && afterMade.notes.includes("1 column × 1 row") && afterMade.buttons.includes("Edit Table: members.csv"), JSON.stringify(afterMade)],
     ],
     "data-created",
   );
@@ -1322,6 +1335,93 @@ async function dataFiles(s) {
 // would (a newcomer with the mouse, a regular user with the menus, a practised one with the
 // keyboard, an expert at the edges). Not a part of the full run: what a check finds is a
 // finding for the report (docs/ux/USER-LEVELS.md), written to levels.json beside the pictures.
+/**
+ * Two clicks that did nothing, and a change that stayed where nobody looked: a CSV file
+ * the grid cannot show, and Apply on a CSV file that is open in a tab.
+ */
+async function dataSilent(s) {
+  heading(
+    "D31",
+    "Data files: nothing happens without a word",
+    "A user clicks the table button of a step whose CSV file has 3,000 rows: nothing happened, not a word. Another has `users.csv` open in a tab, changes it in Edit Table and presses Apply: the change sat in that tab, unsaved, and Gauge kept reading the old file. Both now say and do what the user expects.",
+  );
+  const root = path.join(WORK, "silent-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const data = (name) => path.join(root, "data", name);
+  fs.writeFileSync(data("users.csv"), "name,words\namy,Hello\nbo,Hi\n");
+  fs.writeFileSync(data("big.csv"), "id,name\n" + Array.from({ length: 3000 }, (_, i) => `${i + 1},user${i + 1}`).join("\n") + "\n");
+  const spec = ["# Greetings", "", "## Greets", "* Sign in as <table:users.csv>", "", "## Many", "* Sign in as <table:big.csv>", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "greetings.spec"), spec.join("\n"));
+  await s.end();
+  await sleep(1000);
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "silent-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "greetings.spec");
+  await s.wait("button.cm-plugin-gutter-action", null, 30000);
+  const button = (name) => s.run("const b = [...document.querySelectorAll('button.cm-plugin-gutter-action')].find((b) => b.title.includes(arguments[0])); if (!b) return null; const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];", name);
+  await until("the buttons of the steps", async () => (await button("big.csv")) != null && (await button("users.csv")) != null, 20000).catch(() => {});
+  await sleep(1500);
+  const said = () => s.run("return [...document.querySelectorAll('[role=alert], [role=status], [data-notification], .notification')].map((n) => (n.innerText || '').trim()).filter((t) => /big\\.csv|2000/.test(t)).join(' | ').slice(0, 600);");
+  const tabs = () => s.run("return [...document.querySelectorAll('[role=tab]')].map((t) => t.innerText.trim()).filter((t) => /csv|spec/.test(t));");
+  const big = await button("big.csv");
+  if (big) await s.clickAt(big[0], big[1]);
+  await until("a word about big.csv", async () => (await said()) !== "", 8000).catch(() => {});
+  const told = await said();
+  await step(
+    s,
+    "click the table button in the gutter of the step that takes `big.csv` (3,000 rows)",
+    [
+      ["the IDE says why the grid does not open: the file has more rows than a grid holds (2000)", /2000/.test(told), told],
+      ["the notice has a button that opens the file as text: *Open big.csv*", /Open big\.csv/.test(told), told],
+      ["no empty dialog was opened", (await count(s, "iframe[src*='web/table']")) === 0, ""],
+    ],
+    "data-big-said",
+  );
+  await s.clickText("Open big.csv").catch(() => {});
+  await until("the tab of big.csv", async () => (await tabs()).some((t) => t.includes("big.csv")), 8000).catch(() => {});
+  await step(s, "press **Open big.csv** in the notice", [["the file opens in an editor tab", (await tabs()).some((t) => t.includes("big.csv")), JSON.stringify(await tabs())]], "data-big-opened");
+
+  // users.csv open in a tab, then changed from the step.
+  await openFile(s, ["data"], "users.csv");
+  await until("the tab of users.csv", async () => (await tabs()).some((t) => t.includes("users.csv")), 8000).catch(() => {});
+  await s.clickText("greetings.spec", "[role=tab]").catch(() => {});
+  await sleep(800);
+  const users = await button("users.csv");
+  if (users) await s.clickAt(users[0], users[1]);
+  await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
+  await inPage(s, "table", async () => {
+    await s.wait("thead input", null, 20000);
+    await sleep(800);
+    await s.click('input[data-row="1"][data-column="1"]');
+    await s.run(`const e = document.querySelector('input[data-row="1"][data-column="1"]'); e.select();`);
+    await s.keys("Good morning");
+    await sleep(300);
+    await s.click(".apply");
+  }).catch(() => {});
+  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+  await sleep(1500);
+  const onDisk = fs.readFileSync(data("users.csv"), "utf8");
+  await s.clickText("users.csv", "[role=tab]").catch(() => {});
+  await until("the tab shows the file", async () => (await s.run("return [...document.querySelectorAll('.cm-content')].map((e) => e.innerText).join('\\n');")).includes("Good morning"), 8000).catch(() => {});
+  const inTab = await s.run("return [...document.querySelectorAll('.cm-content')].map((e) => e.innerText).find((t) => t.includes('name,words')) || '';");
+  const unsaved = await s.run("return [...document.querySelectorAll('[role=tab]')].filter((t) => /users\\.csv/.test(t.innerText)).map((t) => ({ text: t.innerText.trim(), modified: !!t.querySelector('[class*=modified], [class*=dirty], [data-modified=true]') || /[*●•]/.test(t.innerText) }));");
+  await step(
+    s,
+    "open `data/users.csv` in a tab, go back to the specification, click the table button of its step, change `Hi` to `Good morning` and press **Apply**",
+    [
+      ["the file on disk has the change: Gauge reads it at the next run", onDisk === "name,words\namy,Hello\nbo,Good morning\n", JSON.stringify(onDisk)],
+      ["the tab of `users.csv` shows the file as it now is", inTab.includes("bo,Good morning"), JSON.stringify(inTab.slice(0, 120))],
+      ["and has nothing unsaved (the change sat there as an unsaved edit, with no word about it)", unsaved.length > 0 && unsaved.every((t) => !t.modified), JSON.stringify(unsaved)],
+    ],
+    "data-apply-open-tab",
+  );
+  return s;
+}
+
 async function userLevels(s) {
   const found = [];
   const root = path.join(WORK, "levels-shop");
@@ -2291,6 +2391,8 @@ async function settingsScene(s) {
           "Press **Open Settings…** on that page and tick **Enable mind map**.",
           [
             ["The IDE's Settings window opens at Plugins › Gauge › General", /Plugins\s*›?\s*Gauge\s*›?\s*General/.test(where.replace(/\n/g, " ")), where.slice(0, 300)],
+            ["Each box says what it does in the user's words: *Read steps from libraries* (it was *Ask the runner for the steps of libraries*), with a line under it", /Read steps from libraries/.test(where) && !/Ask the runner/.test(where), where.slice(0, 600)],
+            ["The page has a button to the colours of the editor, **Syntax Colours…**: they were only in the editor's right-click menu", /Syntax Colours…/.test(where), where.slice(-300)],
             ["The page is short, what is set most first: Gauge home, Enable mind map", /Gauge home \(GAUGE_HOME\)[\s\S]{0,400}Enable mind map/.test(where) && groups.join("|") === "General|Editor", `${groups.join(" | ")} ${where.slice(0, 300)}`],
           ],
           "settings-mind-map-box",
@@ -2328,7 +2430,7 @@ async function settingsScene(s) {
     await s.clickAt(item[0], item[1]);
     const inDialog = (work) => inPage(s, "colours", work);
     const seen = () =>
-      s.run("const c = (e) => e && getComputedStyle(e).color; const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { scheme: [...document.querySelectorAll('.seg')].map((x) => [x.innerText.trim(), x.classList.contains('on')]), says: document.querySelector('.scheme .hint').innerText, parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.name').innerText, !!p.querySelector('.from.own')]), on: document.querySelector('.part.on')?.dataset.part, title: document.querySelector('.props .caption').firstChild.textContent, inherit: document.querySelector('#inherit').checked, inherits: document.querySelector('.check b').innerText, locked: document.querySelector('#colour').disabled && document.querySelector('#hex').disabled, hex: document.querySelector('#hex').value, heading: c(document.querySelector('.tok[data-part=specHeading]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), list: box('.list'), props: box('.props'), code: box('.code'), paper: getComputedStyle(document.querySelector('.code')).backgroundColor, lines: document.querySelectorAll('.code .line').length };");
+      s.run("const c = (e) => e && getComputedStyle(e).color; const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { scheme: [...document.querySelectorAll('.seg')].map((x) => [x.innerText.trim(), x.classList.contains('on')]), says: document.querySelector('.scheme .hint').innerText, parts: [...document.querySelectorAll('.part')].map((p) => [p.dataset.part, p.querySelector('.name').innerText, !!p.querySelector('.from.own')]), on: document.querySelector('.part.on')?.dataset.part, title: document.querySelector('.props .caption').firstChild.textContent, inherit: document.querySelector('#inherit').checked, inherits: ((document.querySelector('.check .sub') || {}).innerText || '').replace(/^.*“|”.*$/g, ''), label: document.querySelector('.check').innerText.trim(), locked: document.querySelector('#colour').disabled && document.querySelector('#hex').disabled, hex: document.querySelector('#hex').value, heading: c(document.querySelector('.tok[data-part=specHeading]')), scenario: c(document.querySelector('.tok[data-part=scenarioHeading]')), hit: [...document.querySelectorAll('.tok.hit')].map((x) => x.textContent), list: box('.list'), props: box('.props'), code: box('.code'), paper: getComputedStyle(document.querySelector('.code')).backgroundColor, lines: document.querySelectorAll('.code .line').length };");
     const first = await inDialog(async () => {
       await s.wait(".part", null, 20000);
       await sleep(600);
@@ -2341,7 +2443,7 @@ async function settingsScene(s) {
         ["The dialog has two columns: the elements on the left; on the right the colour of the chosen one, and the preview under it", first.list[2] <= first.props[0] && first.list[2] <= first.code[0] && first.code[1] >= first.props[3] && first.lines === 13, JSON.stringify([first.list, first.props, first.code])],
         ["The scheme on top is Auto, which follows the IDE's theme (Light now); Light and Dark can be fixed instead", JSON.stringify(first.scheme) === JSON.stringify([["Auto · IDE theme (Light)", true], ["Light", false], ["Dark", false]]) && /follows the IDE's theme/.test(first.says), JSON.stringify([first.scheme, first.says])],
         ["The 10 elements of a file are listed; none has a colour of its own", first.parts.length === 10 && first.parts.every((p) => !p[2]), JSON.stringify(first.parts)],
-        ["The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked", first.on === "specHeading" && first.inherit && first.inherits === "Keyword" && first.locked && first.hex === "#0033b3", `${first.inherits} ${first.locked} ${first.hex}`],
+        ["The first one is chosen: the box **Use the IDE's colour** is ticked and says which colour of the IDE that is (Keyword); its colour cannot be changed until the box is unticked. (The box read *Inherit values from: Keyword*.)", first.on === "specHeading" && first.inherit && first.inherits === "Keyword" && /^Use the IDE's colour/.test(first.label) && first.locked && first.hex === "#0033b3", `${first.label} ${first.locked} ${first.hex}`],
       ],
       "colours-dialog",
     );
@@ -2370,7 +2472,23 @@ async function settingsScene(s) {
       ],
       "colours-dialog-chosen",
     );
+    // The dialog says when an open file shows the colour: the IDE asks a plugin for the
+    // colours of a file only when the file changes, so it cannot be at once.
+    const footer = await inDialog(async () => ({ says: await text(s, ".foot"), done: await count(s, ".done") }));
+    await step(
+      s,
+      "Read the line at the bottom of the dialog.",
+      [
+        ["It says the colour is saved as soon as it is chosen, and when a file that is open shows it: at the next change in that file, or when it is opened again", /saved as soon as it is chosen/.test(footer.says) && /at the next change in that file, or when it is opened again/.test(footer.says), footer.says],
+        ["The dialog has a **Done** button to leave by (there was none: only the ✕ of the title bar)", footer.done === 1, JSON.stringify(footer)],
+      ],
+      "colours-foot",
+    );
+    await inDialog(async () => s.click(".done")).catch(() => {});
+    await until("the dialog closed", async () => (await count(s, "iframe[src*='web/colours']")) === 0, 6000).catch(() => {});
+    await step(s, "Press **Done**.", [["The dialog closes", (await count(s, "iframe[src*='web/colours']")) === 0, ""]], "colours-done");
     const closeDialog = async () => {
+      if ((await count(s, "iframe[src*='web/colours']")) === 0) return;
       await s.keys(KEY.escape ?? "\uE00C");
       await sleep(800);
       if ((await count(s, "iframe[src*='web/colours']")) > 0) await s.click("[role=dialog] button[aria-label='Close'], [role=dialog] button[title='Close']").catch(() => {});
@@ -2879,7 +2997,7 @@ async function main() {
     await s.window(main);
 
     rest: {
-    if (ONLY) break rest;
+    if (ONLY && ONLY !== "main") break rest;
     // ------------------------------------------------------------ D2
     heading("D2", "Run right after installing", "The IDE reads a plugin's run configurations when it opens a project. Until then a run cannot start: the user must be told what to do, not shown an internal error.");
     await openPane(s, "specs");
@@ -2907,14 +3025,17 @@ async function main() {
     await closePane(s, "specs");
     await openFile(s, ["specs", "orders"], "checkout.spec");
     await s.wait("button.cm-plugin-gutter-action", null, 30000);
-    await s.wait("button.cm-plugin-mapping-button", null, 30000);
+    await s.wait("button.cm-plugin-gutter-action", null, 30000);
+    await sleep(2500);
     await sleep(1500);
     const colours = await s.run("const seen = new Set(); for (const e of document.querySelectorAll('.cm-content .cm-line span')) seen.add(getComputedStyle(e).color); return [...seen];");
     const runs = await s.run("return [...document.querySelectorAll('button.cm-plugin-gutter-action')].map((b) => b.getAttribute('aria-label'));");
-    const lenses = await text(s, ".cm-openidea-lensAction");
+    await until("Run and Debug above the headings", async () => (await text(s, ".cm-openidea-lens")).includes("Debug"), 20000).catch(() => {});
+    const lenses = (await text(s, ".cm-openidea-lens")).replace(/\s+/g, " ");
     const tab = await text(s, "[role=tab][aria-selected=true]");
     // The icon of the file in the Project tree and on its tab: the Gauge mark.
     const fileIcon = await s.run("const row = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].find((e) => e.innerText.trim() === 'checkout.spec'); const i = row && row.querySelector('img, svg'); if (!i) return ''; return i.tagName === 'IMG' ? i.src.slice(0, 200) : i.outerHTML.slice(0, 300);");
+    const markers = await s.run("return [...document.querySelectorAll('.cm-plugin-mapping-button')].map((b) => b.title || b.getAttribute('aria-label') || '');");
     await step(
       s,
       "Open `specs/orders/checkout.spec` from the Project tree.",
@@ -2922,8 +3043,8 @@ async function main() {
         ["The file opens in the code editor (code is the default mode)", (await count(s, ".cm-content")) === 1 && tab.includes("checkout.spec"), tab],
         ["The text has at least 4 different colours (headings, tags and keywords, parameters, values)", colours.length >= 4, colours.join(" ")],
         ["The gutter has ▶ for the specification and for its 2 scenarios", runs.some((r) => r.startsWith("Run specification")) && runs.filter((r) => r.startsWith("Run scenario")).length === 2, runs.join(" | ")],
-        ["Steps carry an implementation marker in the gutter", (await count(s, "button.cm-plugin-mapping-button")) >= 5, await count(s, "button.cm-plugin-mapping-button")],
-        ["Run and Debug are offered above headings", lenses.includes("Run") && lenses.includes("Debug"), lenses.slice(0, 80)],
+        ["The steps this project implements have no marker in the gutter (there was one on every line, which said nothing); a marker is kept for a concept and for a step of a library", markers.every((m) => /^(Concept|Implemented in a library)/.test(m)), JSON.stringify(markers)],
+        ["Run and Debug are offered above headings, Run first", /^▶ ?Run Debug/.test(lenses.trim()), lenses.slice(0, 80)],
         ["`.spec` files carry the plugin's file icon (the Gauge mark) in the Project tree", /sj96\.gauge|spec|data:image|path/.test(fileIcon), fileIcon || "no icon element"],
       ],
       "editor",
@@ -2933,10 +3054,14 @@ async function main() {
     await s.hover(stepAt[0], stepAt[1]);
     await s.wait(".cm-tooltip", null, 8000).catch(() => {});
     const tip = await text(s, ".cm-tooltip");
+    const tipLinks = await s.run("return [...document.querySelectorAll('.cm-tooltip a')].map((a) => a.innerText.trim());");
     await step(
       s,
       "Rest the pointer on the step `* Apply the <tier> discount`.",
-      [["A tooltip names the implementation and its file", /src\/test\/java\/.+\.java/.test(tip), tip.slice(0, 300) || "no tooltip"]],
+      [
+        ["A tooltip names the implementation and its file", /src\/test\/java\/.+\.java/.test(tip), tip.slice(0, 300) || "no tooltip"],
+        ["It reads as a sentence, the step and then where it is implemented, and the file is a link to the code", /Step/.test(tip) && /Implemented (by the method|in)/.test(tip) && tipLinks.some((l) => /\.java/.test(l)), JSON.stringify([tip.slice(0, 200), tipLinks])],
+      ],
       "hover",
     );
     await s.hover(700, 20);
@@ -3043,16 +3168,18 @@ async function main() {
     await sleep(800);
     const rows = await s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').replace(/\\s+/g, ' ').trim());", pane("specs"));
     const tree = await text(s, pane("specs"));
+    const bar = await s.run("const p = document.querySelector(arguments[0]); const first = p.querySelector('[role=treeitem]').getBoundingClientRect().top; return [...p.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom <= first && (b.title || b.getAttribute('aria-label')); }).map((b) => ({ label: b.title || b.getAttribute('aria-label'), picture: (b.querySelector('svg') || b).innerHTML.replace(/id=\"[^\"]*\"|url\\([^)]*\\)|m\\d+-/g, '') }));", pane("specs"));
     const stripeIcon = (view) =>
       s.run("const b = document.querySelector(arguments[0]); const i = b && b.querySelector('img, svg'); if (!i) return false; const r = i.getBoundingClientRect(); return r.width >= 12 && (i.tagName === 'IMG' ? i.naturalWidth > 0 : i.querySelectorAll('path, circle, rect').length > 0);", stripe(view));
-    const specIcons = await s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].filter((e) => /login\\.spec/.test(e.innerText)).map((e) => { const i = e.querySelector('img, svg'); return i ? (i.tagName === 'IMG' ? i.naturalWidth : i.querySelectorAll('path').length) : 0; });", pane("specs"));
+    const specIcons = await s.run("return [...document.querySelectorAll(arguments[0] + ' [role=treeitem]')].filter((e) => e.innerText.trim() === 'Login').map((e) => { const i = [...e.querySelectorAll('img, svg')].pop(); return i ? (i.tagName === 'IMG' ? i.naturalWidth : i.querySelectorAll('path').length) : 0; });", pane("specs"));
     await step(
       s,
       "Open the **Gauge** tool window.",
       [
         ["Specifications are grouped by folder: specs › account, admin, orders", ["specs", "account", "admin", "orders"].every((f) => rows.some((r) => r === f)), rows.join(" | ")],
-        ["Each specification shows its heading with its file name beside it", rows.some((r) => /^Checkout\s*checkout\.spec$/.test(r)) && rows.some((r) => /^Refund\s*refund\.spec$/.test(r)), rows.join(" | ")],
-        ["The two “Login” specifications are two rows, one under account and one under admin", rows.filter((r) => /^Login\s*login\.spec$/.test(r)).length === 2 && rows.indexOf("account") < rows.findIndex((r) => r.startsWith("Login")) && rows.indexOf("admin") > rows.findIndex((r) => r.startsWith("Login")), rows.join(" | ")],
+        ["Each specification shows its heading; the file name is not said again where it is the heading's own words (*Checkout checkout.spec* was every row said twice)", rows.includes("Checkout") && rows.includes("Refund") && !rows.some((r) => /\.spec/.test(r)), rows.join(" | ")],
+        ["The buttons of the toolbar each say what they do, and no two have the same picture", new Set(bar.map((b) => b.label)).size === bar.length && new Set(bar.map((b) => b.picture)).size === bar.length && ["Run all specifications", "Run all specifications in parallel streams", "Run again the scenarios that failed", "Validate: check the specifications without running them"].every((l) => bar.some((b) => b.label === l)), JSON.stringify(bar.map((b) => b.label))],
+        ["The two “Login” specifications are two rows, one under account and one under admin", rows.filter((r) => r === "Login").length === 2 && rows.indexOf("account") < rows.findIndex((r) => r.startsWith("Login")) && rows.indexOf("admin") > rows.findIndex((r) => r.startsWith("Login")), rows.join(" | ")],
         ["Specification rows carry the Gauge file icon", specIcons.length === 2 && specIcons.every((n) => n > 0), JSON.stringify(specIcons)],
         ["The tool window's button in the side bar shows the Gauge mark", await stripeIcon("specs"), "the icon has no size or no shapes"],
         ["It counts them: 4 specifications, 7 scenarios", tree.includes("4 specifications, 7 scenarios"), tree.slice(-80)],
@@ -3084,6 +3211,21 @@ async function main() {
       ],
       "run-all-real-gauge",
     );
+    // The Gauge tree, after the run: which scenario failed is seen there too.
+    const treeAfter = await s.run("const p = document.querySelector(arguments[0]); const rows = [...p.querySelectorAll('[role=treeitem]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const i = [...e.querySelectorAll('svg')].pop(); return { text: (e.innerText || '').replace(/\\s+/g, ' ').trim(), picture: i ? i.innerHTML.replace(/id=\"[^\"]*\"|url\\([^)]*\\)|m\\d+-/g, '') : '' }; }); return { rows, status: (p.innerText.match(/\\d+ specifications[^]*$/) || [''])[0].replace(/\\s+/g, ' ').trim() };", pane("specs"));
+    {
+      const row = (name) => treeAfter.rows.find((r) => r.text.startsWith(name));
+      await step(
+        s,
+        "Look at the **Gauge** tool window after the run (before, it showed nothing of a run: which scenario failed was only in the Run tool window).",
+        [
+          ["The specification with the failed scenario says so: *Refund 1 failed*", /^Refund\s*1 failed$/.test(row("Refund")?.text ?? ""), JSON.stringify(treeAfter.rows.map((r) => r.text))],
+          ["A specification that passed has another picture than the one that failed", !!row("Checkout") && row("Checkout").picture !== row("Refund").picture && row("Checkout").picture !== "", ""],
+          ["The line under the tree sums the last run up in the tree's own count, scenarios: 1 failed, 6 passed of the 7", /last run:\s*1 failed, 6 passed/.test(treeAfter.status), treeAfter.status],
+        ],
+        "gauge-tree-after-run",
+      );
+    }
     // The failing test: its console is the log of that scenario, as text.
     await s.clickText("Refund more than was paid", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
     await sleep(1200);
@@ -3159,6 +3301,7 @@ async function main() {
       "run-scenario",
     );
 
+    if (ONLY === "main") break rest;
     // ------------------------------------------------------------ D7
     heading("D7", "Run or debug what is selected in the Project view", "Several files, or a folder: select them in the Project view as for any other IDE action, right-click, Run or Debug. One run of the IDE (its Run tool window, test tree, Rerun and Stop) for all of them.");
     {
@@ -3693,6 +3836,7 @@ async function main() {
     if (!ONLY || ONLY === "settings") s = await settingsScene(s);
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
+    if (!ONLY || ONLY === "data" || ONLY === "silent") s = await dataSilent(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (!ONLY || ONLY === "modules") s = await mavenModules(s);
     if (!ONLY || ONLY === "deps") s = await dependencyAdded(s);

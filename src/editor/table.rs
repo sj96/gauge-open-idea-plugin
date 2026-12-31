@@ -41,13 +41,19 @@ pub fn at(doc: &Document, line: usize) -> Option<Grid> {
     all(doc).into_iter().find(|g| g.start <= line && line <= g.end)
 }
 
+/// A table too large for the grid: what it has, and what the grid holds.
+fn too_large(columns: usize, rows: usize) -> String {
+    let has = if rows > MOST_ROWS { format!("{rows} rows") } else { format!("{columns} columns") };
+    format!("This table has {has}: the grid edits at most {MOST_ROWS} rows and {MOST_COLUMNS} columns. Edit it as text.")
+}
+
 /// What stops a grid from being a table of Gauge, in words for the user.
 pub fn problem(header: &[String], rows: &[Vec<String>]) -> Option<String> {
     if header.is_empty() {
         return Some("A table needs at least one column.".to_owned());
     }
     if header.len() > MOST_COLUMNS || rows.len() > MOST_ROWS {
-        return Some(format!("A table of at most {MOST_COLUMNS} columns and {MOST_ROWS} rows is edited here."));
+        return Some(too_large(header.len(), rows.len()));
     }
     for (i, name) in header.iter().enumerate() {
         if name.trim().is_empty() {
@@ -199,7 +205,7 @@ pub fn csv_problem(header: &[String], rows: &[Vec<String>]) -> Option<String> {
         return Some("A table needs at least one column.".to_owned());
     }
     if header.len() > MOST_COLUMNS || rows.len() > MOST_ROWS {
-        return Some(format!("A table of at most {MOST_COLUMNS} columns and {MOST_ROWS} rows is edited here."));
+        return Some(too_large(header.len(), rows.len()));
     }
     for (i, name) in header.iter().enumerate() {
         if name.trim().is_empty() {
