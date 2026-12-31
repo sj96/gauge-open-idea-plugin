@@ -134,6 +134,7 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | Thông báo "Maven không chạy được" không có lối đi tiếp. Giờ có nút **Try again** — review thiết kế | 0.9.3 | unit (thông báo build có nút) | ✓ |
 | Thông báo "file quá lớn" chỉ ghi giới hạn (`A table of at most 50 columns and 2000 rows is edited here.`), không nói file này có bao nhiêu hàng — tìm ra khi xem ảnh D31 bằng mắt người dùng | 0.9.3 | desktop D31 | |
 | Bấm **Discard** trong Edit Table, thỉnh thoảng hộp thoại hiện lại và hỏi lần nữa: trang đang đóng mất focus nên gửi thêm "còn thay đổi" sau lời "discard" (lỗi của chính bản sửa ✕ ở trên) — tìm ra từ check desktop D26 trượt một lần trong lần chạy đầy đủ | 0.9.3 | unit `a_dialog_closed_with_unwritten_changes_comes_back_and_asks` (thêm bước "draft đến sau discard"; đỏ trước khi sửa); desktop D26 | ✓ |
+| Cùng lỗi trên, đường thứ hai: khi máy bận, tin "hộp thoại đã đóng" của IDE tới plugin trước lời "discard" của trang, nên hộp thoại vẫn hiện lại (chỉ trượt trong lần chạy đầy đủ, chạy riêng thì đạt). Giờ trang chờ plugin xác nhận đã nghe "discard" rồi mới đóng cửa sổ | 0.9.3 | unit như trên (plugin trả lời `left`); desktop D26 trong lần chạy đầy đủ | ✓ |
 | Form cấu hình chạy: ghi chú mới dài hơn (`+ the file or scenario you run`) ép dòng lệnh thành 4 dòng trong form hẹp của IDE — tìm ra từ check desktop D8 (form cao 261 px, giới hạn 260) | 0.9.3 | desktop D8; trang form (tools/visual/options.js) | |
 
 ## Không phải lỗi của plugin, vẫn có kiểm tra giữ nguyên hiện trạng

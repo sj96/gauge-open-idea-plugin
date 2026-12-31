@@ -2016,6 +2016,8 @@ impl Gauge {
             "discard" if view == TABLE_VIEW => {
                 self.table = None;
                 self.table_draft = None;
+                // Heard: the page closes its window now (see the page).
+                let _ = host::post_view_message(view, &json!({ "op": "left" }).to_string());
                 Ok(())
             }
             // The button of the map that is turned off: Settings at the plugin's page.
@@ -3630,6 +3632,7 @@ mod tests {
         // A page that is closing may still send what it holds (it loses the focus): that
         // word comes after the discard and must not bring the dialog back.
         say(&mut plugin, json!({ "op": "discard" }));
+        assert_eq!(posted(&host, TABLE_VIEW)["op"], "left", "the page waits for this word to close its window");
         say(&mut plugin, json!({ "op": "draft", "header": typed["header"], "rows": typed["rows"] }));
         closed(&mut plugin);
         assert_eq!(host.revealed_views().len(), 3);

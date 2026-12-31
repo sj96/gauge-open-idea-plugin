@@ -375,6 +375,15 @@
     clearTimeout(telling);
     leaving = true;
     send({ op: "discard" });
+    // The window is closed once the plugin has heard that: the IDE tells the plugin of a
+    // closed dialog on another way, and where that word came first the dialog was opened
+    // again with the changes just discarded.
+    if (!shutting) shutting = setTimeout(shut, 1500);
+  };
+  let shutting = 0;
+  const shut = () => {
+    clearTimeout(shutting);
+    shutting = 0;
     return api?.dialog?.close ? api.dialog.close() : window.close();
   };
   /** Cancel: what was typed is not thrown away without a question. */
@@ -601,6 +610,7 @@
     }
     if (message.op === "data") show(message);
     else if (message.op === "applied") close();
+    else if (message.op === "left") shut();
     else if (message.op === "refused") {
       state.refused = message.error;
       mark();

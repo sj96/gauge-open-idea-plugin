@@ -356,7 +356,7 @@
   "pictures": [
    {
     "file": "69-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 221, 369, 361; of which the IDE took 147, 353, 260 to hand the change over and the plugin 55, 10, 60 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 408, 387, 364; of which the IDE took 347, 316, 273 to hand the change over and the plugin 14, 53, 56 to show it"
    }
   ]
  },
