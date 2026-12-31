@@ -12,7 +12,13 @@ allprojects { project ->
                 libraries.mkdirs()
                 def list = []
                 def folders = []
-                project.configurations.testRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                // Every scope: what the tests run with, and what they are only compiled with
+                // (compileOnly, as Maven's provided).
+                def seen = [] as Set
+                ['testRuntimeClasspath', 'testCompileClasspath', 'runtimeClasspath', 'compileClasspath'].collectMany { name ->
+                    def configuration = project.configurations.findByName(name)
+                    configuration?.canBeResolved ? configuration.resolvedConfiguration.lenientConfiguration.artifacts as List : []
+                }.findAll { seen.add(it.file) }.each { artifact ->
                     def id = artifact.moduleVersion.id
                     def classifier = artifact.classifier ? "-${artifact.classifier}" : ''
                     def name = "${id.name}-${id.version}${classifier}.jar"

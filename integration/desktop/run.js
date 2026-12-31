@@ -1807,6 +1807,88 @@ async function mavenModules(s) {
   return s;
 }
 
+// D30: a dependency added to the build (in the parent pom, with the scope `provided`), the
+// IDE's Reload All Maven Projects, a dependency taken out: the steps follow each time.
+async function dependencyAdded(s) {
+  const root = path.join(WORK, "maven-deps");
+  fs.rmSync(root, { recursive: true, force: true });
+  const gauge = '<dependency><groupId>com.thoughtworks.gauge</groupId><artifactId>gauge-java</artifactId><version>1.0.5</version><scope>test</scope></dependency>';
+  const library = '<dependency><groupId>test.gauge.openidea</groupId><artifactId>shared-steps</artifactId><version>1.0.0</version><scope>provided</scope></dependency>';
+  const parent = (more) => `<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>test.gauge.deps</groupId><artifactId>deps-parent</artifactId><version>1.0.0</version>\n  <packaging>pom</packaging>\n  <modules><module>tests</module></modules>\n  <properties><maven.compiler.source>11</maven.compiler.source><maven.compiler.target>11</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>\n  <dependencies>${more}</dependencies>\n</project>\n`;
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, "pom.xml"), parent(""));
+  fs.cpSync(path.join(REPO, "integration", "gauge", "maven", "shop"), path.join(root, "tests"), { recursive: true });
+  for (const made of ["target", "reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, "tests", made), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, "tests", "pom.xml"), `<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n  <parent><groupId>test.gauge.deps</groupId><artifactId>deps-parent</artifactId><version>1.0.0</version></parent>\n  <artifactId>deps-tests</artifactId>\n  <dependencies>${gauge}</dependencies>\n</project>\n`);
+  fs.rmSync(path.join(root, "tests", "specs", "shop.spec"), { force: true });
+  fs.writeFileSync(path.join(root, "tests", "specs", "later.spec"), '# Later\n\n## Coming back\n* Open the shop as "Chi"\n');
+  await s.end();
+  await sleep(1000);
+  sweep();
+  for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
+  heading("D30", "A dependency added to the build: its steps are there without a restart", "The Gauge project is the module `tests`; the dependencies of the build are in the parent `pom.xml`, outside it. A library with steps is added there with the scope `provided`, the build is reloaded from the IDE, the library is taken out again. The plugin did not ask the IDE to tell it of build files at all (only of step files and specifications), and looked at the Gauge project's own `pom.xml` alone: a dependency added on disk, or anywhere else in the build, brought no step until the IDE was restarted.");
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "maven-deps", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "pom.xml", 60000);
+  await openFile(s, ["tests", "specs"], "wishlist.spec");
+  const waves = () => s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
+  const lists = () => {
+    const dir = path.join(root, "tests", "target", "gauge-openidea");
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".txt")).map((f) => path.join(dir, f)) : [];
+  };
+  const listed = () => lists().sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(0, 1).map((f) => fs.readFileSync(f, "utf8")).join("");
+  const newest = () => Math.max(0, ...lists().map((f) => fs.statSync(f).mtimeMs));
+  // Without the library: both steps are not implemented.
+  await until("both steps underlined", async () => lists().length > 0 && (await waves()).length === 2, 150000).catch(() => {});
+  // A second specification, opened after the runner answered: its problems are asked of
+  // the plugin at once (the first one's were held back for the runner's answer).
+  await sleep(3000);
+  await openFile(s, ["tests", "specs"], "later.spec");
+  await until("the step of the later file underlined", async () => (await waves()).length === 1, 60000).catch(() => {});
+  await step(s, "Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet.", [["The step of the library is underlined: nobody implements it yet", (await waves()).length === 1 && (await waves())[0].includes("Open the shop"), (await waves()).join(" | ") || "nothing underlined"]], "deps-before");
+
+  // The library is added in the parent pom, on disk (as saved in the IDE or pulled from git). The editor is not touched.
+  fs.writeFileSync(path.join(root, "pom.xml"), parent(library));
+  let started = Date.now();
+  let took = 0;
+  await until("the step of the library found", async () => (await waves()).length === 0, 120000).catch(() => {});
+  took = Math.round((Date.now() - started) / 1000);
+  let now = await waves();
+  await step(
+    s,
+    "Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else.",
+    [
+      ["Maven copied the library for the plugin, although its scope is `provided`", /shared-steps:jar:1\.0\.0:provided/.test(listed()), listed().split("\n").filter((l) => /shared-steps/.test(l)).join(" ") || "not in the list"],
+      ["`* Open the shop as \"Chi\"` is no longer underlined, and nothing was typed or clicked", now.length === 0, `${now.join(" | ") || "nothing underlined"} (after ${took} s)`],
+    ],
+    "deps-added",
+  );
+
+  // The IDE's own reload of the build.
+  const before = newest();
+  await sleep(4000);
+  await s.chord(KEY.control, KEY.shift, "a");
+  await sleep(900);
+  await s.keys("Reload All Maven Projects");
+  await sleep(1500);
+  await s.keys(KEY.enter);
+  started = Date.now();
+  await until("another run of Maven for the plugin", async () => newest() > before, 90000).catch(() => {});
+  took = Math.round((Date.now() - started) / 1000);
+  await s.keys(KEY.escape);
+  await step(s, "Run **Reload All Maven Projects** (Find Action).", [["The plugin has Maven copy the dependencies again and reads them again", newest() > before, newest() > before ? `after ${took} s` : "no new copy"]], "deps-reload");
+
+  // And taken out again.
+  fs.writeFileSync(path.join(root, "pom.xml"), parent(""));
+  started = Date.now();
+  await until("the step not implemented again", async () => (await waves()).length === 1, 120000).catch(() => {});
+  took = Math.round((Date.now() - started) / 1000);
+  now = await waves();
+  await step(s, "Take the library out of the parent `pom.xml` again and save.", [["The step is underlined again", now.length === 1 && now[0].includes("Open the shop"), `${now.join(" | ") || "nothing underlined"} (after ${took} s)`]], "deps-removed");
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -3537,6 +3619,7 @@ async function main() {
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (!ONLY || ONLY === "modules") s = await mavenModules(s);
+    if (!ONLY || ONLY === "deps") s = await dependencyAdded(s);
     if (ONLY === "levels") s = await userLevels(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);

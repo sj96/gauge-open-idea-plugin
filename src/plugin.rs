@@ -122,6 +122,10 @@ pub struct Gauge {
     /// Files whose steps were published after the editor asked (`publish_stale`): said
     /// again with what is said about their data files.
     late: BTreeSet<String>,
+    /// The files whose steps were checked for the editor, the last one last: the steps
+    /// nothing implements are published for them (not answered), so that they can be said
+    /// again when a dependency or a step file brings or takes a step.
+    checked: Vec<String>,
     /// The data files the files in editors name (`<table:users.csv>`): what is wrong with
     /// them is published again when one of them changes.
     data: BTreeMap<String, BTreeSet<String>>,
@@ -143,6 +147,19 @@ pub struct Gauge {
 
 /// A runner is not asked again sooner than this after it answered.
 const ASK_GAP: Duration = Duration::from_secs(3);
+/// For how many files the steps nothing implements are said again when the steps change.
+const CHECKED_FILES: usize = 24;
+/// The actions of the IDE that load a Maven or Gradle build again.
+const BUILD_RELOADS: [&str; 8] = [
+    "maven.reload",
+    "maven.importExternal",
+    "maven.addProjects",
+    "maven.addFileAsProject",
+    "maven.generateSources",
+    "gradle.reload",
+    "gradle.linkProjects",
+    "maven.unlinkProjects",
+];
 /// How long a daemon may take to stop after its answer.
 const LEAVE_LIMIT: Duration = Duration::from_secs(5);
 
@@ -265,6 +282,7 @@ impl Gauge {
         if changed {
             self.cache = None;
             self.publish_stale();
+            self.steps_changed();
             views_changed();
         }
     }
@@ -331,6 +349,7 @@ impl Gauge {
                 let asks = Self::asks_runner(enabled, located.gauge.size(), &located.gauge.config.runner);
                 if !asks && !enabled {
                     located.gauge.runner_asked = true;
+                    self.ask_again.remove(&root);
                     continue;
                 }
                 let rested = self.asked.get(&root).is_none_or(|(at, _)| at.elapsed() >= ASK_GAP);
@@ -445,6 +464,7 @@ impl Gauge {
         if changed {
             self.cache = None;
             self.publish_stale();
+            self.steps_changed();
             views_changed();
         }
     }
@@ -571,11 +591,34 @@ impl Gauge {
     fn data_changed(&mut self, changed: &[String]) {
         let touched = |files: &BTreeSet<String>| changed.is_empty() || changed.iter().any(|path| files.contains(path));
         let paths: Vec<String> = self.data.iter().filter(|(_, files)| touched(files)).map(|(p, _)| p.clone()).collect();
+        self.say_again(paths);
+    }
+
+    /// The steps the project has may have changed (a dependency added or taken out, a step
+    /// file changed): the steps nothing implements are said again for the files they were
+    /// checked for. (They were answered to the editor, and an answer stays until the file
+    /// is edited: a step kept its "not implemented" after its library was added.)
+    fn steps_changed(&mut self) {
+        let mut paths: Vec<String> = self.checked.clone();
+        paths.extend(self.late.iter().filter(|path| !self.checked.contains(path)).cloned());
+        self.say_again(paths);
+    }
+
+    /// Publishes again what the plugin publishes about each of `paths`.
+    fn say_again(&mut self, paths: Vec<String>) {
+        if paths.is_empty() {
+            return;
+        }
+        let editors: Vec<String> =
+            host::open_editors().unwrap_or_default().iter().map(|e| paths::normalize(&e.path)).collect();
         for path in paths {
             let Some(project) = host::project_of(&path) else { continue };
             // The text in the editor when there is one: the places are its.
             let root = project.root().map(|root| paths::normalize(&root)).unwrap_or_default();
-            let open = paths::relative(&root, &path).and_then(|rel| project.document(rel).ok()).map(|d| d.text);
+            let open = paths::relative(&root, &path)
+                .filter(|_| editors.contains(&path))
+                .and_then(|rel| project.document(rel).ok())
+                .map(|d| d.text);
             let Some(text) = open.or_else(|| project.read_file(&path).ok()) else { continue };
             let Some(ctx) = Ctx::open(&mut self.workspace, &mut None, &path, None, &text, Duration::ZERO) else {
                 continue;
@@ -584,6 +627,9 @@ impl Gauge {
             let mut problems = diagnostics::data(&ctx);
             if self.late.contains(&path) {
                 problems.extend(diagnostics::semantic(&ctx));
+            } else if self.checked.contains(&path) {
+                let steps = |p: &Diagnostic| p.code.as_deref() == Some(diagnostics::UNIMPLEMENTED);
+                problems.extend(diagnostics::semantic(&ctx).into_iter().filter(steps));
             }
             drop(ctx);
             if (!problems.is_empty() || self.published.contains(&path))
@@ -655,6 +701,8 @@ impl Gauge {
         self.table_wanted.is_some()
             || self.data_wanted.is_some()
             || !self.asking.is_empty()
+            // (Dependencies that changed a moment after the last round: asked once it rested.)
+            || !self.ask_again.is_empty()
             || self.workspace.known().any(unsure)
     }
 
@@ -693,11 +741,36 @@ impl Gauge {
         }
     }
 
+    /// The Gauge projects of the Java runner: the ones a build tool gives dependencies.
+    fn java_roots(&self) -> Vec<String> {
+        let java = |g: &&GaugeProject| matches!(g.config.runner.to_ascii_lowercase().as_str(), "java" | "kotlin");
+        self.workspace.known().filter(java).map(|g| g.root()).collect()
+    }
+
+    /// Whether a file says what a Maven or Gradle build depends on. Not a copy of one in
+    /// the output of a build (the plugin's own run of the build tool writes there).
+    fn is_build_file(path: &str) -> bool {
+        Workspace::is_build_file(path)
+            && !["/target/", "/build/", "/.gradle/", "/node_modules/"].iter().any(|made| path.contains(made))
+    }
+
+    /// The dependencies of the Java projects may have changed: the build tool copies them
+    /// again and the steps in them are read again, as are the sources of the modules.
+    fn dependencies_changed(&mut self) {
+        for root in self.java_roots() {
+            self.ask_again.insert(root.clone());
+            self.libraries_read.remove(&root);
+        }
+        if !self.ask_again.is_empty() {
+            self.call_again();
+        }
+    }
+
     /// Notes a change that can change what the runner has: the build file, an implementation.
     fn runner_may_differ(&mut self, path: &str) {
         let Some(located) = self.workspace.locate(path) else { return };
         let name = paths::name(&located.rel);
-        let build = matches!(name, "pom.xml" | "build.gradle" | "build.gradle.kts");
+        let build = Self::is_build_file(path);
         // What says which packages, modules, gems or projects the step files can load.
         let packages = matches!(
             name,
@@ -2198,18 +2271,25 @@ impl Plugin for Gauge {
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
-                    let mut modules = false;
+                    let (mut builds, mut modules) = (false, false);
                     for path in batch.created.iter().chain(&batch.modified).chain(&batch.removed) {
                         let path = paths::normalize(path);
                         self.runner_may_differ(&path);
-                        // A build file anywhere, or a source outside the Gauge projects: a
-                        // Maven module a Java project depends on may have changed.
-                        modules |= paths::name(&path) == "pom.xml"
-                            || ((path.ends_with(".java") || path.ends_with(".kt")) && self.workspace.locate(&path).is_none());
+                        // A build file anywhere in the IDE's project: the dependencies of a
+                        // Java project are also said by a parent pom, by another module, by
+                        // the settings of a Gradle build. (Only the build file of the Gauge
+                        // project itself was looked at: a dependency added in the parent
+                        // pom brought no step until the IDE was restarted.)
+                        builds |= Self::is_build_file(&path);
+                        // A source outside the Gauge projects: a Maven module a Java
+                        // project depends on may have changed.
+                        modules |=
+                            (path.ends_with(".java") || path.ends_with(".kt")) && self.workspace.locate(&path).is_none();
                     }
-                    if modules {
-                        let java = |g: &&GaugeProject| matches!(g.config.runner.as_str(), "java" | "kotlin");
-                        for root in self.workspace.known().filter(java).map(|g| g.root()).collect::<Vec<_>>() {
+                    if builds {
+                        self.dependencies_changed();
+                    } else if modules {
+                        for root in self.java_roots() {
                             self.libraries_read.remove(&root);
                         }
                     }
@@ -2238,6 +2318,10 @@ impl Plugin for Gauge {
                 // once, without waiting for the file watcher.
                 Event::FileSaved(path) => {
                     let path = paths::normalize(path);
+                    // A build file saved in the IDE, wherever it is in the build.
+                    if Self::is_build_file(&path) {
+                        self.dependencies_changed();
+                    }
                     if self.workspace.knows(&path) != Some(false) {
                         self.advance(&path, EVENT_SLICE);
                         self.runner_may_differ(&path);
@@ -2259,6 +2343,11 @@ impl Plugin for Gauge {
                 }
                 Event::EditorFocused(_) | Event::DocumentChanged(_) => follow = true,
                 Event::ActionPerformed(done) if done.action == REFORMAT_CODE => self.reformat_code(ctx),
+                // The IDE loads the build again (Reload All Maven Projects, a project added
+                // or linked): its dependencies may be others, or newer.
+                Event::ActionPerformed(done) if BUILD_RELOADS.contains(&done.action.as_str()) => {
+                    self.dependencies_changed();
+                }
                 // The mind map turned on or off, another home for Gauge: the views and
                 // the run configurations are made again.
                 Event::Other { kind, .. } if kind == "settings-changed" => {
@@ -2508,13 +2597,33 @@ impl DiagnosticsProvider for Gauge {
         // Until the runner answered, a step that is not in the sources may be one of a library.
         // And until what the step files load was read, it may be one of a package.
         let asked = ctx.gauge.is_none_or(|g| g.runner_asked && g.libraries_asked);
+        // A step nothing implements is published, not answered: an answer stays until this
+        // file is edited, and the step may get its implementation from elsewhere (a
+        // dependency added to the build, a step file).
+        let mut steps = Vec::new();
         if read {
-            let problems = diagnostics::semantic(&ctx);
-            out.extend(problems.into_iter().filter(|p| asked || p.code.as_deref() != Some(diagnostics::UNIMPLEMENTED)));
+            for problem in diagnostics::semantic(&ctx) {
+                match problem.code.as_deref() == Some(diagnostics::UNIMPLEMENTED) {
+                    true if asked => steps.push(problem),
+                    true => {}
+                    false => out.push(problem),
+                }
+            }
         }
+        let mut data = data;
+        data.extend(steps);
+
         // (What nothing uses is known with the last specification: asked again then.)
         let complete = read && asked && ctx.gauge.is_none_or(|g| g.is_complete() || g.is_paused());
         drop(ctx);
+        self.checked.retain(|known| *known != path);
+        if read && asked {
+            self.checked.push(path.clone());
+            // (The files the user works in: not every file opened in a long session.)
+            if self.checked.len() > CHECKED_FILES {
+                self.checked.remove(0);
+            }
+        }
         if (shown || !data.is_empty()) && host::publish_diagnostics(&path, &data).is_ok() && !data.is_empty() {
             self.published.insert(path.clone());
         }
@@ -3132,15 +3241,24 @@ mod tests {
         (host, plugin)
     }
 
+    /// What the editor shows for a file: what the plugin answers and what it publishes
+    /// (the steps nothing implements, the data files), in the order of the lines.
+    fn shown(plugin: &mut Gauge, host: &MockHost, doc: &Document) -> Vec<Diagnostic> {
+        let mut all = plugin.diagnostics(doc);
+        all.extend(host.diagnostics().get(&doc.path).cloned().unwrap_or_default());
+        all.sort_by_key(|p| (p.range.start.line, p.range.start.character));
+        all
+    }
+
     fn document(path: &str, text: &str) -> Document {
         Document { path: path.to_owned(), language: "gauge".to_owned(), version: 1, text: text.to_owned() }
     }
 
     #[test]
     fn reports_problems_once_the_project_is_read() {
-        let (_host, mut plugin) = project();
+        let (host, mut plugin) = project();
         let doc = document("/project/specs/login.spec", SPEC);
-        let problems = plugin.diagnostics(&doc);
+        let problems = shown(&mut plugin, &host, &doc);
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].range.start.line, 7);
         assert_eq!(problems[0].code.as_deref(), Some(diagnostics::UNIMPLEMENTED));
@@ -3300,8 +3418,11 @@ mod tests {
             ]
         );
         // What is wrong with the files is published, not answered to the editor.
+        // (As are the steps nothing implements, which are not looked at here.)
         let said = |host: &MockHost| -> Vec<String> {
-            host.diagnostics().get(file).map(|all| all.iter().map(|d| d.message.clone()).collect()).unwrap_or_default()
+            let all = host.diagnostics().get(file).cloned().unwrap_or_default();
+            let data = |d: &&Diagnostic| d.code.as_deref() != Some(diagnostics::UNIMPLEMENTED);
+            all.iter().filter(data).map(|d| d.message.clone()).collect()
         };
         let answered: Vec<String> = plugin.diagnostics(&doc).into_iter().map(|d| d.message).collect();
         assert!(!answered.iter().any(|m| m.contains("could not be resolved")), "{answered:?}");
@@ -3606,7 +3727,7 @@ mod tests {
         let at = format!("{specs} specifications");
 
         // The editor: the one problem, the concept behind a step, its usages counted.
-        let problems = plugin.diagnostics(&doc);
+        let problems = shown(&mut plugin, &host, &doc);
         assert_eq!(problems.len(), 1, "{at}: {problems:?}");
         assert_eq!(problems[0].range.start.line, 10, "{at}");
         let found = plugin.definition(&doc, Position::new(5, 6));
@@ -3669,7 +3790,7 @@ mod tests {
         // Typing: a scenario more in the last file is counted at once, and found by a run.
         let more = format!("{mine}\n## Cancel {last}\n* Sign in as \"c\"\n");
         let doc = document(&path, &more);
-        assert_eq!(plugin.diagnostics(&doc).len(), 1, "{at}");
+        assert_eq!(shown(&mut plugin, &host, &doc).len(), 1, "{at}");
         let (_, status) = tree(&mut plugin);
         let counted = format!("{} specifications, {} scenarios", specs + 1, specs * 2 + 3);
         assert!(status.starts_with(&counted), "{at}: {status}");
@@ -3756,6 +3877,105 @@ mod tests {
         assert!(!told[0].contains("daemon"), "{told:?}");
     }
 
+    /// Reported: a dependency added to the build brought no step. Only the build file of
+    /// the Gauge project itself started another round: not a parent pom, another module's
+    /// pom or the settings of a Gradle build, and not the IDE's own reload of the build.
+    #[test]
+    fn dependencies_are_read_again_when_any_build_file_changes_or_the_ide_reloads_the_build() {
+        let host = MockHost::install().with_capabilities(&["project.read", "editor.read", "storage", "events"]);
+        host.add_file("pom.xml", "<project><artifactId>parent</artifactId></project>");
+        host.add_file("tests/pom.xml", "<project><artifactId>tests</artifactId></project>");
+        host.add_file("tests/manifest.json", "{\"Language\": \"java\"}");
+        host.add_file("tests/specs/a.spec", "# A\n\n## B\n* Sign out\n");
+        host.add_file("tests/src/test/java/A.java", JAVA);
+        let fresh = || {
+            let mut plugin = Gauge { asks_in_test: true, ..Gauge::default() };
+            plugin.settle("/project/tests/specs/a.spec");
+            plugin.libraries_read.insert("/project/tests".into());
+            // The runner was asked a minute ago.
+            plugin.asked.insert("/project/tests".into(), (Instant::now() - Duration::from_secs(60), None));
+            plugin
+        };
+        let changed = |path: &str| {
+            Event::FilesChanged(openidea_plugin::FilesChanged { modified: vec![path.to_owned()], ..Default::default() })
+        };
+        let action = |id: &str| {
+            Event::ActionPerformed(openidea_plugin::ActionPerformed {
+                action: id.into(),
+                title: String::new(),
+                source: openidea_plugin::ActionSource::Keyboard,
+                shortcut: None,
+            })
+        };
+        // The IDE is asked to tell of build files at all, as of step files.
+        let _ = fresh();
+        let asked = &host.path_subscriptions()["files-changed"];
+        for name in ["pom.xml", "*.gradle", "*.gradle.kts", "gradle.properties", "*.versions.toml"] {
+            assert!(asked.contains(&format!("**/{name}")), "{name} is not asked for: {asked:?}");
+        }
+        let again = [
+            Event::FileSaved("/project/pom.xml".into()),
+            changed("/project/build.gradle"),
+            changed("/project/gradle/libs.versions.toml"),
+            changed("/project/pom.xml"),
+            changed("/project/tests/pom.xml"),
+            changed("/project/other/pom.xml"),
+            changed("/project/settings.gradle.kts"),
+            action("maven.reload"),
+            action("gradle.reload"),
+        ];
+        for event in again {
+            let mut plugin = fresh();
+            plugin.handle_events(std::slice::from_ref(&event), &host.invocation());
+            let round = |plugin: &Gauge| plugin.asking.contains_key("/project/tests") || plugin.asked["/project/tests"].0.elapsed() < Duration::from_secs(30);
+            assert!(round(&plugin), "{event:?}: the build is not run again");
+        }
+        // What a build writes, and what has nothing to do with the dependencies, does not.
+        for event in [changed("/project/tests/target/classes/META-INF/maven/t/tests/pom.xml"), changed("/project/notes.txt"), action("maven.collapseAll")] {
+            let mut plugin = fresh();
+            plugin.handle_events(std::slice::from_ref(&event), &host.invocation());
+            assert!(plugin.asked["/project/tests"].0.elapsed() > Duration::from_secs(30), "{event:?}");
+            assert!(plugin.asking.is_empty(), "{event:?}");
+        }
+    }
+
+    /// Reported: a dependency added to the build left its step "not implemented" in the
+    /// open specification. The problem had been answered to the editor, and an answer
+    /// stays until the file is edited; it is published now, and said again when the steps
+    /// of the project change.
+    #[test]
+    fn a_step_a_dependency_brings_loses_its_problem_without_an_edit() {
+        let (host, mut plugin) = project();
+        let doc = document("/project/specs/login.spec", SPEC);
+        plugin.settle(&doc.path);
+        let none = || Outcome::Answered(runner::Answer::default(), None);
+        plugin.runner_said("/project".into(), none(), None, None);
+        // Long after the start: the editor asks, the runner was asked before.
+        assert_eq!(plugin.diagnostics(&doc), [], "the step nothing implements is not answered");
+        let published = |host: &MockHost| host.diagnostics().get(&doc.path).cloned().unwrap_or_default();
+        assert_eq!(published(&host).len(), 1);
+        assert_eq!(published(&host)[0].range.start.line, 7, "* Missing step");
+        // A dependency brings the step: nothing is typed, the editor does not ask again.
+        let with = runner::Answer { steps: vec!["Missing step".into()], diagnosed: true, ..Default::default() };
+        plugin.runner_said("/project".into(), Outcome::Answered(with, None), None, None);
+        assert_eq!(published(&host), [], "the step of the dependency is still a problem");
+        // And taken out of the build again.
+        plugin.runner_said("/project".into(), none(), None, None);
+        assert_eq!(published(&host).len(), 1, "the step that went with the dependency is no problem");
+    }
+
+    /// The scope of a dependency does not limit where steps are read from.
+    #[test]
+    fn steps_are_read_from_dependencies_of_every_scope() {
+        // As `mvn dependency:list` wrote it for a pom with these scopes (Maven 3.9).
+        let list = "\nThe following files have been resolved:\n   com.thoughtworks.gauge:gauge-java:jar:1.0.5:test -- module gauge.java (auto)\n   test.gauge.openidea:shared-steps:jar:1.0.0:provided -- module shared.steps (auto)\n   org.slf4j:slf4j-api:jar:1.7.36:runtime -- module org.slf4j [auto]\n   t:sys-steps:jar:9:system -- module sys.steps (auto)\n   junit:junit:jar:4.13.2:compile (optional) -- module junit [auto]\n";
+        let names: Vec<String> = runner::listed_jars(list).into_iter().map(|(_, name)| name).collect();
+        assert_eq!(names, ["gauge-java-1.0.5.jar", "shared-steps-1.0.0.jar", "slf4j-api-1.7.36.jar", "sys-steps-9.jar", "junit-4.13.2.jar"]);
+        // And the modules of the build, whatever scope or profile names them.
+        let pom = "<project><artifactId>tests</artifactId><dependencies><dependency><artifactId>a</artifactId><scope>provided</scope></dependency><dependency><artifactId>b</artifactId><scope>system</scope><systemPath>x.jar</systemPath></dependency><dependency><artifactId>c</artifactId><scope>runtime</scope><optional>true</optional></dependency></dependencies><profiles><profile><id>p</id><dependencies><dependency><artifactId>d</artifactId><scope>test</scope></dependency></dependencies></profile></profiles></project>";
+        assert_eq!(libs::pom_facts(pom).1, ["a", "b", "c", "d"]);
+    }
+
     /// A file opened while the runner is asked has its step problems held back: a step not
     /// in the sources may be one of a library. They are shown when the runner answers,
     /// also when it has nothing the sources lack (they stayed hidden until the file was
@@ -3777,7 +3997,7 @@ mod tests {
             assert_eq!(shown[0].range.start.line, 7, "* Missing step");
             // And the editor's own question has it from now on.
             plugin.runner_pending = false;
-            assert_eq!(plugin.diagnostics(&doc).len(), 1);
+            assert_eq!(super::tests::shown(&mut plugin, &host, &doc).len(), 1);
         }
     }
 
@@ -4083,7 +4303,7 @@ mod tests {
         let doc = document("/project/specs/shop.spec", spec);
         // From the sources alone, the two steps that are not in src/ have no implementation.
         let lines = |problems: &[Diagnostic]| problems.iter().map(|p| p.range.start.line).collect::<Vec<_>>();
-        assert_eq!(lines(&plugin.diagnostics(&doc)), [3, 5]);
+        assert_eq!(lines(&shown(&mut plugin, &host, &doc)), [3, 5]);
 
         // Gauge offers the steps of the project, of its library, and the ones only used; it
         // found no implementation for line 6 of shop.spec and line 8 of login.spec.
@@ -4103,7 +4323,7 @@ mod tests {
         assert!(!located.gauge.set_runner(facts), "the same answer changes nothing");
         plugin.cache = None;
 
-        assert_eq!(lines(&plugin.diagnostics(&doc)), [5], "only the step nobody implements is a problem");
+        assert_eq!(lines(&shown(&mut plugin, &host, &doc)), [5], "only the step nobody implements is a problem");
         let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap();
         assert!(hover.markdown.contains("Step of a library"), "{}", hover.markdown);
         assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty(), "no source to go to");
@@ -4251,7 +4471,7 @@ mod tests {
         located.gauge.set_runner(RunnerFacts { files: files.map(str::to_owned).to_vec(), ..RunnerFacts::default() });
 
         // Only the step nobody implements is a problem: the package's steps are the project's.
-        let lines: Vec<u32> = plugin.diagnostics(&doc).iter().map(|p| p.range.start.line).collect();
+        let lines: Vec<u32> = shown(&mut plugin, &host, &doc).iter().map(|p| p.range.start.line).collect();
         assert_eq!(lines, [6]);
         let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
         assert!(hover.contains("**Step of a library** `Open the shop as <user>`"), "{hover}");

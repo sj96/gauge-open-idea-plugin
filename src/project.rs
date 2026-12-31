@@ -1937,6 +1937,9 @@ pub struct Workspace {
     events: Option<bool>,
 }
 
+/// The files of a Maven or Gradle build that say what it depends on, as names or `*end`.
+const BUILD_FILES: [&str; 5] = ["pom.xml", "*.gradle", "*.gradle.kts", "gradle.properties", "*.versions.toml"];
+
 impl Workspace {
     /// Whether `path` can be a file of a Gauge project, as far as is known without asking the
     /// host: `Some(false)` lets a caller skip a file of a project that has no Gauge in it.
@@ -2038,6 +2041,15 @@ impl Workspace {
         self.projects[at].generation = host.generation().unwrap_or(0);
     }
 
+    /// Whether a file says what a Maven or Gradle build depends on.
+    pub fn is_build_file(path: &str) -> bool {
+        let name = paths::name(path);
+        BUILD_FILES.iter().any(|pattern| match pattern.strip_prefix('*') {
+            Some(end) => name.ends_with(end),
+            None => name == *pattern,
+        })
+    }
+
     /// Asks for the file events that keep the catalogs current, once a Gauge project is known.
     fn watch(&mut self) {
         if self.events.is_some() {
@@ -2047,6 +2059,11 @@ impl Workspace {
             ["spec", "cpt", "md", "properties", "csv"].iter().map(|e| format!("**/*.{e}")).collect();
         globs.extend(Lang::EXTENSIONS.iter().map(|e| format!("**/*.{e}")));
         globs.push("**/manifest.json".to_owned());
+        // What says the dependencies of a Java project, wherever it is in the build (a parent
+        // pom, another module, the settings of a Gradle build). (None of these was asked
+        // for: a dependency added to a build file on disk was not heard of at all, and its
+        // steps were missing until the IDE was restarted.)
+        globs.extend(BUILD_FILES.iter().map(|name| format!("**/{name}")));
         let globs: Vec<&str> = globs.iter().map(String::as_str).collect();
         self.events = Some(host::subscribe_paths("files-changed", &globs).is_ok());
     }
