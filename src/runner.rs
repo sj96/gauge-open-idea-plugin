@@ -461,6 +461,8 @@ pub struct Job {
     known: Vec<JarFacts>,
     /// Whether the runner can tell the files it reads.
     tells_files: bool,
+    /// What the build tool printed so far: its errors are told when it fails.
+    said: String,
     /// Whether Gauge's daemon is asked after the build. Not for a project too large for it:
     /// the steps of the libraries are read from the jars all the same.
     asks: bool,
@@ -487,12 +489,39 @@ pub fn listed_jars(list: &str) -> Vec<(String, String)> {
         // there is one, and sometimes ` -- module name` after.
         let coordinates = line.trim().split_whitespace().next().unwrap_or_default();
         let parts: Vec<&str> = coordinates.split(':').collect();
+        // A `test-jar` (the tests of a module, where shared steps often are), an `ejb` or a
+        // `bundle` is a jar file too. (They were left out: no step of a test-jar was read.)
+        let jar = |kind: &str| matches!(kind, "jar" | "test-jar" | "ejb" | "bundle" | "maven-plugin" | "ejb-client");
         let name = match parts.as_slice() {
-            [_, artifact, "jar", version, _scope] => format!("{artifact}-{version}.jar"),
-            [_, artifact, "jar", classifier, version, _scope] => format!("{artifact}-{version}-{classifier}.jar"),
+            [_, artifact, kind, version, _scope] if jar(kind) => format!("{artifact}-{version}.jar"),
+            [_, artifact, kind, classifier, version, _scope] if jar(kind) => {
+                format!("{artifact}-{version}-{classifier}.jar")
+            }
             _ => continue,
         };
         out.push((parts[1].to_owned(), name));
+    }
+    out
+}
+
+/// The first errors of what a build tool printed, short enough to be told: `[ERROR] …` of
+/// Maven, `* What went wrong:` and the line after it of Gradle.
+pub fn first_errors(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut found: Vec<&str> = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        if let Some(error) = line.strip_prefix("[ERROR]").map(str::trim).filter(|e| !e.is_empty()) {
+            found.push(error);
+        } else if line.starts_with("* What went wrong") {
+            found.extend(lines.get(at + 1));
+        }
+        if found.len() >= 2 {
+            break;
+        }
+    }
+    let mut out = found.join(" ");
+    if out.chars().count() > 400 {
+        out = out.chars().take(400).collect::<String>() + "…";
     }
     out
 }
@@ -605,6 +634,7 @@ impl Job {
             jars: None,
             known,
             tells_files,
+            said: String::new(),
             asks,
         };
         if let Some(build) = build {
@@ -663,6 +693,12 @@ impl Job {
                     self.ask(project);
                     return Outcome::Pending;
                 };
+                // (Maven prints its errors before it ends: they came with an earlier look
+                // and were lost, so a failed build said `exit 1` and no more.)
+                if self.said.len() < 1 << 16 {
+                    self.said.push_str(&chunk.stdout);
+                    self.said.push_str(&chunk.stderr);
+                }
                 match chunk.status {
                     None if now.duration_since(self.started) < BUILD_LIMIT => {
                         self.phase = Some(Phase::Build(child, build));
@@ -695,10 +731,8 @@ impl Job {
                         }
                     }
                     Some(status) => {
-                        let said = format!("{}{}", chunk.stdout, chunk.stderr);
-                        let errors: Vec<&str> = said.lines().filter(|l| l.contains("ERROR")).take(3).collect();
-                        let errors = errors.join(" ");
-                        self.build_problem = Some(format!("{}: exit {status}. {errors}", build.program()));
+                        self.build_problem =
+                            Some(format!("{}: exit {status}. {}", build.program(), first_errors(&self.said)));
                     }
                 }
                 self.ask(project);
@@ -879,6 +913,31 @@ mod tests {
         session.feed(&reply(json!({ "jsonrpc": "2.0", "id": 2, "result": { "items": [] } })), second);
         assert_eq!(session.is_done(second + Duration::from_secs(1)), Ok(true), "no problems are waited for again");
         assert_eq!(session.answer(), Some(Answer::default()));
+    }
+
+    /// A build that failed said `mvn: exit 1.` and nothing of why.
+    #[test]
+    fn the_first_errors_of_a_failed_build_are_told() {
+        let maven = "[INFO] Scanning\n[ERROR] Failed to execute goal on project module-tests: Could not resolve dependencies for project test:module-tests:jar:1.0.0\n[ERROR] dependency: test:module-steps:jar:1.0.0 (compile)\n[ERROR] \n[ERROR] -> [Help 1]\n";
+        assert_eq!(
+            first_errors(maven),
+            "Failed to execute goal on project module-tests: Could not resolve dependencies for project test:module-tests:jar:1.0.0 dependency: test:module-steps:jar:1.0.0 (compile)"
+        );
+        assert_eq!(first_errors("FAILURE: Build failed.\n\n* What went wrong:\nTask 'x' not found.\n"), "Task 'x' not found.");
+        assert_eq!(first_errors("nothing of note"), "");
+    }
+
+    /// A dependency of the type `test-jar` was not among the jars read for steps.
+    #[test]
+    fn a_test_jar_is_a_jar_to_read() {
+        let list = "\nThe following files have been resolved:\n   com.acme:shared-steps:jar:1.0.0:compile\n   com.acme:shop-steps:test-jar:tests:2.1-SNAPSHOT:test -- module shop.steps (auto)\n   com.acme:bom:pom:1.0:import\n";
+        assert_eq!(
+            listed_jars(list),
+            [
+                ("shared-steps".to_owned(), "shared-steps-1.0.0.jar".to_owned()),
+                ("shop-steps".to_owned(), "shop-steps-2.1-SNAPSHOT-tests.jar".to_owned()),
+            ]
+        );
     }
 
     #[test]

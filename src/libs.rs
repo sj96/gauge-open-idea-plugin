@@ -12,6 +12,12 @@
 //! Go, where every package the step packages import registers its steps, and C#, where the
 //! assemblies of referenced projects are searched.
 //!
+//! A Java project gets steps from its dependencies. One that is a jar is read compiled (see
+//! `jar`). One that is another module of the same build (`shop-tests` depends on
+//! `shop-steps`, both folders of the IDE's project) has its sources right there: they are
+//! read like the project's own step files, with no build tool, whatever the size of the
+//! project.
+//!
 //! All of these libraries are sources, so each step is read as its author wrote it, with the
 //! place to open. (Java and Kotlin libraries are compiled: see `jar`.)
 
@@ -23,6 +29,11 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 
 /// No more files than this are followed: a project that loads a framework loads hundreds.
 const MAX_FILES: usize = 600;
+/// The sources of the Maven modules a Java project depends on are whole modules: more files,
+/// most of them without a step.
+const MAX_MODULE_FILES: usize = 6000;
+/// No more `pom.xml` files of the IDE's project are read to find the modules.
+const MAX_POMS: usize = 400;
 /// A larger file is a bundle or generated: not read.
 const MAX_BYTES: u64 = 1 << 20;
 
@@ -160,6 +171,49 @@ pub fn csproj_refs(text: &str) -> Vec<String> {
     out
 }
 
+/// What a `pom.xml` says of its module: its artifact id, and the artifact ids it depends on
+/// (plugins and managed versions are not dependencies).
+pub fn pom_facts(text: &str) -> (String, Vec<String>) {
+    let mut own = String::new();
+    let mut needs = Vec::new();
+    let mut path: Vec<&str> = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        let after = &rest[open + 1..];
+        // Comments, declarations and CDATA are not elements.
+        if let Some(comment) = after.strip_prefix("!--") {
+            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+            continue;
+        }
+        let Some(close) = after.find('>') else { break };
+        let tag = &after[..close];
+        rest = &after[close + 1..];
+        if tag.starts_with(['?', '!']) || tag.ends_with('/') {
+            continue;
+        }
+        if tag.starts_with('/') {
+            path.pop();
+            continue;
+        }
+        let name = tag.split_whitespace().next().unwrap_or_default();
+        path.push(name);
+        if name != "artifactId" {
+            continue;
+        }
+        let value = rest.split('<').next().unwrap_or_default().trim();
+        match path.as_slice() {
+            ["project", "artifactId"] => own = value.to_owned(),
+            [.., "dependencies", "dependency", "artifactId"]
+                if !path.iter().any(|p| matches!(*p, "plugin" | "dependencyManagement" | "exclusions")) =>
+            {
+                needs.push(value.to_owned());
+            }
+            _ => {}
+        }
+    }
+    (own, needs)
+}
+
 /// A file a resolver found, with where it comes from.
 struct Found {
     path: String,
@@ -278,6 +332,58 @@ fn referenced_projects(tree: &dyn Tree, scope: &Scope) -> Vec<Found> {
     out
 }
 
+/// The Java and Kotlin sources of the Maven modules of the IDE's project that the Gauge
+/// project depends on, directly or through another module, with the module's artifact id.
+fn maven_modules(tree: &dyn Tree, scope: &Scope) -> Vec<Found> {
+    // The build file of the Gauge project: its own, or the nearest above it.
+    let mut home = scope.root.trim_end_matches('/').to_owned();
+    let first = loop {
+        if let Some(text) = tree.read(&format!("{home}/pom.xml")) {
+            break text;
+        }
+        if home == scope.ide_root || !paths::is_within(scope.ide_root, &home) {
+            return Vec::new();
+        }
+        home = paths::parent(&home).to_owned();
+    };
+    let (own, needs) = pom_facts(&first);
+    if needs.is_empty() {
+        return Vec::new();
+    }
+    // The modules of the IDE's project by their artifact id, read only when one is needed.
+    let mut modules: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    for pom in tree.find("**/pom.xml").into_iter().take(MAX_POMS) {
+        let pom = paths::normalize(&pom);
+        let dir = paths::parent(&pom).to_owned();
+        // (A copy of a pom in the output of a build is not a module.)
+        if dir == home || pom.contains("/target/") {
+            continue;
+        }
+        let Some(text) = tree.read(&pom) else { continue };
+        let (artifact, needs) = pom_facts(&text);
+        if !artifact.is_empty() && artifact != own {
+            modules.entry(artifact).or_insert((dir, needs));
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut queue: VecDeque<String> = needs.into();
+    while let Some(artifact) = queue.pop_front() {
+        let Some((dir, needs)) = modules.get(&artifact) else { continue };
+        if !seen.insert(artifact.clone()) {
+            continue;
+        }
+        queue.extend(needs.iter().cloned());
+        let Some(rel) = paths::relative(scope.ide_root, dir) else { continue };
+        for extension in ["java", "kt"] {
+            for path in tree.find(&paths::join(rel, &format!("src/**/*.{extension}"))) {
+                out.push(Found { path: paths::normalize(&path), origin: artifact.clone() });
+            }
+        }
+    }
+    out
+}
+
 /// The files with steps that are not the project's own step files: the ones the runner says
 /// it reads, and for Go and C# what the step files bring in. `known` is what was found the
 /// last time: a file that did not change is not read again.
@@ -308,9 +414,14 @@ pub fn resolve(tree: &dyn Tree, scope: &Scope, known: &[LibraryFile]) -> Vec<Lib
     if matches!(runner.as_str(), "csharp" | "dotnet") {
         queue.extend(referenced_projects(tree, scope));
     }
+    let java = matches!(runner.as_str(), "java" | "kotlin");
+    if java {
+        queue.extend(maven_modules(tree, scope));
+    }
+    let most = if java { MAX_MODULE_FILES } else { MAX_FILES };
     let mut out = Vec::new();
     while let Some(found) = queue.pop_front() {
-        if out.len() >= MAX_FILES {
+        if out.len() >= most {
             break;
         }
         if !resolver.inside(&found.path) || !seen.insert(found.path.clone()) || (scope.own)(&found.path) {
@@ -385,9 +496,12 @@ mod tests {
         fn find(&self, glob: &str) -> Vec<String> {
             // `dir/*.ext` and `dir/**/*.ext` are all the resolvers ask for.
             let (dir, pattern) = glob.rsplit_once('/').unwrap_or(("", glob));
-            let (dir, deep) = dir.strip_suffix("/**").map_or((dir, false), |d| (d, true));
+            let (dir, deep) = match dir {
+                "**" => ("", true),
+                _ => dir.strip_suffix("/**").map_or((dir, false), |d| (d, true)),
+            };
             let extension = pattern.trim_start_matches('*');
-            let base = format!("/work/{dir}/");
+            let base = if dir.is_empty() { "/work/".to_owned() } else { format!("/work/{dir}/") };
             let matches = |path: &&String| {
                 let Some(rest) = path.strip_prefix(&base) else { return false };
                 rest.ends_with(extension)
@@ -599,6 +713,58 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// Reported: the steps of a Maven dependency were not read. A dependency that is another
+    /// module of the same build was read only as a jar, which needs `mvn` to run and the
+    /// module to be installed; its sources are in the IDE's project.
+    #[test]
+    fn the_sources_of_the_maven_modules_a_java_project_depends_on_are_read() {
+        let pom = |artifact: &str, needs: &[&str]| {
+            let needs: String = needs
+                .iter()
+                .map(|n| format!("<dependency><groupId>com.acme</groupId><artifactId>{n}</artifactId></dependency>"))
+                .collect();
+            format!(
+                "<?xml version=\"1.0\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n<!-- <artifactId>old</artifactId> -->\n<parent><groupId>com.acme</groupId><artifactId>shop-parent</artifactId></parent>\n<artifactId>{artifact}</artifactId>\n<dependencyManagement><dependencies><dependency><artifactId>managed-only</artifactId></dependency></dependencies></dependencyManagement>\n<dependencies>{needs}</dependencies>\n<build><plugins><plugin><artifactId>gauge-maven-plugin</artifactId><dependencies><dependency><artifactId>of-a-plugin</artifactId></dependency></dependencies></plugin></plugins></build>\n</project>"
+            )
+        };
+        assert_eq!(
+            pom_facts(&pom("shop-tests", &["shop-steps", "gauge-java"])),
+            ("shop-tests".to_owned(), vec!["shop-steps".to_owned(), "gauge-java".to_owned()])
+        );
+        let step = |class: &str, text: &str| {
+            format!("import com.thoughtworks.gauge.Step;\npublic class {class} {{\n    @Step(\"{text}\")\n    public void run() {{}}\n}}\n")
+        };
+        let tree = Files::of(&[
+            ("/work/pom.xml", &pom("shop-parent", &[])),
+            ("/work/tests/pom.xml", &pom("shop-tests", &["shop-steps", "gauge-java"])),
+            ("/work/tests/manifest.json", "{\"Language\": \"java\"}"),
+            ("/work/tests/src/test/java/Own.java", &step("Own", "Own step")),
+            ("/work/steps/pom.xml", &pom("shop-steps", &["shop-core"])),
+            ("/work/steps/src/main/java/com/acme/ShopSteps.java", &step("ShopSteps", "Open the shop as <user>")),
+            ("/work/steps/src/main/java/com/acme/Plain.java", "public class Plain {}"),
+            ("/work/steps/target/pom.xml", &pom("shop-steps", &[])),
+            ("/work/core/pom.xml", &pom("shop-core", &[])),
+            ("/work/core/src/main/kotlin/Pay.kt", "class Pay {\n    @Step(\"Pay <amount> by card\")\n    fun pay(amount: String) {}\n}\n"),
+            ("/work/other/pom.xml", &pom("not-needed", &[])),
+            ("/work/other/src/main/java/Other.java", &step("Other", "Not a dependency")),
+            ("/work/managed/pom.xml", &pom("managed-only", &[])),
+            ("/work/managed/src/main/java/Managed.java", &step("Managed", "Only managed")),
+        ]);
+        assert_eq!(
+            found(&tree, "java", "/work/tests", &["/work/tests/src/test/java/Own.java"]),
+            [
+                ("/work/core/src/main/kotlin/Pay.kt".to_owned(), "shop-core".to_owned(), vec!["Pay <amount> by card".to_owned()]),
+                (
+                    "/work/steps/src/main/java/com/acme/ShopSteps.java".to_owned(),
+                    "shop-steps".to_owned(),
+                    vec!["Open the shop as <user>".to_owned()]
+                ),
+            ]
+        );
+        // Another runner's project next to a pom is not looked at this way.
+        assert_eq!(found(&tree, "js", "/work/tests", &[]), []);
     }
 
     #[test]

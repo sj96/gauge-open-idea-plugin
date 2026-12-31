@@ -478,8 +478,8 @@ impl Gauge {
         format!(
             "{} {problem} {advice}",
             tr(
-                "The steps of the project's dependencies were not read:",
-                "Chưa đọc được step trong các dependency của dự án:",
+                "The jars the project depends on could not be prepared, so the steps in them are not read:",
+                "Chưa chuẩn bị được các jar mà dự án phụ thuộc, nên step trong đó chưa được đọc:",
             ),
         )
     }
@@ -2198,8 +2198,20 @@ impl Plugin for Gauge {
         for event in events {
             match event {
                 Event::FilesChanged(batch) => {
+                    let mut modules = false;
                     for path in batch.created.iter().chain(&batch.modified).chain(&batch.removed) {
-                        self.runner_may_differ(&paths::normalize(path));
+                        let path = paths::normalize(path);
+                        self.runner_may_differ(&path);
+                        // A build file anywhere, or a source outside the Gauge projects: a
+                        // Maven module a Java project depends on may have changed.
+                        modules |= paths::name(&path) == "pom.xml"
+                            || ((path.ends_with(".java") || path.ends_with(".kt")) && self.workspace.locate(&path).is_none());
+                    }
+                    if modules {
+                        let java = |g: &&GaugeProject| matches!(g.config.runner.as_str(), "java" | "kotlin");
+                        for root in self.workspace.known().filter(java).map(|g| g.root()).collect::<Vec<_>>() {
+                            self.libraries_read.remove(&root);
+                        }
                     }
                     self.workspace.files_changed(batch);
                     self.cache = None;
@@ -3740,7 +3752,7 @@ mod tests {
         assert!(plugin.workspace.locate("/project/manifest.json").unwrap().gauge.runner_asked);
         let told: Vec<String> = host.notifications().into_iter().map(|n| n.body).collect();
         assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("dependencies were not read") && told[0].contains("process:mvn"), "{told:?}");
+        assert!(told[0].contains("could not be prepared") && told[0].contains("process:mvn"), "{told:?}");
         assert!(!told[0].contains("daemon"), "{told:?}");
     }
 

@@ -1725,6 +1725,88 @@ async function largeMaven(s) {
   return s;
 }
 
+// D29: a Maven build of several modules. The Gauge project (`tests`) depends on another
+// module of the same build (`steps`), which is in no repository: Maven cannot copy it for the
+// plugin, and its steps were not read. Its sources are in the IDE's project.
+async function mavenModules(s) {
+  const root = path.join(WORK, "maven-modules");
+  fs.rmSync(root, { recursive: true, force: true });
+  const pom = (artifact, body) => `<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>test.gauge.modules</groupId><artifactId>${artifact}</artifactId><version>1.0.0</version>\n  <properties><maven.compiler.source>11</maven.compiler.source><maven.compiler.target>11</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>\n${body}\n</project>\n`;
+  const gauge = '<dependency><groupId>com.thoughtworks.gauge</groupId><artifactId>gauge-java</artifactId><version>1.0.5</version></dependency>';
+  fs.mkdirSync(path.join(root, "steps", "src", "main", "java", "com", "acme", "modules"), { recursive: true });
+  fs.writeFileSync(path.join(root, "pom.xml"), pom("modules-parent", "  <packaging>pom</packaging>\n  <modules><module>steps</module><module>tests</module></modules>"));
+  fs.writeFileSync(path.join(root, "steps", "pom.xml"), pom("module-steps", `  <dependencies>${gauge}</dependencies>`));
+  fs.writeFileSync(path.join(root, "steps", "src", "main", "java", "com", "acme", "modules", "ModuleSteps.java"), 'package com.acme.modules;\n\nimport com.thoughtworks.gauge.Step;\n\npublic class ModuleSteps {\n    @Step("Greet the module as <who>")\n    public void greet(String who) { System.out.println("hello " + who); }\n}\n');
+  fs.cpSync(path.join(REPO, "integration", "gauge", "maven", "shop"), path.join(root, "tests"), { recursive: true });
+  for (const made of ["target", "reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, "tests", made), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, "tests", "pom.xml"), pom("module-tests", `  <dependencies>${gauge}<dependency><groupId>test.gauge.modules</groupId><artifactId>module-steps</artifactId><version>1.0.0</version></dependency></dependencies>`));
+  fs.rmSync(path.join(root, "tests", "specs", "shop.spec"), { force: true });
+  fs.writeFileSync(path.join(root, "tests", "specs", "wishlist.spec"), '# Wishlist\n\n## Paying later\n* Greet the module as "Binh"\n* Pay with a card\n');
+  await s.end();
+  await sleep(1000);
+  sweep();
+  for (const file of spawnSync("find", [WORK, "-name", "window-groups.json"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) fs.rmSync(file, { force: true });
+  heading("D29", "A Maven build of several modules: the steps of another module", "The Gauge project is the module `tests`; its `pom.xml` depends on the module `steps` of the same build, where the steps are written. That module is in no Maven repository, so Maven cannot copy it as a jar for the plugin (`mvn` fails for `tests` alone), and its steps read as not implemented. Its sources are right there in the IDE's project: the plugin reads them.");
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "maven-modules", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "pom.xml", 60000);
+  await openFile(s, ["tests", "specs"], "wishlist.spec");
+  const started = Date.now();
+  let said = "";
+  await until(
+    "the module's steps in the gutter",
+    async () => {
+      const all = await body(s);
+      if (/could not be prepared/.test(all)) said = (all.match(/[^\n]*could not be prepared[^\n]*/) ?? [""])[0];
+      const at = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('# Wishlist')); if (!l) return null; const r = l.getBoundingClientRect(); return [Math.round(r.left + 200), Math.round(r.top + r.height / 2)];");
+      if (at) {
+        await s.clickAt(at[0], at[1]);
+        await s.keys(`${KEY.end} `);
+        await sleep(300);
+        await s.keys(KEY.backspace);
+        await sleep(1200);
+      }
+      return (await markerTitlesOf(s)).some((t) => t.includes("library")) && said !== "";
+    },
+    150000,
+  ).catch(() => {});
+  const took = Math.round((Date.now() - started) / 1000);
+  await sleep(1500);
+  const markers = await markerTitlesOf(s);
+  const waves = await s.run("return [...document.querySelectorAll('.cm-content .cm-line')].map((l) => [l.textContent, !!l.querySelector('.cm-lintRange')]).filter(([, w]) => w).map(([t]) => t);");
+  await step(
+    s,
+    "Open the build `maven-modules`, then `tests/specs/wishlist.spec`, and wait.",
+    [
+      ["`* Greet the module as \"Binh\"` (written in the module `steps`) has the marker “Implemented in a library”, naming the module", markers.some((t) => t.includes("Implemented in a library") && t.includes("module-steps")), `${markers.join(" | ") || "no markers"} (after ${took} s)`],
+      ["Only `* Pay with a card`, which nobody implements, is underlined as a problem", waves.length === 1 && waves[0].includes("Pay with a card"), waves.join(" | ") || "nothing underlined"],
+      ["The plugin says that Maven could not prepare the jars, with Maven's own error and what to check", /mvn: exit/.test(said) && /module-steps/.test(said) && /test-compile/.test(said), said.slice(0, 400) || "nothing said"],
+    ],
+    "maven-modules-steps",
+  );
+  await s.hover(700, 20);
+  const stepAt = await s.run("const l = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('* Greet the module')); const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];");
+  await s.hover(stepAt[0] - 40, stepAt[1] + 80);
+  await s.hover(stepAt[0], stepAt[1]);
+  await s.wait(".cm-tooltip", null, 8000).catch(() => {});
+  await sleep(600);
+  const tip = await text(s, ".cm-tooltip");
+  await s.clickAt(stepAt[0], stepAt[1], { keys: [KEY.control] });
+  await s.wait("[role=tab][aria-selected=true]", "ModuleSteps.java", 10000).catch(() => {});
+  const tab = await text(s, "[role=tab][aria-selected=true]");
+  await step(
+    s,
+    "Rest the pointer on `* Greet the module as \"Binh\"`, then Ctrl+click it.",
+    [
+      ["The tooltip names the step as written (`<who>`) and its source file in the module", tip.includes("Greet the module as <who>") && tip.includes("steps/src/main/java/com/acme/modules/ModuleSteps.java"), tip.slice(0, 300) || "no tooltip"],
+      ["Ctrl+click opens `ModuleSteps.java`", tab.includes("ModuleSteps.java"), tab],
+    ],
+    "maven-modules-source",
+  );
+  return s;
+}
+
 async function tableHover(s) {
   heading(
     "D19",
@@ -3454,6 +3536,7 @@ async function main() {
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
+    if (!ONLY || ONLY === "modules") s = await mavenModules(s);
     if (ONLY === "levels") s = await userLevels(s);
     if (!ONLY || ONLY === "zoom") s = await zoomed(s);
     if (!ONLY || ONLY === "huge" || ONLY === "sizes") s = await hugeProject(s);
