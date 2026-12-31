@@ -1813,7 +1813,7 @@ async function dependencyAdded(s) {
   const root = path.join(WORK, "maven-deps");
   fs.rmSync(root, { recursive: true, force: true });
   const gauge = '<dependency><groupId>com.thoughtworks.gauge</groupId><artifactId>gauge-java</artifactId><version>1.0.5</version><scope>test</scope></dependency>';
-  const library = '<dependency><groupId>test.gauge.openidea</groupId><artifactId>shared-steps</artifactId><version>1.0.0</version><scope>provided</scope></dependency>';
+  const library = '\n    <dependency>\n      <groupId>test.gauge.openidea</groupId>\n      <artifactId>shared-steps</artifactId>\n      <version>1.0.0</version>\n      <scope>provided</scope>\n    </dependency>\n  ';
   const parent = (more) => `<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>test.gauge.deps</groupId><artifactId>deps-parent</artifactId><version>1.0.0</version>\n  <packaging>pom</packaging>\n  <modules><module>tests</module></modules>\n  <properties><maven.compiler.source>11</maven.compiler.source><maven.compiler.target>11</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>\n  <dependencies>${more}</dependencies>\n</project>\n`;
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(path.join(root, "pom.xml"), parent(""));
@@ -1838,6 +1838,7 @@ async function dependencyAdded(s) {
     return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".txt")).map((f) => path.join(dir, f)) : [];
   };
   const listed = () => lists().sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(0, 1).map((f) => fs.readFileSync(f, "utf8")).join("");
+  const listedNow = () => listed();
   const newest = () => Math.max(0, ...lists().map((f) => fs.statSync(f).mtimeMs));
   // Without the library: both steps are not implemented.
   await until("both steps underlined", async () => lists().length > 0 && (await waves()).length === 2, 150000).catch(() => {});
@@ -1847,6 +1848,34 @@ async function dependencyAdded(s) {
   await openFile(s, ["tests", "specs"], "later.spec");
   await until("the step of the later file underlined", async () => (await waves()).length === 1, 60000).catch(() => {});
   await step(s, "Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet.", [["The step of the library is underlined: nobody implements it yet", (await waves()).length === 1 && (await waves())[0].includes("Open the shop"), (await waves()).join(" | ") || "nothing underlined"]], "deps-before");
+
+  // The parent pom as the IDE has it, in an editor: the change of the dependencies is seen.
+  const jars = () => {
+    const dir = path.join(root, "tests", "target", "gauge-openidea");
+    const copied = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.includes(".")).flatMap((d) => fs.readdirSync(path.join(dir, d))) : [];
+    return copied.filter((f) => f.startsWith("shared-steps"));
+  };
+  void jars;
+  const showPom = async (what, has, picture) => {
+    const at = await s.run("const all = [...document.querySelectorAll('[data-toolwindow=project] [role=treeitem]')].filter((e) => e.innerText.trim() === 'pom.xml'); const e = all[all.length - 1]; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];");
+    await s.clickAt(at[0], at[1], { count: 2 });
+    const text = () => s.run("return [...document.querySelectorAll('.cm-content')].map((e) => e.innerText).find((t) => t.includes('deps-parent')) || '';");
+    await until("the parent pom in an editor", async () => (await text()).includes("deps-parent") && (await text()).includes("shared-steps") === has, 20000).catch(() => {});
+    const shown = await text();
+    const listed = /shared-steps/.test(listedNow());
+    await step(
+      s,
+      what,
+      [
+        [has ? "The editor shows the dependency `shared-steps` with `<scope>provided</scope>` in the parent `pom.xml`" : "The editor shows the parent `pom.xml` without the dependency `shared-steps`", shown.includes("deps-parent") && shown.includes("shared-steps") === has && (!has || shown.includes("provided")), shown ? (shown.includes("shared-steps") ? "shared-steps is in it" : "shared-steps is not in it") : "the pom is not shown"],
+        [has ? "Maven's list of the dependencies, written for the plugin, names it" : "Maven's list of the dependencies, written for the plugin, does not name it", listed === has, listedNow().split("\n").filter((l) => /shared-steps/.test(l)).join(" ").trim() || "shared-steps is not in the list"],
+      ],
+      picture,
+    );
+    await openFile(s, ["tests", "specs"], "later.spec");
+    await sleep(1500);
+  };
+  await showPom("Open the parent `pom.xml`: what the build depends on before the change.", false, "deps-pom-before");
 
   // The library is added in the parent pom, on disk (as saved in the IDE or pulled from git). The editor is not touched.
   fs.writeFileSync(path.join(root, "pom.xml"), parent(library));
@@ -1864,6 +1893,8 @@ async function dependencyAdded(s) {
     ],
     "deps-added",
   );
+
+  await showPom("Open the parent `pom.xml`: the dependency that was added.", true, "deps-pom-added");
 
   // The IDE's own reload of the build.
   const before = newest();
@@ -1886,6 +1917,7 @@ async function dependencyAdded(s) {
   took = Math.round((Date.now() - started) / 1000);
   now = await waves();
   await step(s, "Take the library out of the parent `pom.xml` again and save.", [["The step is underlined again", now.length === 1 && now[0].includes("Open the shop"), `${now.join(" | ") || "nothing underlined"} (after ${took} s)`]], "deps-removed");
+  await showPom("Open the parent `pom.xml`: the dependency is gone.", false, "deps-pom-removed");
   return s;
 }
 
