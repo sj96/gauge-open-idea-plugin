@@ -204,10 +204,21 @@ async function preview(browser) {
   await page.locator(".scenario").nth(1).locator(".schead .btn.run").click();
   const runScenario = await last(v);
   const runButtons = await page.evaluate(() => [...document.querySelectorAll(".rowbar .btn.run")].map((b) => b.innerText.trim()));
-  await page.locator(".btn.run.icon").first().click();
+  const said = await page.evaluate(() => ({
+    spec: document.querySelector(".bar .btn.run")?.innerText.trim(),
+    row: document.querySelector(".rowbar .btn.run")?.innerText.trim(),
+    scenario: document.querySelector(".schead .btn.run")?.innerText.trim(),
+    label: document.querySelector(".bar .seglabel")?.innerText.trim(),
+    show: [...document.querySelectorAll(".bar .seg:not(.mode) button")].map((b) => b.innerText.trim()),
+    concepts: document.querySelector(".bar label.check input[type=checkbox]") ? document.querySelector(".bar label.check").innerText.trim() : null,
+  }));
+  await page.locator(".bar .btn.run").first().click();
   const runSpec = await last(v);
   await step(v, "Bấm **▶ Chạy dòng 5**, ▶ của scenario `Tính phí giao hàng`, rồi ▶ ở thanh trên cùng.", [
     ["Cạnh dòng dữ liệu chỉ có một nút chạy: dòng đang chọn (không còn nút All)", runButtons.length === 1 && /5$/.test(runButtons[0]), JSON.stringify(runButtons)],
+    ["Ba nút chạy nói bằng chữ nó chạy gì (trước đây là ba tam giác ▶ giống nhau)", said.spec === "▶ Run all rows" && said.row === "▶ Run row 5" && said.scenario === "▶ Run", JSON.stringify(said)],
+    ["Ba nút chọn cách hiện tham số có nhãn đứng trước và tên nói rõ (trước đây: Both / Values / Parameters, không nhãn)", said.label === "Parameters show" && said.show.join("|") === "Name + value|Value|Name", JSON.stringify(said)],
+    ["Mở concept là một ô đánh dấu, không phải nút tam giác cạnh nút chạy", said.concepts === "Expand concepts", JSON.stringify(said)],
     ["▶ ở thanh trên cùng chạy cả spec với mọi dòng (không có --table-rows)", runSpec.includes("specs/orders/checkout.spec") && !runSpec.includes("--table-rows"), runSpec],
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
     ["Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”", runRow.includes('"tab":"Gauge: checkout.spec"'), runRow],
@@ -426,14 +437,30 @@ async function mindmap(browser) {
     ["6 specification và 15 scenario của dự án mẫu", (await text(v, ".counts")).includes("6 of 6") && (await text(v, ".counts")).includes("15 of 15"), await text(v, ".counts")],
     ["Đúng 2 cấp node: 6 node spec, 15 node scenario", (await page.locator(".node.spec").count()) === 6 && (await page.locator(".node.scenario").count()) === 15, ""],
     ["Một chiều trái → phải: mọi spec nằm bên phải dự án, mọi scenario nằm bên phải spec của nó", await page.evaluate(() => { const x = (el) => Number(/translate\(([-\d.]+)/.exec(el.getAttribute("transform"))[1]); const root = x(document.querySelector(".node.root")); const specs = [...document.querySelectorAll(".node.spec")].map(x); const scs = [...document.querySelectorAll(".node.scenario")].map(x); return specs.every((v) => v > root) && scs.every((v) => v > Math.max(...specs)); }), ""],
-    ["Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung", (await scale()) >= 0.85, String(await scale())],
-    ["Có ghi chú khi một phần mindmap nằm ngoài khung", await page.locator(".clipnote").isVisible(), ""],
+    ["Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ tới mức khó đọc", (await scale()) >= 0.85, String(await scale())],
+    ["Có ghi chú nói bản đồ lớn hơn cửa sổ và cách xem hết", (await page.locator(".clipnote").isVisible()) && (await text(v, ".clipnote")).includes("press Fit to see all of it"), await text(v, ".clipnote")],
+    ["Nút trên thanh công cụ đều có chữ: không còn nút chỉ có ký hiệu `#` hay `⟳`", await page.evaluate(() => { const said = [...document.querySelectorAll(".bar .btn")].map((b) => b.innerText.trim()); return said.includes("Tags") && said.includes("Reload") && !said.some((t) => t === "#" || t === "⟳"); }), await page.evaluate(() => [...document.querySelectorAll(".bar .btn")].map((b) => b.innerText.trim()).join(" | "))],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "tong-quan");
   await page.click('button[title^="Fit the map"]');
   await step(v, "Bấm **Fit**.", [
     ["Toàn bộ mindmap nằm trong khung", !(await page.locator(".clipnote").isVisible()), ""],
   ], "vua-khung");
+  // A window the map fits in at 78 %: it opens whole. (It opened at 85 %, cut off at the
+  // top and the bottom, with a note to press Fit.)
+  {
+    const whole = await scale();
+    const shown = await page.evaluate(() => document.querySelector("svg.map").getBoundingClientRect().height);
+    const tall = Math.round(330 - shown + 32 + ((shown - 32) / whole) * 0.78);
+    const low = await openPage(browser, { view: "mindmap", project: SHOP, width: 1400, height: tall });
+    await low.page.waitForSelector(".node.spec");
+    const k = await low.page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("svg.map > g").getAttribute("transform"))[1]));
+    await step(low, `Mở mindmap trong khung 1400×${tall} (bản đồ vừa ở khoảng 78%).`, [
+      ["Mở ra là thấy cả bản đồ, không phải bấm Fit: không có ghi chú “lớn hơn cửa sổ”", !(await low.page.locator(".clipnote").isVisible()), ""],
+      ["Bản đồ tự thu nhỏ cho vừa, chữ vẫn đọc được (70% ≤ tỉ lệ < 85%)", k >= 0.7 && k < 0.85, String(k)],
+    ], "mo-tron");
+    await low.page.close();
+  }
 
   scenario("M2", "Tìm scenario theo tên", "Gõ không dấu cũng ra; thấy ngay kết quả; Enter để đi tới, bấm đúp để mở.");
   await page.fill(".search", "hoan tien");

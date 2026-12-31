@@ -4,7 +4,7 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 **Phạm vi:** trang thật (`web/`) + code thật của plugin (`examples/bridge.rs` gọi `Gauge::handle`) trên dự án mẫu `tools/visual/shop`, chạy trong Chromium. **Không phải** OpenIDEA: phần IDE (khung sandbox, mở file, khởi chạy `gauge`) được thay bằng mock host của SDK, nên dòng "Plugin gọi …" là lệnh plugin yêu cầu IDE thực hiện, không phải kết quả chạy `gauge` thật.
 
-**Kết quả:** 184/184 điều kiểm tra đạt.
+**Kết quả:** 190/190 điều kiểm tra đạt.
 
 ## C1. Mở spec: mặc định là code
 
@@ -197,6 +197,9 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
 
 1. **Thao tác:** Bấm **▶ Chạy dòng 5**, ▶ của scenario `Tính phí giao hàng`, rồi ▶ ở thanh trên cùng.
    - ✅ Cạnh dòng dữ liệu chỉ có một nút chạy: dòng đang chọn (không còn nút All)
+   - ✅ Ba nút chạy nói bằng chữ nó chạy gì (trước đây là ba tam giác ▶ giống nhau)
+   - ✅ Ba nút chọn cách hiện tham số có nhãn đứng trước và tên nói rõ (trước đây: Both / Values / Parameters, không nhãn)
+   - ✅ Mở concept là một ô đánh dấu, không phải nút tam giác cạnh nút chạy
    - ✅ ▶ ở thanh trên cùng chạy cả spec với mọi dòng (không có --table-rows)
    - ✅ Plugin gọi `gauge run --table-rows 5` cho spec
    - ✅ Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”
@@ -283,8 +286,9 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ 6 specification và 15 scenario của dự án mẫu
    - ✅ Đúng 2 cấp node: 6 node spec, 15 node scenario
    - ✅ Một chiều trái → phải: mọi spec nằm bên phải dự án, mọi scenario nằm bên phải spec của nó
-   - ✅ Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung
-   - ✅ Có ghi chú khi một phần mindmap nằm ngoài khung
+   - ✅ Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ tới mức khó đọc
+   - ✅ Có ghi chú nói bản đồ lớn hơn cửa sổ và cách xem hết
+   - ✅ Nút trên thanh công cụ đều có chữ: không còn nút chỉ có ký hiệu `#` hay `⟳`
    - ✅ Không có lỗi script
 
    ![M1 bước 1](M1-1-tong-quan.png)
@@ -293,6 +297,12 @@ Sinh tự động bởi `node tools/visual/run.js`. Mỗi mục là một kịch
    - ✅ Toàn bộ mindmap nằm trong khung
 
    ![M1 bước 2](M1-2-vua-khung.png)
+
+3. **Thao tác:** Mở mindmap trong khung 1400×483 (bản đồ vừa ở khoảng 78%).
+   - ✅ Mở ra là thấy cả bản đồ, không phải bấm Fit: không có ghi chú “lớn hơn cửa sổ”
+   - ✅ Bản đồ tự thu nhỏ cho vừa, chữ vẫn đọc được (70% ≤ tỉ lệ < 85%)
+
+   ![M1 bước 3](M1-3-mo-tron.png)
 
 ## M2. Tìm scenario theo tên
 

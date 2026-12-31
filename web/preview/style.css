@@ -892,3 +892,35 @@ th .grip.on::after {
   flex: 1 1 auto;
   max-width: none;
 }
+
+/* What the three buttons choose, said before them; the two stay on one line. */
+.seglabel {
+  color: var(--fg-muted);
+  white-space: nowrap;
+  margin-right: -3px;
+}
+/* A box to tick, not one more button beside the one that runs. */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+.check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.btn.run.spec,
+.btn.run.scenario-run {
+  font-weight: 600;
+}
+
+/* The label and its three buttons move to the next line together. */
+.showgroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}

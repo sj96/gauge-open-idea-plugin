@@ -443,7 +443,7 @@
           "span",
           { class: "ends" },
           toggleEl(id, closed),
-          h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Row")} ${row + 1}`),
+          h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
         ),
       ),
       rows.length > 5 && !closed ? h("div", { class: "line" }, filterEl(id)) : null,
@@ -681,33 +681,42 @@
         model.file ?? "Gauge",
       ),
       h("span", { class: "spacer" }),
+      // What the buttons choose is said before them: "Both / Values / Parameters" alone
+      // had to be tried to be understood.
       h(
         "span",
-        { class: "seg" },
-        [
-          ["both", "Both", "Show each parameter's name with the value of the chosen row"],
-          ["values", "Values", "Show the values of the chosen row in the steps"],
-          ["names", "Parameters", "Show the parameter names as written"],
-        ].map(([show, label, title]) =>
-          h(
-            "button",
-            { class: state.show === show ? "on" : null, title: t(title), dataset: { show }, onclick: () => ((state.show = show), render()) },
-            t(label),
+        { class: "showgroup" },
+        h("span", { class: "seglabel", id: "show-label" }, t("Parameters show")),
+        h(
+          "span",
+          { class: "seg", role: "group", "aria-labelledby": "show-label" },
+          [
+            ["both", "Name + value", "Show each parameter's name with the value of the chosen row"],
+            ["values", "Value", "Show the values of the chosen row in the steps"],
+            ["names", "Name", "Show the parameter names as written"],
+          ].map(([show, label, title]) =>
+            h(
+              "button",
+              { class: state.show === show ? "on" : null, title: t(title), dataset: { show }, onclick: () => ((state.show = show), render()) },
+              t(label),
+            ),
           ),
         ),
       ),
+      // A box to tick: "▸ Concepts" beside the green ▶ looked like one more way to run.
       h(
-        "button",
-        {
-          class: "btn",
-          title: t("Expand or collapse every concept"),
-          onclick: () => {
+        "label",
+        { class: "check concepts", title: t("Show the steps inside every concept") },
+        h("input", {
+          type: "checkbox",
+          checked: state.concepts,
+          onchange: () => {
             state.concepts = !state.concepts;
             for (const key of [...state.open]) if (key.endsWith(":c")) state.open.delete(key);
             render();
           },
-        },
-        `${state.concepts ? "▾" : "▸"} ${t("Concepts")}`,
+        }),
+        t("Expand concepts"),
       ),
       // One button runs the specification, on every row when it has a data table; the button
       // beside the row runs that row alone.
@@ -715,8 +724,10 @@
         ? null
         : h(
             "button",
-            { class: "btn run icon", title: rowsOf(model.data).length ? t("Run the specification on every row") : t("Run the specification"), onclick: () => send({ op: "run" }) },
-            "▶",
+            { class: "btn run spec", title: rowsOf(model.data).length ? t("Run the specification on every row") : t("Run the specification"), onclick: () => send({ op: "run" }) },
+            // Said in words: three green triangles (the specification, the row, the
+            // scenario) did not tell which runs what.
+            `▶ ${rowsOf(model.data).length ? t("Run all rows") : t("Run specification")}`,
           ),
     );
 
@@ -785,8 +796,8 @@
             ),
             h(
               "button",
-              { class: "btn run icon", title: t("Run the scenario"), onclick: () => send({ op: "run", line: scenario.line, rows: runRows() }) },
-              "▶",
+              { class: "btn run scenario-run", title: t("Run the scenario"), onclick: () => send({ op: "run", line: scenario.line, rows: runRows() }) },
+              `▶ ${t("Run")}`,
             ),
           ),
           h(

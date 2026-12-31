@@ -141,7 +141,7 @@ id = "table"
 title = "Edit Table"
 web = "web/table/index.html"
 width = 860
-height = 560
+height = 460
 
 [[contributes.runConfigurations]]
 files = ["manifest.json"]

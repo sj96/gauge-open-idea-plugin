@@ -47,6 +47,83 @@ const MINDMAP_LOOK: &str = "mindmap.look";
 pub const COLOURS_VIEW: &str = "colours";
 /// The dialog Edit Table: a table of a specification as a grid.
 pub const TABLE_VIEW: &str = "table";
+
+/// How the scenarios ended in the last run that had them.
+#[derive(Clone, Default)]
+pub struct Outcomes {
+    /// By file and line of the scenario: whether it passed.
+    ended: HashMap<(String, u32), bool>,
+    /// The scenarios that are running: the test of the IDE, and where it is.
+    running: HashMap<String, (String, u32)>,
+    /// The scenarios that failed since their specification last started: a scenario run
+    /// for each row of a table failed when one row did, whatever the later rows do.
+    failed: HashSet<(String, u32)>,
+}
+
+impl Outcomes {
+    /// Takes what a run told; whether anything of the tree changed.
+    pub fn learn(&mut self, events: &[PluginTestEvent]) -> bool {
+        let mut changed = false;
+        for event in events {
+            match event {
+                PluginTestEvent::SuiteStarted(suite) => {
+                    if let Some(at) = &suite.location {
+                        self.failed.retain(|(file, _)| *file != at.path);
+                    }
+                }
+                PluginTestEvent::TestStarted(test) => {
+                    if let Some(at) = &test.location {
+                        self.running.insert(test.id.clone(), (at.path.clone(), at.range.start.line));
+                    }
+                }
+                PluginTestEvent::Passed(test) => {
+                    if let Some(at) = self.running.remove(&test.id)
+                        && !self.failed.contains(&at)
+                    {
+                        changed |= self.ended.insert(at, true) != Some(true);
+                    }
+                }
+                PluginTestEvent::Failed(test) => {
+                    if let Some(at) = self.running.remove(&test.id) {
+                        self.failed.insert(at.clone());
+                        changed |= self.ended.insert(at, false) != Some(false);
+                    }
+                }
+                _ => {}
+            }
+        }
+        changed
+    }
+
+    pub fn of(&self, file: &str, line: u32) -> Option<bool> {
+        self.ended.get(&(paths::normalize(file), line)).copied()
+    }
+
+    /// The scenarios of a file that passed and that failed, when any of it ran.
+    pub fn of_file(&self, file: &str) -> Option<(usize, usize)> {
+        let file = paths::normalize(file);
+        let mut count = (0, 0);
+        for ((of, _), passed) in &self.ended {
+            if *of == file {
+                if *passed { count.0 += 1 } else { count.1 += 1 }
+            }
+        }
+        (count != (0, 0)).then_some(count)
+    }
+
+    pub fn count(&self) -> (usize, usize) {
+        let passed = self.ended.values().filter(|p| **p).count();
+        (passed, self.ended.len() - passed)
+    }
+}
+
+/// Whether the name of a file says what the heading says: `checkout.spec` for "Checkout",
+/// `member_discount.spec` for "Member discount".
+fn same_words(heading: &str, file: &str) -> bool {
+    let plain = |text: &str| -> String { text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    plain(heading) == plain(stem)
+}
 /// The page that only tells the theme of the IDE (web/theme), in the window all the time.
 pub const THEME_VIEW: &str = "theme";
 /// The form of Gauge's run configurations in Run › Edit Configurations…
@@ -93,6 +170,10 @@ pub struct Gauge {
     workspace: Workspace,
     cache: Option<Cached>,
     results: Results,
+    /// How the scenarios ended in the last run that had them: by file and line. The tree
+    /// of the tool window shows it (it showed nothing of a run: which specification
+    /// failed was read in another window).
+    outcomes: Outcomes,
     /// `allow_multiline_step` of the project last seen: the highlighter is not told the file.
     multiline: bool,
     /// Files whose problems were answered before the project was read completely.
@@ -107,6 +188,9 @@ pub struct Gauge {
     following: bool,
     /// The table the dialog Edit Table is open on: its file and its lines when it was read.
     table: Option<(String, table::Grid)>,
+    /// What the grid of the dialog holds that is not written yet, as its page last told:
+    /// a dialog closed with its own close button is opened again with it, and asks.
+    table_draft: Option<Value>,
     /// The table an action of the editor asked the dialog for (file, language, text, line),
     /// until the next event opens it.
     table_wanted: Option<(String, String, String, usize)>,
@@ -573,7 +657,10 @@ impl Gauge {
             .map(|(line, text)| {
                 let end = ctx.index.line_span(line).end;
                 let end = ctx.range(end..end);
-                openidea_plugin::Decoration { range: end, style: "muted".to_owned(), hover: None, after: Some(text) }
+                // What is wrong is in the colour of an error: grey, "file not found" read
+                // as one more remark about the file.
+                let style = if text.contains(features::not_found()) { "error" } else { "muted" };
+                openidea_plugin::Decoration { range: end, style: style.to_owned(), hover: None, after: Some(text) }
             })
             .collect();
         if !items.is_empty() || NOTED.with_borrow(|noted| noted.contains(path)) {
@@ -1425,6 +1512,7 @@ impl Gauge {
         }
         self.table = Some((paths::normalize(path), grid));
         self.csv = None;
+        self.table_draft = None;
         host::reveal_view(TABLE_VIEW)?;
         // (A dialog that is being opened asks for its table itself; one left open gets it.)
         let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
@@ -1489,6 +1577,7 @@ impl Gauge {
         let grid = table::Grid { start: 0, end: 0, header: csv.header, rows: csv.rows };
         self.table = Some((gauge.absolute(&rel), grid));
         self.csv = Some(CsvOpen { rel, host_path, text, leading: csv.leading, delimiter, notes });
+        self.table_draft = None;
         host::reveal_view(TABLE_VIEW)?;
         let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
         Ok(())
@@ -1522,7 +1611,39 @@ impl Gauge {
     fn table_reply(&self) -> Value {
         let mut reply = self.table_model();
         reply["op"] = json!("data");
+        if let Some(draft) = self.table_draft.as_ref().filter(|_| reply.get("error").is_none()) {
+            reply["draft"] = draft.clone();
+        }
         reply
+    }
+
+    /// The dialog was closed. With its own close button the IDE closes it at once, whatever
+    /// was typed: it is opened again with what was typed and asks whether to discard it.
+    /// (Cancel always asked; the close button threw the changes away without a word.)
+    fn table_closed(&mut self) -> Result<(), Error> {
+        if self.table_draft.is_none() || self.table.is_none() {
+            self.table_draft = None;
+            return Ok(());
+        }
+        host::reveal_view(TABLE_VIEW)?;
+        let _ = host::post_view_message(TABLE_VIEW, &self.table_reply().to_string());
+        Ok(())
+    }
+
+    /// Edit Table or a data file could not be opened: said in a notification, with a way
+    /// on where there is one. (The words above a step and the gutter run the command, and
+    /// the IDE shows nothing of a command's error there: a click did nothing at all.)
+    fn not_opened(ctx: &Invocation, arg: Option<&str>, why: &str) {
+        let arg = arg.and_then(|a| serde_json::from_str::<Value>(a).ok()).unwrap_or(Value::Null);
+        let mut actions = Vec::new();
+        if let (Some(data), Some(editor)) = (arg["data"].as_str(), ctx.editor()) {
+            let open = json!({ "path": editor.path(), "data": data }).to_string();
+            let label = format!("{} {}", tr("Open", "Mở"), paths::name(data));
+            actions.push(openidea_plugin::NotificationAction::new(label, "open-data").argument(open));
+        }
+        if actions.is_empty() || host::notify_with_actions(NotificationLevel::Warning, "Gauge", why, &actions).is_err() {
+            host::notify(NotificationLevel::Warning, "Gauge", why);
+        }
     }
 
     /// The grid of the dialog replaces the lines of the table. The table is looked up again
@@ -1550,29 +1671,24 @@ impl Gauge {
             if on_disk != csv.text {
                 return Err(changed());
             }
-            // An editor that has the file open takes the change as an edit (undone with
-            // Ctrl+Z there); a file nobody has open is written.
-            let edited =
-                project.document(&csv.host_path).ok().filter(|d| Some(&d.text) == csv.text.as_ref()).is_some_and(
-                    |document| {
-                        let all = LineIndex::new(&document.text).range(0..document.text.len());
-                        let edit = TextEdit { range: all, text: text.clone() };
-                        project.apply_document_edits(&csv.host_path, document.version, &[edit]).is_ok()
-                    },
-                );
-            if !edited {
-                project.write_file(&csv.host_path, &text).map_err(|error| match error {
-                    Error::Denied(_) => failed(
-                        "The plugin is not allowed to write files of the project: grant \"project.write\" to Gauge in Settings › Plugins, then press Apply again.",
-                        "Plugin chưa được phép ghi file của dự án: cấp \"project.write\" cho Gauge trong Settings › Plugins rồi bấm Apply lại.",
-                    ),
-                    Error::Invalid(_) => failed(
-                        "The file has unsaved changes in an editor: save it, then open the table again.",
-                        "File có thay đổi chưa lưu trong editor: hãy lưu rồi mở lại bảng.",
-                    ),
-                    other => other,
-                })?;
-            }
+            // The file is written on disk, where Gauge reads it: a tab that has it open shows
+            // the file again. (It was put in that tab as an edit, and stayed unsaved there
+            // without a word: the step kept its old data until the user found the tab.)
+            project.write_file(&csv.host_path, &text).map_err(|error| match error {
+                Error::Denied(_) => failed(
+                    "The plugin is not allowed to write files of the project: grant \"project.write\" to Gauge in Settings › Plugins, then press Apply again.",
+                    "Plugin chưa được phép ghi file của dự án: cấp \"project.write\" cho Gauge trong Settings › Plugins rồi bấm Apply lại.",
+                ),
+                Error::Invalid(_) => Error::Failed(format!(
+                    "{} {}",
+                    csv.rel,
+                    tr(
+                        "has unsaved changes in an editor tab: save or close that tab, then press Apply again.",
+                        "có thay đổi chưa lưu trong một tab editor: hãy lưu hoặc đóng tab đó rồi bấm Apply lại."
+                    )
+                )),
+                other => other,
+            })?;
             self.table = None;
             self.csv = None;
             self.data_changed(&[]);
@@ -1869,11 +1985,25 @@ impl Gauge {
             // Edit Table: the grid of the dialog is written over the table it was read from.
             "apply" if view == TABLE_VIEW => {
                 let reply = match self.apply_table(&message, ctx) {
-                    Ok(()) => json!({ "op": "applied" }),
+                    Ok(()) => {
+                        self.table_draft = None;
+                        json!({ "op": "applied" })
+                    }
                     Err(Error::Failed(why)) => json!({ "op": "refused", "error": why }),
                     Err(other) => json!({ "op": "refused", "error": other.to_string() }),
                 };
                 host::post_view_message(view, &reply.to_string())
+            }
+            // What is typed and not written, kept for a dialog closed with its close button.
+            "draft" if view == TABLE_VIEW => {
+                let clean = message["clean"].as_bool().unwrap_or(false) || !message["header"].is_array();
+                self.table_draft =
+                    (!clean).then(|| json!({ "header": message["header"], "rows": message["rows"] }));
+                Ok(())
+            }
+            "discard" if view == TABLE_VIEW => {
+                self.table_draft = None;
+                Ok(())
             }
             // The button of the map that is turned off: Settings at the plugin's page.
             "settings" if view == MINDMAP_VIEW => host::open_settings(Some("general")),
@@ -2174,8 +2304,16 @@ impl Plugin for Gauge {
             "rename-step" => self.rename_step(&Self::place(ctx, arg)?),
             "rebuild-index" => self.rebuild(&Self::anywhere(ctx, arg)?),
             "colours" => host::reveal_view(COLOURS_VIEW).map(|()| None),
-            "edit-table" => self.edit_table(ctx, arg),
-            "open-data" => self.open_data(arg),
+            "edit-table" | "open-data" => {
+                let done = if id == "edit-table" { self.edit_table(ctx, arg) } else { self.open_data(arg) };
+                match done {
+                    Err(Error::Failed(why)) => {
+                        Self::not_opened(ctx, arg.filter(|_| id == "edit-table"), &why);
+                        Ok(None)
+                    }
+                    other => other,
+                }
+            }
             "mindmap" if !mind_map_on() => Ok(Some(mind_map_off().to_owned())),
             "mindmap" => host::reveal_view(MINDMAP_VIEW).map(|()| None),
             "preview" => {
@@ -2742,7 +2880,11 @@ impl TestResults for Gauge {
                 self.results.learn(config, run::catalog(gauge, &[]));
             }
         }
-        self.results.parse(config, chunk)
+        let events = self.results.parse(config, chunk);
+        if self.outcomes.learn(&events) {
+            host::refresh_view(SPECS_VIEW);
+        }
+        events
     }
 
     fn select_tests(&mut self, config: &str, tests: &[Vec<String>]) -> Option<Vec<String>> {
@@ -2935,6 +3077,7 @@ impl Views for Gauge {
             return Ok(View::new(Body::Message("Open a project to see its specifications.".to_owned())));
         };
         let tree = self.tree.clone();
+        let outcomes = self.outcomes.clone();
         let projects = self.projects_of(&project)?;
         if projects.is_empty() {
             return Ok(View::new(Body::Message(
@@ -3049,8 +3192,24 @@ impl Views for Gauge {
                 let name = paths::name(file);
                 let label = if spec.heading.is_empty() { name } else { spec.heading.as_str() };
                 let is_open = open(&key, false);
-                let mut item =
-                    TreeItem::new(&key, &crate::shown::shown(label)).icon(SPEC_ICON).detail(name).expandable(is_open);
+                // The file name is said only where the heading does not already say it
+                // ("Checkout  checkout.spec" was cut to "Checkout  checkou…" in a narrow
+                // window: the same word twice, and the end that tells files apart lost).
+                let ended = outcomes.of_file(&gauge.absolute(file));
+                let icon = match ended {
+                    Some((_, 1..)) => "test-failed",
+                    Some((1.., 0)) => "test-passed",
+                    _ => SPEC_ICON,
+                };
+                let said = match ended {
+                    Some((_, failed @ 1..)) => format!("{failed} failed"),
+                    _ if same_words(label, name) => String::new(),
+                    _ => name.to_owned(),
+                };
+                let mut item = TreeItem::new(&key, &crate::shown::shown(label)).icon(icon).expandable(is_open);
+                if !said.is_empty() {
+                    item = item.detail(&said);
+                }
                 if let Some(up) = &up {
                     item = item.parent(up);
                 }
@@ -3062,8 +3221,13 @@ impl Views for Gauge {
                 for scenario in &detail.scenarios {
                     let own = format!("scenario:{}:{}", gauge.absolute(file), scenario.line);
                     let tags = scenario.tags.join(", ");
+                    let icon = match outcomes.of(&gauge.absolute(file), scenario.line as u32) {
+                        Some(true) => "test-passed",
+                        Some(false) => "test-failed",
+                        None => "run",
+                    };
                     let mut item =
-                        TreeItem::new(&own, &crate::shown::shown(&scenario.heading)).icon("run").parent(&key);
+                        TreeItem::new(&own, &crate::shown::shown(&scenario.heading)).icon(icon).parent(&key);
                     if !tags.is_empty() {
                         item = item.detail(&tags);
                     }
@@ -3082,12 +3246,14 @@ impl Views for Gauge {
         }
         let mut view = View::new(Body::Tree(items));
         view.toolbar = vec![
-            Button::new("run-all", "Run All").icon("run"),
-            Button::new("run-parallel", "Run in Parallel").icon("run"),
-            Button::new("run-failed", "Rerun Failed").icon("rerun"),
-            Button::new("validate", "Validate").icon("check"),
+            // Each button its own picture, and words that say what it does. (Run All and
+            // Run in Parallel were the same triangle side by side.)
+            Button::new("run-all", "Run all specifications").icon("run"),
+            Button::new("run-parallel", "Run all specifications in parallel streams").icon("gutter-run-all"),
+            Button::new("run-failed", "Run again the scenarios that failed").icon("gutter-run-failed"),
+            Button::new("validate", "Validate: check the specifications without running them").icon("check"),
             Button::new("mindmap", "Mind Map").icon("icons/mindmap.svg"),
-            Button::new("refresh", "Refresh").icon("refresh"),
+            Button::new("refresh", "Read the project again").icon("refresh"),
         ];
         if !mind_map_on() {
             view.toolbar.retain(|button| button.id != "mindmap");
@@ -3107,7 +3273,12 @@ impl Views for Gauge {
             (true, _) => " — reading the project…".to_owned(),
             _ => String::new(),
         };
-        view.status = Some(format!("{specs} specifications, {scenarios} scenarios{reading}"));
+        let ended = match outcomes.count() {
+            (0, 0) => String::new(),
+            (passed, 0) => format!(" — last run: {passed} passed"),
+            (passed, failed) => format!(" — last run: {failed} failed, {passed} passed"),
+        };
+        view.status = Some(format!("{specs} specifications, {scenarios} scenarios{ended}{reading}"));
         Ok(view)
     }
 
@@ -3116,6 +3287,7 @@ impl Views for Gauge {
         {
             return match event {
                 ViewEvent::Message(text) => self.page_message(view, &text, ctx),
+                ViewEvent::Other { kind, .. } if view == TABLE_VIEW && kind == "closed" => self.table_closed(),
                 _ => Ok(()),
             };
         }
@@ -3262,7 +3434,7 @@ mod tests {
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].range.start.line, 7);
         assert_eq!(problems[0].code.as_deref(), Some(diagnostics::UNIMPLEMENTED));
-        assert_eq!(plugin.line_markers(&doc).len(), 1);
+        assert_eq!(plugin.line_markers(&doc).len(), 0, "a step of the project's own code has no marker");
         assert_eq!(plugin.gutter_actions(&doc).len(), 3);
         assert_eq!(plugin.highlights("gauge", SPEC).first().map(|t| t.range.clone()), Some(0..2));
     }
@@ -3333,8 +3505,9 @@ mod tests {
         };
         // Not in a table: said so, no dialog.
         host.open_editor(file, "gauge", text, &[(7, 2, 7, 2)]);
-        let refused = plugin.run_command("edit-table", &host.invocation(), None);
-        assert!(matches!(refused, Err(Error::Failed(why)) if why.contains("caret in a table")));
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        let told: Vec<String> = host.notifications().into_iter().map(|n| n.body).collect();
+        assert!(told.iter().any(|why| why.contains("caret in a table")), "{told:?}");
         assert!(host.revealed_views().is_empty());
         // The caret in a row of the table.
         host.open_editor(file, "gauge", text, &[(4, 3, 4, 3)]);
@@ -3369,6 +3542,108 @@ mod tests {
         assert_eq!(host.editor_text(), other);
     }
 
+    /// A click on "Edit big.csv" did nothing at all: the IDE shows nothing of a command's
+    /// error where the words above a step are clicked. Why the grid does not open is said,
+    /// with a button that opens the file as text.
+    #[test]
+    fn a_data_file_the_grid_cannot_show_says_why_and_offers_the_file() {
+        let (host, mut plugin) = project();
+        let rows: String = (0..=table::MOST_ROWS).map(|i| format!("u{i},w\n")).collect();
+        host.add_file("big.csv", &format!("name,words\n{rows}"));
+        host.add_file("multi.csv", "name,words\namy,\"two\nlines\"\n");
+        let text = "# Shop\n\n## Greets\n* Greet <table:big.csv>\n* Greet <table:multi.csv>\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        plugin.workspace = Workspace::default();
+        host.open_editor(file, "gauge", text, &[(3, 4, 3, 4)]);
+        for (line, data, why) in [(3, "big.csv", "2000"), (4, "multi.csv", "several lines")] {
+            let arg = json!({ "path": file, "line": line, "data": data }).to_string();
+            plugin.run_command("edit-table", &host.invocation(), Some(&arg)).unwrap();
+            let told = host.notifications_with_actions();
+            let last = told.last().unwrap_or_else(|| panic!("nothing was said of {data}"));
+            assert!(last.notification.body.contains(why), "{:?}", last.notification);
+            let buttons: Vec<(&str, &str)> =
+                last.actions.iter().map(|a| (a.label.as_str(), a.command.as_str())).collect();
+            assert_eq!(buttons, [(format!("Open {data}").as_str(), "open-data")]);
+            // The button opens the file in an editor.
+            plugin.run_command("open-data", &host.invocation(), last.actions[0].argument.as_deref()).unwrap();
+        }
+        assert!(host.revealed_views().is_empty());
+    }
+
+    /// The close button of the dialog closed it with what was typed, without a question
+    /// (Cancel asked). The dialog comes back with what was typed and asks.
+    #[test]
+    fn a_dialog_closed_with_unwritten_changes_comes_back_and_asks() {
+        let (host, mut plugin) = project();
+        let text = "# Shop\n\n|name|words|\n|-|-|\n|amy|Hello, amy|\n\n## Greets\n* Open \"home\" page\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        host.open_editor(file, "gauge", text, &[(4, 3, 4, 3)]);
+        let say = |plugin: &mut Gauge, message: Value| {
+            plugin.handle(TABLE_VIEW, ViewEvent::Message(message.to_string()), &host.invocation()).unwrap();
+        };
+        let closed = |plugin: &mut Gauge| {
+            let event = ViewEvent::Other { kind: "closed".into(), data: String::new() };
+            plugin.handle(TABLE_VIEW, event, &host.invocation()).unwrap();
+        };
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        assert_eq!(host.revealed_views().len(), 1);
+        // Closed with nothing typed: it stays closed.
+        closed(&mut plugin);
+        assert_eq!(host.revealed_views().len(), 1);
+        // Typed, then the close button.
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        let typed = json!({ "header": ["name", "words"], "rows": [["amy", "Hello"], ["bo", "Hi"]] });
+        say(&mut plugin, json!({ "op": "draft", "header": typed["header"], "rows": typed["rows"] }));
+        closed(&mut plugin);
+        assert_eq!(host.revealed_views().len(), 3, "the dialog is opened again");
+        let model = posted(&host, TABLE_VIEW);
+        assert_eq!(model["draft"], typed, "{model}");
+        assert_eq!(model["rows"], json!([["amy", "Hello, amy"]]), "what is in the file is still told");
+        // Discard: closed for good. (Cancel and Apply say so before they close.)
+        say(&mut plugin, json!({ "op": "discard" }));
+        closed(&mut plugin);
+        assert_eq!(host.revealed_views().len(), 3);
+        // What was typed and taken back is no change.
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        say(&mut plugin, json!({ "op": "draft", "header": typed["header"], "rows": typed["rows"] }));
+        say(&mut plugin, json!({ "op": "draft", "clean": true }));
+        closed(&mut plugin);
+        assert_eq!(host.revealed_views().len(), 4);
+    }
+
+    /// Apply on a CSV file a tab has open never leaves the table in that tab as an unsaved
+    /// edit (it did, and nothing said so: Gauge went on reading the old file). The file on
+    /// disk is written; where the tab holds unsaved changes, Apply says what to do.
+    /// (That a tab without changes shows the written file is checked in the real window.)
+    #[test]
+    fn apply_never_leaves_a_csv_file_unsaved_in_a_tab() {
+        let (host, mut plugin) = project();
+        let csv = "name,words\namy,Hello\n";
+        host.add_file("users.csv", csv);
+        let text = "# Shop\n\n## Greets\n* Greet <table:users.csv>\n";
+        let file = "/project/specs/shop.spec";
+        host.add_file("specs/shop.spec", text);
+        plugin.workspace = Workspace::default();
+        host.open_editor(file, "gauge", text, &[(3, 4, 3, 4)]);
+        plugin.run_command("edit-table", &host.invocation(), None).unwrap();
+        // (The mock's open editor counts as one with unsaved changes.)
+        host.open_editor("/project/users.csv", "csv", csv, &[(0, 0, 0, 0)]);
+        let message = json!({ "op": "apply", "header": ["name", "words"], "rows": [["amy", "Hello"], ["bo", "Hi"]] });
+        plugin.handle(TABLE_VIEW, ViewEvent::Message(message.to_string()), &host.invocation()).unwrap();
+        let reply = posted(&host, TABLE_VIEW);
+        assert_eq!(reply["op"], "refused", "{reply}");
+        assert!(reply["error"].as_str().unwrap().contains("save or close that tab"), "{reply}");
+        assert_eq!(host.editor_text(), csv, "nothing was put in the tab");
+        // The tab closed (or saved): Apply writes the file.
+        host.open_editor(file, "gauge", text, &[(3, 4, 3, 4)]);
+        plugin.handle(TABLE_VIEW, ViewEvent::Message(message.to_string()), &host.invocation()).unwrap();
+        assert_eq!(posted(&host, TABLE_VIEW)["op"], "applied");
+        let on_disk = host::project_of("/project/manifest.json").and_then(|p| p.read_file("users.csv").ok());
+        assert_eq!(on_disk.as_deref(), Some("name,words\namy,Hello\nbo,Hi\n"));
+    }
+
     /// A step that takes a CSV file (`<table:users.csv>`): the line above it says what the
     /// file is and opens it in the dialog Edit Table; Apply writes the file as Gauge reads
     /// it, with the project's delimiter. A file that is not there is offered to be made.
@@ -3382,9 +3657,10 @@ mod tests {
         host.add_file("specs/shop.spec", text);
         plugin.workspace = Workspace::default();
         let doc = document(file, text);
-        // Words to click for each file (the IDE draws them in one line above the first
-        // step, so each names its file), a button in the gutter of each step, and after
-        // the line what the file is.
+        // Words to click only where they stand above their own step: the first step of the
+        // scenario. (The IDE drew those of every step in one line above the first, in the
+        // order of the alphabet: which word was whose was a guess.) Every step has its
+        // button in the gutter of its line, and after the line what the file is.
         let words: Vec<(String, String)> = plugin
             .code_lenses(&doc)
             .into_iter()
@@ -3394,11 +3670,7 @@ mod tests {
         let word = |title: &str, command: &str| (title.to_owned(), command.to_owned());
         assert_eq!(
             words,
-            [
-                word("Edit users.csv", "edit-table"),
-                word("Create mail.txt", "open-data"),
-                word("Create new.csv", "edit-table")
-            ]
+            [word("Edit users.csv", "edit-table")]
         );
         let buttons: Vec<(u32, String, String, String)> = plugin
             .gutter_actions(&doc)
@@ -3429,8 +3701,9 @@ mod tests {
         assert_eq!(
             said(&host),
             [
-                "Dynamic parameter <file:mail.txt> could not be resolved: File /project/mail.txt doesn't exist",
-                "Dynamic parameter <table:new.csv> could not be resolved: File /project/new.csv doesn't exist",
+                // (The file as the project names it: the path on this machine filled two lines.)
+                "Dynamic parameter <file:mail.txt> could not be resolved: File mail.txt doesn't exist",
+                "Dynamic parameter <table:new.csv> could not be resolved: File new.csv doesn't exist",
             ]
         );
         let say = |plugin: &mut Gauge, message: Value| -> Value {
@@ -3447,6 +3720,19 @@ mod tests {
             notes(&host),
             [(3, "2 columns × 1 row".to_owned()), (4, "file not found".to_owned()), (5, "file not found".to_owned()),]
         );
+        // What is wrong is not grey like a remark.
+        let styles: Vec<String> = {
+            let all = host.decorations();
+            let set = all.get(&(DATA_NOTES.to_owned(), file.to_owned())).cloned().unwrap_or_default();
+            set.into_iter().map(|d| d.style).collect()
+        };
+        assert_eq!(styles, ["muted", "error", "error"]);
+        // Run is the first word above a heading: the IDE orders the words of a line by
+        // the alphabet, which put Debug first.
+        // (A mark sorts before a letter there; the order in the window is checked in it.)
+        let above: Vec<String> =
+            plugin.code_lenses(&doc).into_iter().filter(|l| l.range.start.line == 2).map(|l| l.title).collect();
+        assert_eq!(above, ["▶ Run", "Debug"]);
         // Alt+Enter on such a step: what its button does, by name.
         let offered = |plugin: &mut Gauge, line: u32| -> Vec<CodeAction> {
             let at = Range::new(Position::new(line, 4), Position::new(line, 4));
@@ -3488,7 +3774,7 @@ mod tests {
         assert!(!said(&host).iter().any(|m| m.contains("new.csv")), "{:?}", said(&host));
         assert_eq!(
             said(&host),
-            ["Dynamic parameter <file:mail.txt> could not be resolved: File /project/mail.txt doesn't exist"]
+            ["Dynamic parameter <file:mail.txt> could not be resolved: File mail.txt doesn't exist"]
         );
         // Create mail.txt from Alt+Enter: the file is made and opened, the error goes.
         let create = offered(&mut plugin, 4).remove(0);
@@ -4274,18 +4560,53 @@ mod tests {
         }
     }
 
+    /// The tree of the tool window showed nothing of a run: which specification failed was
+    /// read in another window. Each scenario and specification shows how it last ended, and
+    /// the buttons above the tree have each their own picture.
+    #[test]
+    fn the_tree_shows_how_the_last_run_ended() {
+        let (host, mut plugin) = project();
+        let tree = |plugin: &mut Gauge| -> (Vec<(String, String, String)>, String) {
+            let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+            let Body::Tree(items) = view.body else { panic!("a tree") };
+            let line = |i: TreeItem| (i.label, i.icon.unwrap_or_default(), i.detail.unwrap_or_default());
+            (items.into_iter().skip(1).map(line).collect(), view.status.unwrap_or_default())
+        };
+        let row = |label: &str, icon: &str, detail: &str| (label.to_owned(), icon.to_owned(), detail.to_owned());
+        let (before, status) = tree(&mut plugin);
+        assert_eq!(before, [row("Login", SPEC_ICON, ""), row("Good", "run", ""), row("Bad", "run", "")]);
+        assert_eq!(status, "1 specifications, 2 scenarios");
+        // A run, as Gauge prints it.
+        let log = "# Login\n  ## Good\n      * Open \"home\" page\n  ## Bad\n      * Missing step\n        \n        \
+                   Failed Step: Missing step\n        Specification: specs/login.spec:8\n        \
+                   Error Message: boom\n        Stacktrace: \n        boom\n\n\
+                   Specifications:\t1 executed\t0 passed\t1 failed\t0 skipped\n";
+        let config = run::config_id(run::RUN, "");
+        TestResults::parse(&mut plugin, &config, log);
+        let (after, status) = tree(&mut plugin);
+        assert_eq!(
+            after,
+            [row("Login", "test-failed", "1 failed"), row("Good", "test-passed", ""), row("Bad", "test-failed", "")]
+        );
+        assert_eq!(status, "1 specifications, 2 scenarios — last run: 1 failed, 1 passed");
+        // The buttons: no picture twice.
+        let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
+        let icons: BTreeSet<String> = view.toolbar.iter().filter_map(|b| b.icon.clone()).collect();
+        assert_eq!(icons.len(), view.toolbar.len(), "{:?}", view.toolbar);
+    }
+
     #[test]
     fn shows_the_specifications() {
         let (host, mut plugin) = project();
         let view = plugin.render(SPECS_VIEW, None, &host.invocation()).unwrap();
         let Body::Tree(items) = view.body else { panic!("a tree") };
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        // The folder, the specification (with its file name beside), its scenarios.
+        // The folder, the specification, its scenarios. The file name is not said again
+        // beside a heading that says the same ("Login  login.spec" was cut to
+        // "Login  login.sp…" in a narrow window).
         assert_eq!(labels, ["specs", "Login", "Good", "Bad"]);
-        assert_eq!(
-            (items[1].detail.as_deref(), items[1].parent.as_deref()),
-            (Some("login.spec"), Some("dir:/project/specs"))
-        );
+        assert_eq!((items[1].detail.as_deref(), items[1].parent.as_deref()), (None, Some("dir:/project/specs")));
+        assert!(same_words("Member discount", "member_discount.spec") && !same_words("Sign in", "login.spec"));
         assert_eq!(items[3].key, "scenario:/project/specs/login.spec:6");
         assert_eq!(view.status.as_deref(), Some("1 specifications, 2 scenarios"));
         plugin.handle(SPECS_VIEW, ViewEvent::Activate(items[3].key.clone()), &host.invocation()).unwrap();
@@ -4329,7 +4650,8 @@ mod tests {
         assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty(), "no source to go to");
         let markers = plugin.line_markers(&doc);
         assert_eq!(markers[0].tooltip, "Implemented in a library: Open the shop as <An>");
-        assert!(markers[0].target.is_none() && markers[1].target.is_some());
+        assert!(markers[0].target.is_none());
+        assert_eq!(markers.len(), 1, "the step of the project's own code has no marker");
         // A step of the library nobody uses yet is offered.
         let typed = "# Shop\n\n## Buying\n* Clos";
         let list = plugin.completion_list(&document("/project/specs/other.spec", typed), Position::new(3, 6), None);
@@ -4407,7 +4729,8 @@ mod tests {
         assert!(plugin.diagnostics(&doc).is_empty());
         let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
         assert!(hover.contains("`Open the shop as <user>`"), "the parameter as its author named it: {hover}");
-        assert!(hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+        assert!(hover.contains("From `shared-steps-1.0.0.jar`, method `SharedSteps.open`"), "{hover}");
+        assert!(hover.contains("(file:///project/target/gauge-openidea/1a2b3c4d-sources/com/acme/steps/SharedSteps.java#L6)"), "{hover}");
         let source = "/project/target/gauge-openidea/1a2b3c4d-sources/com/acme/steps/SharedSteps.java";
         let targets = plugin.definition(&doc, Position::new(3, 6));
         assert_eq!(targets.len(), 1);
@@ -4436,7 +4759,7 @@ mod tests {
         assert!(plugin.diagnostics(&doc).is_empty());
         let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
         assert!(
-            hover.contains("`Card.pay` — `closed-steps-2.0.jar`") && hover.contains("without its sources"),
+            hover.contains("From `closed-steps-2.0.jar`, method `Card.pay`") && hover.contains("without its sources"),
             "{hover}"
         );
         assert!(plugin.definition(&doc, Position::new(3, 6)).is_empty());
@@ -4476,7 +4799,8 @@ mod tests {
         let hover = plugin.hover(&doc, Position::new(3, 6)).unwrap().markdown;
         assert!(hover.contains("**Step of a library** `Open the shop as <user>`"), "{hover}");
         assert!(hover.contains("`shared-steps@1.2.0`"), "{hover}");
-        assert!(hover.contains("`node_modules/shared-steps/index.js:3`"), "{hover}");
+        let link = "[node_modules/shared-steps/index.js:3](file:///project/node_modules/shared-steps/index.js#L3)";
+        assert!(hover.contains(link), "{hover}");
         let targets = plugin.definition(&doc, Position::new(3, 6));
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].path, "/project/node_modules/shared-steps/index.js");
@@ -4495,7 +4819,7 @@ mod tests {
         let offer = list.items.iter().find(|i| i.label == "Close the shop").expect("the step of the package");
         assert_eq!(offer.detail.as_deref(), Some("Library"));
         // The project's own step is not one of a library.
-        assert!(plugin.hover(&doc, Position::new(4, 6)).unwrap().markdown.contains("**Step implementation**"));
+        assert!(plugin.hover(&doc, Position::new(4, 6)).unwrap().markdown.contains("Implemented "));
     }
 
     #[test]
@@ -4554,9 +4878,9 @@ mod tests {
                 "shop/web [] < dir:specs",
                 "account [] < dir:specs/shop/web",
                 "admin [] < dir:specs/shop/web",
-                "Login [login.spec] < dir:specs",
-                "Login [login.spec] < dir:specs/shop/web/account",
-                "Login [login.spec] < dir:specs/shop/web/admin",
+                "Login [] < dir:specs",
+                "Login [] < dir:specs/shop/web/account",
+                "Login [] < dir:specs/shop/web/admin",
             ]
         );
     }

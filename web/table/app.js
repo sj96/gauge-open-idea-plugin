@@ -275,6 +275,7 @@
       status.classList.toggle("wrong", say != null);
       status.classList.toggle("link", !state.refused && !!wrong?.cells.length);
     }
+    tellSoon();
     const apply = root.querySelector(".apply");
     if (apply) apply.disabled = wrong != null;
     const set = (css, off) => {
@@ -344,11 +345,35 @@
     }
   };
 
+  // What is in the grid and not in the file is told to the plugin as it is typed: the
+  // dialog's own close button closes at once, and the plugin then opens it again with
+  // these changes and the question (they were lost without a word).
+  let told = false;
+  let telling = 0;
+  const tell = () => {
+    clearTimeout(telling);
+    telling = 0;
+    if (!state.model || state.model.error) return;
+    if (dirty()) send({ op: "draft", header: state.header, rows: state.rows });
+    else if (told) send({ op: "draft", clean: true });
+    told = dirty();
+  };
+  const tellSoon = () => {
+    if (!telling) telling = setTimeout(tell, 150);
+  };
+  window.addEventListener("blur", tell);
+  document.addEventListener("visibilitychange", tell);
+
   const apply = () => {
     if (problem()) return mark();
     send({ op: "apply", header: state.header, rows: state.rows });
   };
-  const close = () => (api?.dialog?.close ? api.dialog.close() : window.close());
+  const close = () => {
+    // Closed on purpose: nothing to ask about afterwards.
+    clearTimeout(telling);
+    send({ op: "discard" });
+    return api?.dialog?.close ? api.dialog.close() : window.close();
+  };
   /** Cancel: what was typed is not thrown away without a question. */
   const cancel = () => {
     if (!dirty()) return close();
@@ -385,7 +410,7 @@
     if (!el) return;
     if (state.asking) {
       el.replaceChildren(
-        h("span", { class: "ask" }, "Discard the changes to this table?"),
+        h("span", { class: "ask" }, state.reopened ? "The dialog was closed with changes that are not written. Discard them?" : "Discard the changes to this table?"),
         h("span", { class: "fill" }),
         h(
           "button",
@@ -394,6 +419,7 @@
             class: "button keep",
             onclick: () => {
               state.asking = false;
+              state.reopened = false;
               foot();
               focus(state.at.row, state.at.column, false);
             },
@@ -439,7 +465,7 @@
         h("div", { class: "history" }, icon("icon-button undo", "undo", `Undo (${MOD}Z)`, undo), icon("icon-button redo", "redo", `Redo (${MOD}${MAC ? "⇧Z" : "Y"})`, redo)),
       ),
       // What Apply will do that the grid does not show: said before, not found out after.
-      model.notes?.length ? h("div", { class: "notes" }, model.notes.map((note) => h("div", { class: "note" }, h("span", { class: "note-icon", html: ICON.wrong }), note))) : null,
+      model.notes?.length ? h("div", { class: "notes" }, model.notes.map((note) => h("div", { class: "note" }, h("span", { class: "note-icon", html: ICON.wrong }), note))) : "",
       h(
         "div",
         { class: "sheet", onkeydown: keys, onpaste: paste },
@@ -510,9 +536,18 @@
     state.header = [...(model.header ?? [])];
     state.rows = (model.rows ?? []).map((line) => state.header.map((_, i) => line[i] ?? ""));
     state.first = picture();
-    Object.assign(state, { refused: null, undo: [], redo: [], typing: null, asking: false });
+    Object.assign(state, { refused: null, undo: [], redo: [], typing: null, asking: false, reopened: false });
+    // Opened again after its close button was pressed on unwritten changes.
+    if (model.draft) {
+      state.header = [...model.draft.header];
+      state.rows = model.draft.rows.map((line) => state.header.map((_, i) => line[i] ?? ""));
+      state.asking = true;
+      state.reopened = true;
+      told = true;
+    }
     render();
-    if (!model.error && state.header.length) focus(state.rows.length ? 0 : -1, 0);
+    if (state.asking) root.querySelector(".keep")?.focus();
+    else if (!model.error && state.header.length) focus(state.rows.length ? 0 : -1, 0);
   };
 
   document.addEventListener("keydown", (event) => {

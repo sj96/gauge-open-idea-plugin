@@ -184,18 +184,26 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
         }
         // A source outside the Gauge project is named from the root of the IDE's project.
         let shown = paths::relative(&gauge.ide_root, &definition.file).unwrap_or(&definition.file);
-        let place = format!("`{shown}:{}`", definition.line + 1);
+        // A link: one click opens the code (Ctrl+click on the step does the same, for
+        // those who know it).
+        let place = match location(ctx, definition) {
+            Some(to) => format!("[{shown}:{}]({})", definition.line + 1, file_link(&to.path, definition.line as usize)),
+            None => String::new(),
+        };
         if definition.library {
             out.push_str(&format!("**{}** `{}`\n\n", tr("Step of a library", "Step của thư viện"), definition.text));
             if definition.origin.is_empty() {
                 out.push_str(tr(
-                    "Gauge's runner has this step; it is not in the sources of this project (a dependency implements it).",
-                    "Runner của Gauge có step này; step không nằm trong mã nguồn của dự án (một dependency cài đặt nó).",
+                    "A library the project depends on implements this step; its code is not in this project.",
+                    "Một thư viện mà dự án phụ thuộc cài đặt step này; mã của nó không nằm trong dự án.",
                 ));
             } else {
+                let from = tr("From", "Từ");
                 match &definition.name {
-                    Some(name) => out.push_str(&format!("`{name}` — `{}`", definition.origin)),
-                    None => out.push_str(&format!("`{}`", definition.origin)),
+                    Some(name) => {
+                        out.push_str(&format!("{from} `{}`, {} `{name}`", definition.origin, tr("method", "hàm")))
+                    }
+                    None => out.push_str(&format!("{from} `{}`", definition.origin)),
                 }
                 if definition.file.is_empty() {
                     out.push_str(tr(
@@ -203,7 +211,7 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
                         "\n\nThư viện không kèm mã nguồn: không có file để mở.",
                     ));
                 } else {
-                    out.push_str(&format!("\n\n{place}"));
+                    out.push_str(&format!("\n\n{} {place}", tr("Open", "Mở")));
                 }
             }
         } else if definition.concept {
@@ -211,13 +219,17 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
             for inner in gauge.concept_steps(&value) {
                 out.push_str(&format!("* {inner}\n"));
             }
-            out.push_str(&format!("\n{place}"));
+            out.push_str(&format!("\n{} {place}", tr("Defined in", "Định nghĩa trong")));
         } else {
-            out.push_str(&format!("**{}** `{}`\n\n", tr("Step implementation", "Cài đặt step"), definition.text));
-            if let Some(name) = &definition.name {
-                out.push_str(&format!("`{name}` — "));
+            out.push_str(&format!("**Step** `{}`\n\n", definition.text));
+            match &definition.name {
+                Some(name) => out.push_str(&format!(
+                    "{} `{name}` {} {place}",
+                    tr("Implemented by the method", "Cài đặt bởi hàm"),
+                    tr("in", "trong")
+                )),
+                None => out.push_str(&format!("{} {place}", tr("Implemented in", "Cài đặt trong"))),
             }
-            out.push_str(&place);
         }
     }
     if definitions.is_empty() {
@@ -229,6 +241,19 @@ fn describe(ctx: &Ctx, step: &Step) -> String {
         });
     }
     out
+}
+
+/// The address of a line of a file, as a link of a hover (the IDE opens it in an editor).
+pub fn file_link(file: &str, line: usize) -> String {
+    let mut path = String::new();
+    for byte in file.replace('\\', "/").bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' | b':' => path.push(byte as char),
+            other => path.push_str(&format!("%{other:02X}")),
+        }
+    }
+    let slash = if path.starts_with('/') { "" } else { "/" };
+    format!("file://{slash}{path}#L{}", line + 1)
 }
 
 /// Rows, columns and lines of a data file a hover shows.
@@ -251,6 +276,9 @@ fn data_preview(ctx: &Ctx, table: bool, path: &str) -> String {
     let (Some(gauge), Some(host)) = (ctx.gauge, ctx.host.as_ref()) else { return String::new() };
     let (rel, text) = match gauge.read_data(host, path) {
         Ok(read) => read,
+        // A file that is not there is the problem of the step, said once by the problem
+        // (the popup had the same sentence twice, one above the other).
+        Err(why) if why.ends_with("doesn't exist.") => return String::new(),
         Err(why) => return format!("\n\n⚠ {why}"),
     };
     // As the specification names it from the project: not the path on this machine.
@@ -474,13 +502,17 @@ pub fn data_marks(ctx: &Ctx) -> Vec<DataMark> {
 
 /// What is written after the line of a step that takes a file: the file and its size, seen
 /// without the pointer and without opening it.
+pub fn not_found() -> &'static str {
+    tr("file not found", "không tìm thấy file")
+}
+
 pub fn data_notes(ctx: &Ctx) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     let marks = data_marks(ctx);
     for mark in &marks {
         let about = match &mark.about {
             Some(size) => size.clone(),
-            None => tr("file not found", "không tìm thấy file").to_owned(),
+            None => not_found().to_owned(),
         };
         // The name is in the step, just before: said again only to tell two files apart.
         let said = match marks.iter().filter(|m| m.line == mark.line).count() {
@@ -588,7 +620,12 @@ pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
             argument: Some(place_argument(&ctx.path, grid.start)),
         });
     }
-    for mark in data_marks(ctx) {
+    // The words of a data file are drawn only where they stand above their own step. Above
+    // the first step of a scenario the IDE put those of every step in one line, in the
+    // order of the alphabet ("Create members.csv  Edit uneven.csv  Edit users.csv  Open
+    // mail.txt"): which word belonged to which step was a guess. A step further down has
+    // its button in the gutter of its own line, and what the file is after the line.
+    for mark in data_marks(ctx).into_iter().filter(|mark| lens_stays(ctx, mark.line)) {
         let (verb, command) = match (mark.table, mark.about.is_some()) {
             (true, true) => (tr("Edit", "Sửa"), EDIT_TABLE),
             (false, true) => (tr("Open", "Mở"), OPEN_DATA),
@@ -615,7 +652,10 @@ pub fn lenses(ctx: &Ctx) -> Vec<CodeLens> {
     if ctx.kind == FileKind::Spec {
         let headings = ctx.doc.spec.heading.iter().chain(ctx.doc.spec.scenarios.iter().map(|s| &s.heading));
         for heading in headings {
-            lens(heading.line, tr("Run", "Chạy").to_owned(), RUN_AT);
+            // The IDE puts the words of a line in the order of the alphabet: "Debug" came
+            // before "Run", the less used before the one nearly every click is for. The
+            // mark of running puts Run first (a mark sorts before a letter).
+            lens(heading.line, format!("▶ {}", tr("Run", "Chạy")), RUN_AT);
             lens(heading.line, tr("Debug", "Gỡ lỗi").to_owned(), DEBUG_AT);
         }
     }
@@ -634,6 +674,13 @@ pub fn markers(ctx: &Ctx) -> Vec<LineMarker> {
     for step in ctx.doc.steps().into_iter().filter(|s| s.is_valid()) {
         let definitions = gauge.definitions(&step.value());
         let Some(first) = definitions.first() else { continue };
+        // A step of this project's own code has no marker: one on every line of a
+        // scenario said nothing (and stood beside the button of a data file). The marker
+        // is for what the line does not show: a step that is a concept, a step that
+        // comes from a library. (The hover of any step has the link to its code.)
+        if !first.library && !first.concept {
+            continue;
+        }
         let tooltip = if first.library {
             match (&first.name, first.origin.is_empty()) {
                 (Some(name), false) => {
@@ -752,8 +799,10 @@ mod tests {
             assert!(data.contains("2 rows × 2 columns") && data.contains(rows), "{data}");
             let table = hover(ctx, Position::new(4, 12)).unwrap().markdown;
             assert!(table.starts_with("**table**") && table.contains(rows), "{table}");
+            // A file that is not there: the problem of the step says so, once. (The popup
+            // had the sentence twice: in the problem and in the hover below it.)
             let missing = hover(ctx, Position::new(4, 34)).unwrap().markdown;
-            assert!(missing.contains("none.csv doesn't exist"), "{missing}");
+            assert!(!missing.contains("doesn't exist"), "{missing}");
         });
     }
 
@@ -763,7 +812,12 @@ mod tests {
             let concept = hover(ctx, Position::new(8, 3)).unwrap();
             assert!(concept.markdown.contains("**Concept** `Greet <who>`"), "{}", concept.markdown);
             assert!(concept.markdown.contains("* Open <who> page"));
-            assert!(hover(ctx, Position::new(7, 3)).unwrap().markdown.contains("`open`"));
+            // The step, what implements it, and a link that opens the code: the name of
+            // the method stood there bare ("open — src/A.java:3"), with nothing to click.
+            let step = hover(ctx, Position::new(7, 3)).unwrap().markdown;
+            assert!(step.contains("Implemented by the method `open` in [src/A.java:"), "{step}");
+            assert!(step.contains("](file:///project/src/A.java#L"), "{step}");
+            assert!(concept.markdown.contains("Defined in [specs/c.cpt:"), "{}", concept.markdown);
             let same = occurrences(ctx, Position::new(7, 3));
             assert_eq!(same.iter().map(|h| h.range.start.line).collect::<Vec<_>>(), [7, 10]);
             let params = occurrences(ctx, Position::new(8, 10));
@@ -787,7 +841,9 @@ mod tests {
             assert_eq!(buttons("run"), [0, 6]);
             // The tables: the button to edit them as a grid.
             assert_eq!((buttons("db-table"), buttons("file-text")), (vec![2], vec![9]));
-            assert_eq!(markers(ctx).iter().map(|m| m.line).collect::<Vec<_>>(), [7, 8, 10]);
+            // A marker only where the line does not tell: the step that is a concept. One
+            // on every step of the project's own code said nothing.
+            assert_eq!(markers(ctx).iter().map(|m| m.line).collect::<Vec<_>>(), [8]);
             assert_eq!(symbols(ctx).len(), 2);
         });
         with("specs/c.cpt", CPT, |ctx| {

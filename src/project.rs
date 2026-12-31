@@ -1840,12 +1840,12 @@ impl GaugeProject {
     pub fn read_data(&self, project: &Project, path: &str) -> Result<(String, String), String> {
         let rel = self.data_path(path).ok_or_else(|| format!("{path} is outside the project."))?;
         let host_path = self.host_path(&rel);
-        let stat = project.stat(&host_path).map_err(|_| format!("File {} doesn't exist.", self.absolute(&rel)))?;
+        let stat = project.stat(&host_path).map_err(|_| format!("File {rel} doesn't exist."))?;
         if stat.size > MAX_FILE_BYTES {
-            return Err(format!("File {} is too large to show.", self.absolute(&rel)));
+            return Err(format!("File {rel} is too large to show."));
         }
         let text =
-            project.read_file(&host_path).map_err(|_| format!("File {} cannot be read.", self.absolute(&rel)))?;
+            project.read_file(&host_path).map_err(|_| format!("File {rel} cannot be read."))?;
         Ok((rel, text))
     }
 
@@ -1855,7 +1855,7 @@ impl GaugeProject {
         let stat = match project.stat(&host_path) {
             Ok(stat) => stat,
             Err(openidea_plugin::Error::NotFound(_)) => {
-                return Resolved::Missing(format!("File {} doesn't exist.", self.absolute(&rel)));
+                return Resolved::Missing(format!("File {rel} doesn't exist."));
             }
             Err(_) => return Resolved::Unknown,
         };
@@ -1890,7 +1890,7 @@ impl GaugeProject {
         let Some(rel) = self.data_path(path) else { return Resolved::Unknown };
         match project.exists(&self.host_path(&rel)) {
             Ok(true) => Resolved::Known(()),
-            Ok(false) => Resolved::Missing(format!("File {} doesn't exist.", self.absolute(&rel))),
+            Ok(false) => Resolved::Missing(format!("File {rel} doesn't exist.")),
             Err(_) => Resolved::Unknown,
         }
     }
@@ -3212,7 +3212,7 @@ mod tests {
         assert_eq!(files.csv_headers("/project/data/users.csv"), files.csv_headers("data/users.csv"));
         assert_eq!(files.csv_headers("/users.csv"), Resolved::Unknown);
         assert_eq!(files.file("data/notes.txt"), Resolved::Known(()));
-        assert_eq!(files.file("data/none.txt"), Resolved::Missing("File /project/data/none.txt doesn't exist.".into()));
+        assert_eq!(files.file("data/none.txt"), Resolved::Missing("File data/none.txt doesn't exist.".into()));
         assert!(matches!(files.csv_headers("none.csv"), Resolved::Missing(_)));
         assert_eq!(files.file("../outside.txt"), Resolved::Unknown);
     }

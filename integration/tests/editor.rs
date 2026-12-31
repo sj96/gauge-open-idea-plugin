@@ -164,7 +164,7 @@ async fn run_buttons_lenses_and_quick_fixes() {
 
     let lenses = serde_json::to_value(ide.plugins.language_code_lenses(&doc)).unwrap();
     let titles: Vec<&str> = lenses.as_array().unwrap().iter().map(|l| l[1]["title"].as_str().unwrap()).collect();
-    assert_eq!(titles.iter().filter(|t| **t == "Run").count(), 4, "{titles:?}");
+    assert_eq!(titles.iter().filter(|t| **t == "▶ Run").count(), 4, "{titles:?}");
     assert_eq!(titles.iter().filter(|t| **t == "Debug").count(), 4, "{titles:?}");
 
     let at = Range::new(Pos::new(34, 5), Pos::new(34, 5));

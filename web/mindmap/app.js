@@ -462,8 +462,14 @@
     if (svg && !paintFrame && stale()) paintFrame = requestAnimationFrame(() => paint());
   };
 
-  /** The smallest scale the map is shown at by itself: below it the names cannot be read. */
+  /** The scale a map too large for the view opens at: the names are easy to read. */
   const READABLE = 0.85;
+  /**
+   * The smallest scale a map is shrunk to by itself to be seen whole when it opens. A map of
+   * a few specifications in a low window opened cut off at the top and the bottom, with a
+   * note to press Fit: down to this scale it is shown whole (the names can still be read).
+   */
+  const WHOLE = 0.7;
 
   /**
    * Places the map in the view. By itself the map stays readable: one too large for the
@@ -476,7 +482,7 @@
     if (!width || !height) return;
     const pad = 16;
     const all = Math.min(1, (width - pad * 2) / (b.x1 - b.x0), (height - pad * 2) / (b.y1 - b.y0));
-    const k = Math.max(whole ? 0.05 : READABLE, all);
+    const k = whole ? Math.max(0.05, all) : all >= WHOLE ? all : READABLE;
     const rootNode = current.nodes.find((n) => n.kind === "root");
     const wide = (b.x1 - b.x0) * k > width - pad * 2;
     const tall = (b.y1 - b.y0) * k > height - pad * 2;
@@ -1050,13 +1056,14 @@
       { class: "bar" },
       search,
       counts,
-      h("button", { class: `btn${state.showTags ? " on" : ""}`, title: t("Show the tags on the nodes"), onclick: () => ((state.showTags = !state.showTags), render()) }, "#"),
+      // Words on the buttons: "#" and "⟳" had to be pointed at to be understood.
+      h("button", { class: `btn tags-toggle${state.showTags ? " on" : ""}`, "aria-pressed": String(!!state.showTags), title: t("Show the tags on the nodes"), onclick: () => ((state.showTags = !state.showTags), render()) }, t("Tags")),
       h("button", { class: "btn", onclick: () => setFolded(false) }, t("Expand all")),
       h("button", { class: "btn", onclick: () => setFolded(true) }, t("Collapse all")),
       h("button", { class: "btn", title: t("Zoom out"), onclick: () => zoom(1 / 1.25) }, "−"),
       h("button", { class: "btn", title: t("Zoom in"), onclick: () => zoom(1.25) }, "+"),
       h("button", { class: "btn", title: t("Fit the map to the view"), onclick: () => fit(true) }, t("Fit")),
-      h("button", { class: "btn", title: t("Reload"), onclick: load }, "⟳"),
+      h("button", { class: "btn reload", title: t("Read the specifications again"), onclick: load }, t("Reload")),
       // The map as an image, for a document, a slide or a chat: the whole map as shown now.
       h(
         "span",
@@ -1129,7 +1136,7 @@
       { class: "stage", "data-look": state.look },
       svg,
       h("div", { class: "empty" }),
-      h("div", { class: "clipnote" }, t("Part of the map is outside the view: drag to move, or press Fit.")),
+      h("div", { class: "clipnote" }, t("The map is larger than this window: drag to move, or press Fit to see all of it.")),
       exportNote,
     );
     detail = h("div", { class: "detail" });
