@@ -63,7 +63,7 @@ async fn steps_of_a_maven_dependency_are_known_from_gauges_runner() {
     let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
     println!("hover: {hover}");
     assert!(hover.contains("`Open the shop as <user>`"), "{hover}");
-    assert!(hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+    assert!(hover.contains("From `shared-steps-1.0.0.jar`, method `SharedSteps.open`"), "{hover}");
     // Maven unpacked the sources of that jar: the step opens its implementation.
     let targets = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
     assert_eq!(targets.len(), 1, "{targets:?}");
@@ -177,7 +177,7 @@ async fn a_gradle_project_gets_the_same_from_gradle() {
     assert_eq!(unimplemented(&ide, SPEC), Vec::<u32>::new());
     assert_eq!(unimplemented(&ide, WISHLIST), [4]);
     let hover = ide.plugins.provide_hover(&ide.doc(SPEC), Pos::new(3, 6)).into_iter().map(|h| h.markdown).collect::<String>();
-    assert!(hover.contains("`Open the shop as <user>`") && hover.contains("`SharedSteps.open` — `shared-steps-1.0.0.jar`"), "{hover}");
+    assert!(hover.contains("`Open the shop as <user>`") && hover.contains("From `shared-steps-1.0.0.jar`, method `SharedSteps.open`"), "{hover}");
     // Gradle unpacked the sources of that jar: the step opens its implementation.
     let targets = ide.plugins.provide_definition(&ide.doc(SPEC), Pos::new(3, 6));
     assert_eq!(targets.len(), 1, "{targets:?}");

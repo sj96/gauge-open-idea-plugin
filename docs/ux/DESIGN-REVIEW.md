@@ -144,3 +144,27 @@ Plugin làm tốt phần "đọc": màu cú pháp, bản preview, hộp Edit Tab
 13. Gom các cấu hình chạy tự sinh vào một nhóm riêng.
 14. Thông báo Maven có nút hành động; có dấu "đang đọc thư viện" khi chờ.
 15. Lề trái chỉ đánh dấu step chưa cài đặt hoặc step của thư viện.
+
+## Trạng thái sau khi sửa (0.9.3)
+
+Mọi mục dưới đây đã thử trong cửa sổ OpenIDEA thật (`node integration/desktop/run.js`, ảnh trong `docs/desktop-ide/`), trừ chỗ ghi khác.
+
+| # | Việc | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 1 | Bỏ chữ `null` trong Edit Table | Đã sửa | D26 |
+| 2 | Bấm Edit trên file không mở được phải có thông báo | Đã sửa: thông báo nói file có bao nhiêu hàng, kèm nút **Open <file>** | D31 |
+| 3 | ✕ của Edit Table hỏi lại | Đã sửa theo cách IDE cho phép: IDE đóng ngay nên hộp thoại mở lại với nội dung đã gõ rồi hỏi | D26 |
+| 4 | Màu trong Syntax Colours áp ngay cho file đang mở | **Không làm được.** IDE chỉ hỏi plugin màu của file khi nội dung file đổi và không có cách yêu cầu hỏi lại. Đã thử trong cửa sổ thật: màu vẫn chỉ hiện từ lần gõ kế tiếp. Hộp thoại giờ nói rõ điều đó và có nút **Done** | D25 |
+| 5 | Thanh công cụ cửa sổ Gauge | Đã sửa: mỗi nút một hình riêng, tooltip nói việc nó làm. Không gộp thành menu (thanh của IDE không có nút menu cho plugin) | D5 |
+| 6 | Hành động của data file theo từng step | Đã sửa: chữ chỉ đứng trên chính step của nó; step khác dùng nút ở lề + ghi chú + hover (IDE dồn mọi chữ lên step đầu tiên, plugin không đặt lại được) | D27 |
+| 7 | `Run` trước `Debug` | Đã sửa (`▶ Run  Debug`) | D3, D27 |
+| 8 | Preview: nhãn, ô chọn, nút chạy có chữ | Đã sửa. Phần điều khiển vẫn cao như cũ | trang trong trình duyệt (`docs/evidence/`), chưa chụp lại riêng trong cửa sổ IDE |
+| 9 | Từ ngữ | Đã sửa: "Read steps from libraries", đường dẫn tương đối. Chữ `Keyword` còn lại một chỗ, trong ngoặc, để chỉ đúng tên màu trong scheme của IDE | D25, D27 |
+| 10 | Mind map tự vừa khung; nút có chữ | Đã sửa | trang trong trình duyệt (`docs/evidence/M1-3-mo-tron.png`) |
+| 11 | Popup không lặp câu; hover có liên kết | Đã sửa | D3, D27 |
+| 12 | Cây Gauge hiện kết quả chạy | Đã sửa | D6 |
+| 13 | Gom các cấu hình chạy tự sinh | **Không làm được**: IDE không có nhóm cho cấu hình chạy của plugin; cấu hình theo file là thứ đặt tên cho tab Run | — |
+| 14 | Thông báo Maven có nút; dấu "đang đọc thư viện" | Đã sửa: nút **Try again**; việc đọc hiện trong thanh tiến trình của IDE | unit test; chưa dựng lại lỗi Maven trong cửa sổ thật cho riêng nút này |
+| 15 | Lề trái chỉ đánh dấu step của thư viện/concept | Đã sửa | D3, D27 |
+
+Còn nguyên như lúc đánh giá: chưa thử với người dùng thật; chưa xem giao diện tối, Windows và lần mở đầu tiên.

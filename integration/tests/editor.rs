@@ -79,7 +79,9 @@ async fn hover_definition_markers_and_links() {
     let doc = ide.doc(SPEC);
     let hover = ide.plugins.provide_hover(&doc, Pos::new(12, 10));
     assert!(hover[0].markdown.starts_with("**Concept** `Thanh toán giỏ hàng trị giá <total>"), "{}", hover[0].markdown);
-    assert!(hover[0].markdown.contains("`specs/concepts/shop.cpt:1`"));
+    // Where it is defined is a link that opens the file at that line (it was text in code letters).
+    assert!(hover[0].markdown.contains("Defined in [specs/concepts/shop.cpt:1](file://"), "{}", hover[0].markdown);
+    assert!(hover[0].markdown.contains("specs/concepts/shop.cpt#L1)"), "{}", hover[0].markdown);
     // A data file: its content, named by its path in the project.
     let file = ide.plugins.provide_hover(&doc, Pos::new(3, 10));
     assert!(file[0].markdown.contains("data/customers.csv"), "{}", file[0].markdown);
@@ -95,7 +97,9 @@ async fn hover_definition_markers_and_links() {
 
     let markers = ide.plugins.provide_line_markers(&doc);
     let on = |line: u32| markers.iter().find(|(_, m)| m.line == line).map(|(_, m)| m.icon.clone().unwrap_or_default());
-    assert_eq!(on(5).as_deref(), Some("implemented"));
+    // A step this project implements has no marker (one on every line said nothing); a
+    // concept keeps its own.
+    assert_eq!(on(5), None, "a step of the project's own code has no marker");
     assert_eq!(on(6).as_deref(), Some("navigate"));
     assert_eq!(on(34), None, "a step without implementation has no marker");
 
