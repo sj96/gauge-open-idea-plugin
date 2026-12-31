@@ -352,7 +352,7 @@
   "pictures": [
    {
     "file": "68-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 418, 379, 257; of which the IDE took 402, 278, 198 to hand the change over and the plugin 10, 79, 53 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 218, 230, 310; of which the IDE took 192, 171, 289 to hand the change over and the plugin 18, 44, 12 to show it"
    }
   ]
  },
@@ -582,18 +582,39 @@
   ]
  },
  {
+  "title": "D30 A dependency added to the build: its steps are there without a restart",
+  "pictures": [
+   {
+    "file": "114-deps-before.png",
+    "did": "Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet."
+   },
+   {
+    "file": "115-deps-added.png",
+    "did": "Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else."
+   },
+   {
+    "file": "116-deps-reload.png",
+    "did": "Run **Reload All Maven Projects** (Find Action)."
+   },
+   {
+    "file": "117-deps-removed.png",
+    "did": "Take the library out of the parent `pom.xml` again and save."
+   }
+  ]
+ },
+ {
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "114-zoom-100.png",
+    "file": "118-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "115-zoom-110.png",
+    "file": "119-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "116-zoom-changed.png",
+    "file": "120-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -602,27 +623,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "117-huge-project.png",
+    "file": "121-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "118-huge-project-folder.png",
+    "file": "122-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "119-huge-project-spec.png",
+    "file": "123-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "120-huge-project-file.png",
+    "file": "124-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "121-huge-project-map.png",
+    "file": "125-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "122-huge-project-again.png",
+    "file": "126-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -631,27 +652,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "123-mid-project.png",
+    "file": "127-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "124-mid-project-folder.png",
+    "file": "128-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "125-mid-project-spec.png",
+    "file": "129-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "126-mid-project-file.png",
+    "file": "130-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "127-mid-project-map.png",
+    "file": "131-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "128-mid-project-again.png",
+    "file": "132-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
