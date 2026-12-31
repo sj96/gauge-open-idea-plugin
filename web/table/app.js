@@ -428,6 +428,7 @@
         ),
         h("button", { type: "button", class: "button discard danger", onclick: close }, "Discard"),
       );
+      mark();
       return;
     }
     el.replaceChildren(

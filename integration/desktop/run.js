@@ -937,7 +937,7 @@ async function tableEdit(s) {
   const opened = await inDialog(async () => {
     await s.wait("thead input", null, 20000);
     await sleep(600);
-    return grid();
+    return { ...(await grid()), words: await s.run("return document.getElementById('root').innerText;") };
   }).catch((error) => ({ error: String(error) }));
   await step(
     s,
@@ -949,6 +949,7 @@ async function tableEdit(s) {
     ],
     "table-edit-dialog",
   );
+  await step(s, "read every word of the dialog", [["no stray word: the dialog had the text `null` above the grid", !/\bnull\b|undefined/.test(opened.words ?? "null"), JSON.stringify((opened.words ?? "").slice(0, 160))]]);
   // A cell changed, a row added with Tab from the last cell, a column added.
   const edited = await inDialog(async () => {
     const type = async (row, column, text) => {
@@ -1066,6 +1067,49 @@ async function tableEdit(s) {
     "press **Discard**",
     [["the dialog closes and the file is not changed", (await count(s, "iframe[src*='web/table']")) === 0 && JSON.stringify(kept) === JSON.stringify(written), JSON.stringify(kept.slice(0, 8))]],
     "table-edit-discard",
+  );
+  // The close button of the dialog's title bar: it closed with what was typed, without a
+  // question. The dialog comes back with what was typed, and asks.
+  const once = await lens();
+  if (once) await s.clickAt(once.at[0], once.at[1]);
+  await s.wait("iframe[src*='web/table']", null, 15000).catch(() => {});
+  await inDialog(async () => {
+    await s.wait("thead input", null, 20000);
+    await sleep(800);
+    await s.click('input[data-row="0"][data-column="0"]');
+    await s.run(`const e = document.querySelector('input[data-row="0"][data-column="0"]'); e.select();`);
+    await s.keys("anna");
+    await sleep(700);
+  }).catch(() => {});
+  // (The round × at the right of the title bar, just above the page of the dialog.)
+  const cross = await s.run("const f = [...document.querySelectorAll('iframe')].find((f) => f.src.includes('web/table') && f.getBoundingClientRect().width > 0); if (!f) return null; const r = f.getBoundingClientRect(); const b = [...document.querySelectorAll('button')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && q.bottom <= r.top + 4 && q.top >= r.top - 60 && q.left >= r.right - 60 && q.right <= r.right + 10; }).pop(); if (!b) return null; const q = b.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)];");
+  if (cross) await s.clickAt(cross[0], cross[1]);
+  await sleep(2500);
+  const back = await inDialog(async () => {
+    await s.wait("thead input", null, 10000);
+    await sleep(400);
+    return grid();
+  }).catch((error) => ({ error: String(error) }));
+  await step(
+    s,
+    "click **Edit Table** again, type `anna` over `amy`, then press the **✕** of the dialog's title bar",
+    [
+      ["the dialog is there again with what was typed, not closed with the change lost", (back.rows ?? [])[0]?.[0] === "anna", JSON.stringify(back)],
+      ["it asks whether to discard the changes, with *Keep editing* and *Discard*", /closed with changes that are not written/.test(back.ask ?? ""), JSON.stringify(back.ask)],
+    ],
+    "table-edit-cross",
+  );
+  await inDialog(async () => s.click(".keep")).catch(() => {});
+  await sleep(300);
+  await inDialog(async () => s.click(".apply")).catch(() => {});
+  await until("the dialog closed", async () => (await count(s, "iframe[src*='web/table']")) === 0, 8000).catch(() => {});
+  await sleep(800);
+  const saved = await lines();
+  await step(
+    s,
+    "press **Keep editing**, then **Apply**",
+    [["the change is written to the file and the dialog stays closed", saved.some((l) => /\|anna/.test(l)) && (await count(s, "iframe[src*='web/table']")) === 0, JSON.stringify(saved.slice(2, 7))]],
+    "table-edit-cross-applied",
   );
   return s;
 }

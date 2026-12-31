@@ -1941,7 +1941,8 @@ impl Gauge {
                         self.preview_model(view == PANEL_VIEW, ctx)?
                     }
                     COLOURS_VIEW => colours_model(),
-                    TABLE_VIEW => self.table_model(),
+                    // (With what was typed, for a dialog that is opened again after its close button.)
+                    TABLE_VIEW => self.table_reply(),
                     // Turned off in the settings: the map is not made, and the page says so.
                     _ if !mind_map_on() => {
                         json!({ "error": mind_map_off(), "settings": tr("Open Settings…", "Mở Settings…") })
@@ -3616,6 +3617,9 @@ mod tests {
         let model = posted(&host, TABLE_VIEW);
         assert_eq!(model["draft"], typed, "{model}");
         assert_eq!(model["rows"], json!([["amy", "Hello, amy"]]), "what is in the file is still told");
+        // The page of a dialog that is opened asks for its table itself: the same answer.
+        say(&mut plugin, json!({ "op": "load" }));
+        assert_eq!(posted(&host, TABLE_VIEW)["draft"], typed);
         // Discard: closed for good. (Cancel and Apply say so before they close.)
         say(&mut plugin, json!({ "op": "discard" }));
         closed(&mut plugin);
