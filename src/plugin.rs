@@ -510,7 +510,13 @@ impl Gauge {
             && !self.commanded
             && self.told.insert((root.clone(), build.clone()))
         {
-            host::notify(NotificationLevel::Warning, "Gauge", &Self::build_advice(build));
+            // With a button for the next thing to do: the text alone ended in the name of
+            // a command to look for.
+            let again = openidea_plugin::NotificationAction::new(tr("Try again", "Thử lại"), "reload-steps");
+            let advice = Self::build_advice(build);
+            if host::notify_with_actions(NotificationLevel::Warning, "Gauge", &advice, &[again]).is_err() {
+                host::notify(NotificationLevel::Warning, "Gauge", &advice);
+            }
         }
         let changed = match outcome {
             Outcome::Answered(answer, classpath) => {
@@ -574,8 +580,8 @@ impl Gauge {
                 "{} `{tool} test-compile` {}",
                 tr("Check that", "Hãy kiểm tra"),
                 tr(
-                    "works in a terminal in the project, then run “Gauge: Reload Steps from the Runner”.",
-                    "chạy được trong terminal ở dự án, rồi chạy lệnh “Gauge: Reload Steps from the Runner”.",
+                    "works in a terminal in the project, then run “Gauge: Reload Steps from Libraries”.",
+                    "chạy được trong terminal ở dự án, rồi chạy lệnh “Gauge: Reload Steps from Libraries”.",
                 ),
             )
         };
@@ -2337,14 +2343,14 @@ impl Plugin for Gauge {
                 let root = self.workspace.locate(&path).map(|l| l.gauge.root()).ok_or_else(not_gauge)?;
                 if self.offline || !host::setting_bool("askRunner").unwrap_or(true) {
                     return Err(failed(
-                        "Asking Gauge's runner is turned off (Settings › Plugins › Gauge › General › Ask the runner for its steps).",
-                        "Việc hỏi runner của Gauge đang tắt (Settings › Plugins › Gauge › General › Ask the runner for its steps).",
+                        "Reading steps from libraries is turned off (Settings › Plugins › Gauge › General › Read steps from libraries).",
+                        "Việc đọc step từ thư viện đang tắt (Settings › Plugins › Gauge › General › Read steps from libraries).",
                     ));
                 }
                 self.ask_again.insert(root.clone());
                 self.asked.remove(&root);
                 let task =
-                    host::begin_task(tr("Asking Gauge's runner for its steps", "Đang hỏi runner của Gauge"), true);
+                    host::begin_task(tr("Gauge: reading the steps of libraries", "Gauge: đang đọc step của thư viện"), true);
                 let end = Instant::now() + Duration::from_secs(360);
                 let mut rounds = 0;
                 self.commanded = true;
@@ -2602,7 +2608,16 @@ impl Gauge {
             if !matches!(editor.language.as_str(), "gauge" | "gauge-concept") {
                 continue;
             }
-            if let Some(text) = projects.iter().find_map(|project| project.read_file(&editor.path).ok()) {
+            // The text as the editor has it (unsaved lines too): the colours of the file
+            // on disk stood a line off in a file that was being edited.
+            let path = paths::normalize(&editor.path);
+            let text = projects.iter().find_map(|project| {
+                let root = paths::normalize(&project.root().ok()?);
+                let rel = paths::relative(&root, &path)?;
+                project.document(rel).ok().map(|d| d.text).or_else(|| project.read_file(rel).ok())
+            });
+            let text = text.or_else(|| projects.iter().find_map(|project| project.read_file(&editor.path).ok()));
+            if let Some(text) = text {
                 self.paint_own_colours(&editor.path, &editor.language, &text);
             }
         }
@@ -4161,6 +4176,14 @@ mod tests {
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].contains("could not be prepared") && told[0].contains("process:mvn"), "{told:?}");
         assert!(!told[0].contains("daemon"), "{told:?}");
+        // With a button for what to do next (the text ended in the name of a command).
+        let buttons: Vec<(String, String)> = host
+            .notifications_with_actions()
+            .into_iter()
+            .flat_map(|n| n.actions)
+            .map(|a| (a.label, a.command))
+            .collect();
+        assert_eq!(buttons, [("Try again".to_owned(), "reload-steps".to_owned())]);
     }
 
     /// Reported: a dependency added to the build brought no step. Only the build file of

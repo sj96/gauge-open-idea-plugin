@@ -108,6 +108,11 @@ id = "general"
 title = "General"
 schema = "settings/general.json"
 
+# The colours are a dialog of their own: who looks for them looks here first.
+[[contributes.settings.pages.actions]]
+title = "Syntax Colours…"
+command = "colours"
+
 [[contributes.settings.pages]]
 id = "run"
 title = "Run Defaults"
@@ -296,7 +301,7 @@ category = "Gauge"
 
 [[contributes.commands]]
 id = "reload-steps"
-title = "Gauge: Reload Steps from the Runner"
+title = "Gauge: Reload Steps from Libraries"
 category = "Gauge"
 
 # --- Editing -----------------------------------------------------------------------------

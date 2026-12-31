@@ -423,7 +423,7 @@
       { class: "command" },
       h("span", { class: "prompt" }, "$"),
       h("code", { class: "line", title: "What this configuration executes. A run of a file or a scenario adds its path." }, model.command),
-      whole ? null : h("span", { class: "target" }, "+ what you run"),
+      whole ? null : h("span", { class: "target", title: "A run started from a file, a folder or a scenario adds its path here." }, "+ the file or scenario you run"),
       h("span", { class: "status", id: "status" }),
       h("button", { type: "button", class: "btn small", dataset: { act: "copy" }, onclick: copy }, state.copied ? "Copied" : "Copy"),
     );

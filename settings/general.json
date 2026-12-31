@@ -16,22 +16,24 @@
     },
     "askRunner": {
       "type": "boolean",
-      "title": "Ask the runner for its steps",
+      "title": "Read steps from libraries",
       "group": "General",
       "default": true,
-      "description": "Finds steps implemented in libraries the project depends on. A Maven or Gradle project of the Java runner is compiled first."
+      "description": "Finds the steps written in libraries the project depends on (Maven or Gradle dependencies, npm packages, …), so they are not marked as not implemented. A Maven or Gradle project is compiled first."
     },
     "codeLens": {
       "type": "boolean",
       "title": "Show Run, Debug and Find usages above scenarios and concepts",
       "group": "Editor",
-      "default": true
+      "default": true,
+      "description": "The words to click above a heading. Off: run from the gutter or the editor's menu."
     },
     "formatSkipEmptyLines": {
       "type": "boolean",
       "title": "Format without inserting empty lines",
       "group": "Editor",
-      "default": false
+      "default": false,
+      "description": "Reformat Code lines up tables and spacing only. Off: it also puts an empty line around headings and tables, as gauge format does."
     }
   }
 }

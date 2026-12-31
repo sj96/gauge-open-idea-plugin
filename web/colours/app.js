@@ -90,7 +90,9 @@
           { class: `part${part.id === chosen.id ? " on" : ""}`, role: "option", "data-part": part.id, "aria-selected": String(part.id === chosen.id), onclick: () => ((state.part = part.id), render()) },
           h("span", { class: "dot", style: `background:${colourOf(part)}` }),
           h("span", { class: "name" }, part.title),
-          h("span", { class: `from${own != null ? " own" : ""}` }, own != null ? own : part.inherits),
+          // (The name the IDE's scheme has for it, "Keyword" or "Punctuation", is a word of
+          // programmers: it is said once, at the chosen element, as where the colour comes from.)
+          h("span", { class: `from${own != null ? " own" : ""}` }, own != null ? own : "IDE colour"),
         );
       }),
     );
@@ -137,7 +139,7 @@
             checked: inherited,
             onchange: (e) => (give(chosen, e.target.checked ? null : chosen.ide[state.scheme]), render()),
           }),
-          h("span", null, "Inherit from the IDE's colour scheme: ", h("b", null, chosen.inherits)),
+          h("span", null, "Use the IDE's colour", h("span", { class: "sub" }, ` (its colour scheme calls it “${chosen.inherits}”)`)),
         ),
         h("label", { class: `row${inherited ? " off" : ""}` }, h("span", { class: "label" }, "Foreground"), picker, hex),
       ),
@@ -174,7 +176,9 @@
         "div",
         { class: "foot" },
         h("button", { class: "reset", disabled: changed === 0, onclick: () => send({ op: "reset" }) }, "Reset all to the IDE's colours"),
-        h("span", { class: "hint" }, changed === 0 ? "Every element inherits the IDE's colours." : `${changed} with a colour of their own.`, " Saved as you choose; an open file shows a new colour from its next edit."),
+        h("span", { class: "hint" }, changed === 0 ? "Every element uses the IDE's colours." : `${changed} with a colour of their own.`, " A colour is saved and shown in the open files as soon as it is chosen."),
+        // A way out that says so: the dialog had only the × of its title bar.
+        h("button", { class: "done primary", onclick: () => (api?.dialog?.close ? api.dialog.close() : window.close()) }, "Done"),
       ),
     );
     paint();
