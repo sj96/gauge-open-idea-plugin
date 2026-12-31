@@ -350,10 +350,12 @@
   // these changes and the question (they were lost without a word).
   let told = false;
   let telling = 0;
+  // Left with Discard: the closing page loses the focus, and must not say "changes" again.
+  let leaving = false;
   const tell = () => {
     clearTimeout(telling);
     telling = 0;
-    if (!state.model || state.model.error) return;
+    if (!state.model || state.model.error || leaving) return;
     if (dirty()) send({ op: "draft", header: state.header, rows: state.rows });
     else if (told) send({ op: "draft", clean: true });
     told = dirty();
@@ -371,6 +373,7 @@
   const close = () => {
     // Closed on purpose: nothing to ask about afterwards.
     clearTimeout(telling);
+    leaving = true;
     send({ op: "discard" });
     return api?.dialog?.close ? api.dialog.close() : window.close();
   };
@@ -534,6 +537,7 @@
 
   const show = (model) => {
     state.model = model;
+    leaving = false;
     state.header = [...(model.header ?? [])];
     state.rows = (model.rows ?? []).map((line) => state.header.map((_, i) => line[i] ?? ""));
     state.first = picture();

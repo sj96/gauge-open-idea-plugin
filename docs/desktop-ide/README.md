@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**324/326 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-31.
+**322/326 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-31.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -232,7 +232,7 @@ The options of `gauge run` are the arguments of the IDE's run configuration: the
 
 - ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
 - ✅ The plugin's form is inside it, showing the command the configuration executes
-- ❌ The form is short: environments, tags, parallel — the rest folded under “More options” — got: `{"fields":["environments","tags","parallel"],"tall":261,"more":"▸ More options\nrows, scenarios, retries, order, log level…","inView":true}`
+- ✅ The form is short: environments, tags, parallel — the rest folded under “More options”
 - ✅ After typing (the command line wraps to one more line) “More options” is still in view, not cut off
 - ✅ The environments and tags of the project are offered
 - ✅ Typing the tag puts `--tags smoke` on the command line
@@ -592,10 +592,10 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 578, 414, 237; of which the IDE took 376, 400, 216 to hand the change over and the plugin 290, 9, 10 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 221, 369, 361; of which the IDE took 147, 353, 260 to hand the change over and the plugin 55, 10, 60 to show it**
 
 - ✅ every word reaches the preview
-- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more) — got: `ms [IDE, plugin]: [[376,290],[400,9],[216,10]]`
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
 ![The preview follows the typing](69-preview-follows-typing.png)
@@ -668,7 +668,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 769 ms)
+- ✅ within 3 s of the key (took 771 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](77-reformat-not-chosen.png)
@@ -814,7 +814,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **click **Edit Table****
 
-- ✅ one click: the dialog is there within 3 s (took 193 ms)
+- ✅ one click: the dialog is there within 3 s (took 207 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 
@@ -868,7 +868,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **press **Discard****
 
-- ✅ the dialog closes and the file is not changed
+- ❌ the dialog closes and the file is not changed — got: `["# Greetings",""," |name|words |lang|"," |----|----------------|----|"," |amy |Hello, amy | |"," |bo |Good morning, bo| |"," |chi |Xin chào |vi |",""]`
 
 ![Edit Table: a table as a grid](103-table-edit-discard.png)
 
@@ -993,9 +993,9 @@ A project of 10,400 specifications whose `pom.xml` depends on a jar with steps. 
 
 **Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait.**
 
-- ✅ Maven copied the project's dependencies, the step library among them
-- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
-- ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
+- ❌ Maven copied the project's dependencies, the step library among them — got: `nothing copied (after 420 s)`
+- ❌ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar — got: `no markers`
+- ❌ Only `* Pay with a card`, which nobody implements, is underlined as a problem — got: `* Open the shop as "Binh" | * Pay with a card`
 - ✅ Gauge's daemon was not started for the large project
 
 ![A large Maven project: the steps of its dependencies](119-maven-large-library-steps.png)

@@ -2003,12 +2003,18 @@ impl Gauge {
             }
             // What is typed and not written, kept for a dialog closed with its close button.
             "draft" if view == TABLE_VIEW => {
+                // (A dialog left with Discard or Apply has no table any more: what its
+                // closing page still sends is not a change to ask about.)
+                if self.table.is_none() {
+                    return Ok(());
+                }
                 let clean = message["clean"].as_bool().unwrap_or(false) || !message["header"].is_array();
                 self.table_draft =
                     (!clean).then(|| json!({ "header": message["header"], "rows": message["rows"] }));
                 Ok(())
             }
             "discard" if view == TABLE_VIEW => {
+                self.table = None;
                 self.table_draft = None;
                 Ok(())
             }
@@ -3621,7 +3627,10 @@ mod tests {
         say(&mut plugin, json!({ "op": "load" }));
         assert_eq!(posted(&host, TABLE_VIEW)["draft"], typed);
         // Discard: closed for good. (Cancel and Apply say so before they close.)
+        // A page that is closing may still send what it holds (it loses the focus): that
+        // word comes after the discard and must not bring the dialog back.
         say(&mut plugin, json!({ "op": "discard" }));
+        say(&mut plugin, json!({ "op": "draft", "header": typed["header"], "rows": typed["rows"] }));
         closed(&mut plugin);
         assert_eq!(host.revealed_views().len(), 3);
         // What was typed and taken back is no change.

@@ -1,105 +1,67 @@
 # Test report
 
-**❌ Not all passed** — 754/756 checks in 5 suites.
+**❌ Not all passed** — 752/756 checks in 5 suites.
 
-Plugin 0.9.3 · commit `3e7d600` + 267 uncommitted file(s) · 2026-12-31 16:37 UTC
+Plugin 0.9.3 · commit `d961f17` + 37 uncommitted file(s) · 2026-12-31 17:32 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
 | ✅ [Unit tests](#unit-tests) | 187 | 0 | 8s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 476s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 324 | 2 | 1567s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 546s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 322 | 4 | 2019s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
 | ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 190 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `d3da74e` (plugin 0.9.3). Source changed: 20 files changed, 951 insertions(+), 181 deletions(-).
+Compared with commit `3e7d600` (plugin 0.9.3). Source changed: 4 files changed, 24 insertions(+), 11 deletions(-).
 
-**❌ Passed before, fail now (2)**
+**❌ Passed before, fail now (4)**
+
+- Desktop: the plugin in OpenIDEA's window — the dialog closes and the file is not changed
+- Desktop: the plugin in OpenIDEA's window — Maven copied the project's dependencies, the step library among them
+- Desktop: the plugin in OpenIDEA's window — `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
+- Desktop: the plugin in OpenIDEA's window — Only `* Pay with a card`, which nobody implements, is underlined as a problem
+
+**✅ Failed before, pass now (2)**
 
 - Desktop: the plugin in OpenIDEA's window — The form is short: environments, tags, parallel
 - Desktop: the plugin in OpenIDEA's window — once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 
-**➕ New tests (50)**
+**➕ New tests (2)**
 
-- Unit tests — A dialog closed with unwritten changes comes back and asks
-- Unit tests — A data file the grid cannot show says why and offers the file
-- Unit tests — Apply never leaves a csv file unsaved in a tab
-- Unit tests — The tree shows how the last run ended
-- Desktop: the plugin in OpenIDEA's window — The steps this project implements have no marker in the gutter (there was one on every line, which said nothing); a marker is kept for a concept and for a step of a library
-- Desktop: the plugin in OpenIDEA's window — Run and Debug are offered above headings, Run first
-- Desktop: the plugin in OpenIDEA's window — It reads as a sentence, the step and then where it is implemented, and the file is a link to the code
-- Desktop: the plugin in OpenIDEA's window — Each specification shows its heading; the file name is not said again where it is the heading's own words (*Checkout checkout.spec* was every row said twice)
-- Desktop: the plugin in OpenIDEA's window — The buttons of the toolbar each say what they do, and no two have the same picture
-- Desktop: the plugin in OpenIDEA's window — The specification with the failed scenario says so: *Refund 1 failed*
-- Desktop: the plugin in OpenIDEA's window — A specification that passed has another picture than the one that failed
-- Desktop: the plugin in OpenIDEA's window — The line under the tree sums the last run up in the tree's own count, scenarios: 1 failed, 6 passed of the 7
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 771 ms)
+- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 207 ms)
+
+**➖ Tests removed (2)**
+
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 769 ms)
-- Desktop: the plugin in OpenIDEA's window — Each box says what it does in the user's words: *Read steps from libraries* (it was *Ask the runner for the steps of libraries*), with a line under it
-- Desktop: the plugin in OpenIDEA's window — The page has a button to the colours of the editor, **Syntax Colours…**: they were only in the editor's right-click menu
-- Desktop: the plugin in OpenIDEA's window — The first one is chosen: the box **Use the IDE's colour** is ticked and says which colour of the IDE that is (Keyword); its colour cannot be changed until the box is unticked. (The box read *Inherit values from: Keyword*.)
-- Desktop: the plugin in OpenIDEA's window — It says the colour is saved as soon as it is chosen, and when a file that is open shows it: at the next change in that file, or when it is opened again
-- Desktop: the plugin in OpenIDEA's window — The dialog has a **Done** button to leave by (there was none: only the ✕ of the title bar)
-- Desktop: the plugin in OpenIDEA's window — The dialog closes
 - Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 193 ms)
-- Desktop: the plugin in OpenIDEA's window — no stray word: the dialog had the text `null` above the grid
-- Desktop: the plugin in OpenIDEA's window — the dialog is there again with what was typed, not closed with the change lost
-- Desktop: the plugin in OpenIDEA's window — it asks whether to discard the changes, with *Keep editing* and *Discard*
-- Desktop: the plugin in OpenIDEA's window — the change is written to the file and the dialog stays closed
-- Desktop: the plugin in OpenIDEA's window — above the first step only the words that belong there: *Edit users.csv* of that step, and the table of the last step named by its step. (Five words stood in one line, in the order of the alphabet: Create members.csv, Edit uneven.csv, Edit users.csv, Open mail.txt, which was whose was a guess.)
-- Desktop: the plugin in OpenIDEA's window — above a heading **Run** stands before **Debug** (it was Debug, then Run)
-- Desktop: the plugin in OpenIDEA's window — *file not found* is in the colour of an error, not grey like the sizes
-- Desktop: the plugin in OpenIDEA's window — no marker in the gutter of the steps this project implements: one on every line said nothing
-- Desktop: the plugin in OpenIDEA's window — the popup has Gauge's sentence and the file as the project names it (`data/members.csv`), not its path on this machine, which filled two lines
-- Desktop: the plugin in OpenIDEA's window — the sentence is there once (it was in the popup twice, one above the other)
-- Desktop: the plugin in OpenIDEA's window — the step is not an error any more, without a key pressed in the specification; its button in the gutter reads *Edit Table: members.csv* and its line the size
-- Desktop: the plugin in OpenIDEA's window — the IDE says why the grid does not open: the file has more rows than a grid holds (2000)
-- Desktop: the plugin in OpenIDEA's window — the notice has a button that opens the file as text: *Open big.csv*
-- Desktop: the plugin in OpenIDEA's window — no empty dialog was opened
-- Desktop: the plugin in OpenIDEA's window — the file opens in an editor tab
-- Desktop: the plugin in OpenIDEA's window — the file on disk has the change: Gauge reads it at the next run
-- Desktop: the plugin in OpenIDEA's window — the tab of `users.csv` shows the file as it now is
-- Desktop: the plugin in OpenIDEA's window — and has nothing unsaved (the change sat there as an unsaved edit, with no word about it)
-- Desktop: the plugin in OpenIDEA's window — The editor shows the parent `pom.xml` without the dependency `shared-steps`
-- Desktop: the plugin in OpenIDEA's window — Maven's list of the dependencies, written for the plugin, does not name it
-- Desktop: the plugin in OpenIDEA's window — The editor shows the dependency `shared-steps` with `<scope>provided</scope>` in the parent `pom.xml`
-- Desktop: the plugin in OpenIDEA's window — Maven's list of the dependencies, written for the plugin, names it
-- Pages: preview and mind map — Ba nút chạy nói bằng chữ nó chạy gì (trước đây là ba tam giác ▶ giống nhau)
-- Pages: preview and mind map — Ba nút chọn cách hiện tham số có nhãn đứng trước và tên nói rõ (trước đây: Both / Values / Parameters, không nhãn)
-- Pages: preview and mind map — Mở concept là một ô đánh dấu, không phải nút tam giác cạnh nút chạy
-- Pages: preview and mind map — Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ tới mức khó đọc
-- Pages: preview and mind map — Có ghi chú nói bản đồ lớn hơn cửa sổ và cách xem hết
-- Pages: preview and mind map — Nút trên thanh công cụ đều có chữ: không còn nút chỉ có ký hiệu `#` hay `⟳`
-- Pages: preview and mind map — Mở ra là thấy cả bản đồ, không phải bấm Fit: không có ghi chú “lớn hơn cửa sổ”
-- Pages: preview and mind map — Bản đồ tự thu nhỏ cho vừa, chữ vẫn đọc được (70% ≤ tỉ lệ < 85%)
-
-**➖ Tests removed (11)**
-
-- Desktop: the plugin in OpenIDEA's window — Steps carry an implementation marker in the gutter
-- Desktop: the plugin in OpenIDEA's window — Run and Debug are offered above headings
-- Desktop: the plugin in OpenIDEA's window — Each specification shows its heading with its file name beside it
-- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 790 ms)
-- Desktop: the plugin in OpenIDEA's window — The first one is chosen: it inherits from the IDE's colour scheme (Keyword), its colour cannot be changed until Inherit is unticked
-- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 220 ms)
-- Desktop: the plugin in OpenIDEA's window — above the first step one line of words to click, each naming what it opens: the files by name, the table by its step
-- Desktop: the plugin in OpenIDEA's window — the popup has Gauge's sentence and where the file was looked for
-- Desktop: the plugin in OpenIDEA's window — the step is not an error any more, without a key pressed in the specification; the words above read *Edit members.csv* and its line the size
-- Pages: preview and mind map — Chữ ở cỡ đọc được (tỉ lệ ≥ 0.85), không bị thu nhỏ cho vừa khung
-- Pages: preview and mind map — Có ghi chú khi một phần mindmap nằm ngoài khung
 
 ## Failures
 
-### Desktop: the plugin in OpenIDEA's window › D8 Run options in Edit Configurations › The form is short: environments, tags, parallel
+### Desktop: the plugin in OpenIDEA's window › D26 Edit Table: a table as a grid › the dialog closes and the file is not changed
 
 ```
-the rest folded under “More options”
+got: ["# Greetings","","   |name|words           |lang|","   |----|----------------|----|","   |amy |Hello, amy      |    |","   |bo  |Good morning, bo|    |","   |chi |Xin chào        |vi  |",""]
 ```
 
-### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+### Desktop: the plugin in OpenIDEA's window › D28 A large Maven project: the steps of its dependencies › Maven copied the project's dependencies, the step library among them
 
 ```
-got: ms [IDE, plugin]: [[376,290],[400,9],[216,10]]
+got: nothing copied (after 420 s)
+```
+
+### Desktop: the plugin in OpenIDEA's window › D28 A large Maven project: the steps of its dependencies › `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
+
+```
+got: no markers
+```
+
+### Desktop: the plugin in OpenIDEA's window › D28 A large Maven project: the steps of its dependencies › Only `* Pay with a card`, which nobody implements, is underlined as a problem
+
+```
+got: * Open the shop as "Binh" | * Pay with a card
 ```
 
 ## Unit tests
@@ -138,34 +100,34 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **1 Package**
 
+- ✅ The ide installs the package and lists it without warnings
 - ✅ Every contribution of the manifest is registered
 - ✅ The installed package holds every file the manifest points to
-- ✅ The ide installs the package and lists it without warnings
 
 **2 Editor**
 
-- ✅ Files open in the plugins languages
-- ✅ Format lays a specification out like gauge format
 - ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
-- ✅ Structure and folds
-- ✅ Hover definition markers and links
-- ✅ Problems are reported like gauge validate
+- ✅ Format lays a specification out like gauge format
+- ✅ Files open in the plugins languages
 - ✅ Run buttons lenses and quick fixes
+- ✅ Structure and folds
+- ✅ Problems are reported like gauge validate
+- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview page gets the specification with its data
+- ✅ Commands reveal the tool windows
 - ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ Run anything suggests and runs gauge lines
 - ✅ A project that is not trusted runs nothing
+- ✅ Run anything suggests and runs gauge lines
 - ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
@@ -187,18 +149,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
+- ✅ Ruby steps of a file linked into the step folder
 - ✅ Go steps of a package of another module
 - ✅ Javascript steps of a package and of a shared folder
-- ✅ Ruby steps of a file linked into the step folder
 - ✅ Python steps of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
 - ✅ A gradle project gets the same from gradle
-- ✅ The runner is asked in the background when a specification is opened
 - ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The runner is asked in the background when a specification is opened
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -392,7 +354,7 @@ Right-click the folder `account` › **Run Gauge Specifications**.
 
 - ✅ The IDE's Run/Debug Configurations dialog lists Gauge's configurations
 - ✅ The plugin's form is inside it, showing the command the configuration executes
-- ❌ The form is short: environments, tags, parallel
+- ✅ The form is short: environments, tags, parallel
 - ✅ After typing (the command line wraps to one more line) “More options” is still in view, not cut off
 - ✅ The environments and tags of the project are offered
 - ✅ Typing the tag puts `--tags smoke` on the command line
@@ -701,10 +663,10 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 578, 414, 237; of which the IDE took 376, 400, 216 to hand the change over and the plugin 290, 9, 10 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 221, 369, 361; of which the IDE took 147, 353, 260 to hand the change over and the plugin 55, 10, 60 to show it
 
 ![D17 The preview follows the typing](desktop-ide/69-preview-follows-typing.png)
 
@@ -762,7 +724,7 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 769 ms)
+- ✅ within 3 s of the key (took 771 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -883,7 +845,7 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 - ✅ above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)
 - ✅ nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems
-- ✅ one click: the dialog is there within 3 s (took 193 ms)
+- ✅ one click: the dialog is there within 3 s (took 207 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 - ✅ no stray word: the dialog had the text `null` above the grid
@@ -899,7 +861,7 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 - ✅ the menu of the editor has *Edit Table…* under **Gauge**
 - ✅ the dialog opens on the table as it is now (3 columns, 3 rows)
 - ✅ what was typed is not thrown away without a question: the dialog stays and asks
-- ✅ the dialog closes and the file is not changed
+- ❌ the dialog closes and the file is not changed
 - ✅ the dialog is there again with what was typed, not closed with the change lost
 - ✅ it asks whether to discard the changes, with *Keep editing* and *Discard*
 - ✅ the change is written to the file and the dialog stays closed
@@ -1037,9 +999,9 @@ open `data/users.csv` in a tab, go back to the specification, click the table bu
 
 **D28 A large Maven project: the steps of its dependencies**
 
-- ✅ Maven copied the project's dependencies, the step library among them
-- ✅ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
-- ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
+- ❌ Maven copied the project's dependencies, the step library among them
+- ❌ `* Open the shop as "Binh"` (implemented in the library) has the marker “Implemented in a library”, with its method and jar
+- ❌ Only `* Pay with a card`, which nobody implements, is underlined as a problem
 - ✅ Gauge's daemon was not started for the large project
 
 Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait.
