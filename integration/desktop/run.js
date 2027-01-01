@@ -3466,11 +3466,24 @@ async function main() {
     await s.clickText("Refund more than was paid", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
     await sleep(1200);
     const failing = await text(s, '[data-toolwindow="run"]');
+    // (The console draws the lines in sight: the report of the failed step is looked for
+    // while the output is scrolled up. Below it the IDE repeats the failure as its message.)
+    const ownInk = { failed: null };
+    for (let i = 0; i < 40 && !ownInk.failed; i++) {
+      ownInk.failed = await s.run(
+        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => e.textContent.startsWith('Failed Step: Refund') && e.textContent.length < 200); if (own.length) { let leaf = own[own.length - 1]; leaf.scrollIntoView({ block: 'center' }); while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color; } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /Thread\\.run|Failed|\\* /.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
+      );
+      if (!ownInk.failed) await sleep(150);
+    }
+    await sleep(400);
+    ownInk.step = await s.run("const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('div, span')].filter((e) => /^\\* \\S/.test(e.textContent) && e.textContent.length < 200); if (!own.length) return null; let leaf = own[own.length - 1]; while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color;");
+    const redInk = (ink) => { const [r, g, b] = (/rgba?\((\d+), (\d+), (\d+)/.exec(ink ?? "") ?? []).slice(1).map(Number); return r > g + 40 && r > b + 40; };
     await step(
       s,
       "Select the failing test “Refund more than was paid” in the test tree.",
       [
         ["Its output is the log Gauge printed, readable: the failed step and the error message", failing.includes("Failed Step: Refund \"700\"") && failing.includes("cannot refund 700: only 500 was paid"), failing.slice(-600)],
+        ["What failed is red here too (it was the colour of every other line); a step is not", redInk(ownInk.failed) && !redInk(ownInk.step), JSON.stringify(ownInk)],
         ["No JSON events in the console", !/\{"type":|"scenarioStart"|"notification"/.test(failing), failing.slice(-300)],
         ["The json-report names the same scenario as the failed one", report.scenarios.filter((sc) => sc.status === "failed").map((sc) => sc.name).join() === "Refund more than was paid", JSON.stringify(report.scenarios.filter((sc) => sc.status === "failed"))],
       ],
