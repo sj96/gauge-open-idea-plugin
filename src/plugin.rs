@@ -58,6 +58,15 @@ pub struct Outcomes {
     /// The scenarios that failed since their specification last started: a scenario run
     /// for each row of a table failed when one row did, whatever the later rows do.
     failed: HashSet<(String, u32)>,
+    /// What the scenarios that failed said, as Gauge printed it.
+    errors: HashMap<(String, u32), String>,
+    /// A scenario started or ended since this was last asked: the preview shows it.
+    moved: bool,
+    /// The run the user just started, until it ends: a file or a folder, and the line of
+    /// the scenario when it is one.
+    launched: Option<(String, Option<u32>)>,
+    /// The scenarios that ended since that run started: they do not wait for it any more.
+    finished: HashSet<(String, u32)>,
 }
 
 impl Outcomes {
@@ -74,18 +83,28 @@ impl Outcomes {
                 PluginTestEvent::TestStarted(test) => {
                     if let Some(at) = &test.location {
                         self.running.insert(test.id.clone(), (at.path.clone(), at.range.start.line));
+                        self.moved = true;
                     }
                 }
                 PluginTestEvent::Passed(test) => {
-                    if let Some(at) = self.running.remove(&test.id)
-                        && !self.failed.contains(&at)
-                    {
-                        changed |= self.ended.insert(at, true) != Some(true);
+                    if let Some(at) = self.running.remove(&test.id) {
+                        self.moved = true;
+                        self.finished.insert(at.clone());
+                        if !self.failed.contains(&at) {
+                            self.errors.remove(&at);
+                            changed |= self.ended.insert(at, true) != Some(true);
+                        }
                     }
                 }
                 PluginTestEvent::Failed(test) => {
                     if let Some(at) = self.running.remove(&test.id) {
-                        self.failed.insert(at.clone());
+                        self.moved = true;
+                        self.finished.insert(at.clone());
+                        // (Of a scenario run on every row of a table: what the first row
+                        // that failed said.)
+                        if self.failed.insert(at.clone()) {
+                            self.errors.insert(at.clone(), test.message.clone());
+                        }
                         changed |= self.ended.insert(at, false) != Some(false);
                     }
                 }
@@ -109,6 +128,28 @@ impl Outcomes {
             }
         }
         (count != (0, 0)).then_some(count)
+    }
+
+    /// Whether the scenario is running now.
+    pub fn runs(&self, file: &str, line: u32) -> bool {
+        let at = (paths::normalize(file), line);
+        let launched = self.launched.as_ref().is_some_and(|(path, scenario)| {
+            (*path == at.0 || at.0.starts_with(&format!("{path}/"))) && scenario.is_none_or(|l| l == line)
+        });
+        (launched && !self.finished.contains(&at)) || self.running.values().any(|of| *of == at)
+    }
+
+    /// What the scenario said when it failed.
+    pub fn error(&self, file: &str, line: u32) -> Option<&str> {
+        self.errors.get(&(paths::normalize(file), line)).map(String::as_str)
+    }
+
+    /// A run that ended: nothing of it is running any more, whatever its log left open.
+    pub fn stopped(&mut self) {
+        self.moved |= !self.running.is_empty() || self.launched.is_some();
+        self.running.clear();
+        self.launched = None;
+        self.finished.clear();
     }
 
     pub fn count(&self) -> (usize, usize) {
@@ -1085,7 +1126,15 @@ impl Gauge {
         scenario: bool,
         extra: Vec<String>,
     ) -> Result<Option<String>, Error> {
-        self.start_all(base, std::slice::from_ref(place), scenario, extra)
+        let started = self.start_all(base, std::slice::from_ref(place), scenario, extra)?;
+        // Said in the preview at once: Gauge takes seconds to start, and prints a short
+        // scenario only when it has ended.
+        self.outcomes.launched = Some((place.path.clone(), place.line.filter(|_| scenario).map(|l| l as u32)));
+        self.outcomes.finished.clear();
+        for view in [PREVIEW_VIEW, PANEL_VIEW] {
+            let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
+        }
+        Ok(started)
     }
 
     /// What a command of the Project view is about: every file and folder selected there
@@ -1884,6 +1933,17 @@ impl Gauge {
             Some(ctx) if ctx.kind == FileKind::Spec => {
                 let mut model = preview::model(&ctx);
                 model["reading"] = json!(ctx.gauge.is_some_and(|g| !g.is_complete()));
+                // How each scenario ended in the last run that had it, what it said when
+                // it failed, and whether it runs now. (A run started from the preview
+                // showed nothing in the preview: the user had to look in the Run window.)
+                if let Some(scenarios) = model["scenarios"].as_array_mut() {
+                    for scenario in scenarios {
+                        let line = scenario["line"].as_u64().unwrap_or(0) as u32;
+                        scenario["ended"] = json!(self.outcomes.of(&path, line));
+                        scenario["running"] = json!(self.outcomes.runs(&path, line));
+                        scenario["failure"] = json!(self.outcomes.error(&path, line));
+                    }
+                }
                 model
             }
             _ if panel => json!({ "idle": true }),
@@ -1893,6 +1953,8 @@ impl Gauge {
         };
         model["version"] = json!(doc.version);
         model["panel"] = json!(panel);
+        // Where the user is in the code: the preview beside it shows that scenario.
+        model["caret"] = json!(editor.selections().ok().and_then(|s| s.first().map(|r| r.start.line)));
         // The window the model is of, by its project: a message to a view goes to that view
         // in every window of the IDE, and the tool window of another window showed this
         // one's specification when it was sent with a change (the page tells them apart).
@@ -2605,8 +2667,21 @@ impl Plugin for Gauge {
                     self.cache = None;
                     refresh = true;
                 }
+                // The preview beside the code goes with the caret: the scenario the user
+                // is in is the one it shows.
+                Event::Other { kind, data } if kind == "caret-moved" => {
+                    if self.following
+                        && let Ok(at) = serde_json::from_str::<Value>(data)
+                        && at["settled"].as_bool() != Some(false)
+                    {
+                        let message = json!({ "op": "caret", "path": at["path"], "line": at["line"] });
+                        let _ = host::post_view_message(PANEL_VIEW, &message.to_string());
+                    }
+                }
                 other => {
                     if other.run_exited().is_some() {
+                        self.outcomes.stopped();
+                        self.outcomes.moved = false;
                         refresh = true;
                     }
                 }
@@ -3012,6 +3087,12 @@ impl TestResults for Gauge {
         let events = self.results.parse(config, chunk);
         if self.outcomes.learn(&events) {
             host::refresh_view(SPECS_VIEW);
+        }
+        // The preview shows how each scenario ended, and which one runs now.
+        if std::mem::take(&mut self.outcomes.moved) {
+            for view in [PREVIEW_VIEW, PANEL_VIEW] {
+                let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
+            }
         }
         events
     }
@@ -4766,6 +4847,63 @@ mod tests {
             }
         }
     }
+
+    /// The preview shows how each scenario ended in its last run, what the failed one said,
+    /// which one runs now, and where the caret of the code is. (A run started from the
+    /// preview showed nothing in it; the preview beside the code did not go with the caret.)
+    #[test]
+    fn the_preview_shows_the_last_run_and_goes_with_the_caret() {
+        let (host, mut plugin) = project();
+        host.open_editor("/project/specs/login.spec", "gauge", SPEC, &[(7, 2, 7, 2)]);
+        let load = |plugin: &mut Gauge| {
+            let ask = json!({ "op": "load", "id": "p:1" }).to_string();
+            plugin.handle(PANEL_VIEW, ViewEvent::Message(ask), &host.invocation()).unwrap();
+            posted(&host, PANEL_VIEW)
+        };
+        let model = load(&mut plugin);
+        assert_eq!(model["caret"], 7);
+        let of = |model: &Value, i: usize| {
+            let s = &model["scenarios"][i];
+            (s["ended"].clone(), s["running"].clone(), s["failure"].as_str().map(str::to_owned))
+        };
+        assert_eq!(of(&model, 0), (Value::Null, json!(false), None));
+        // A run, as Gauge prints it: while the second scenario runs…
+        let config = run::config_id(run::RUN, "");
+        TestResults::parse(&mut plugin, &config, "# Login\n  ## Good\n      * Open \"home\" page\n  ## Bad\n");
+        let model = posted(&host, PANEL_VIEW);
+        assert_eq!(model["op"], "changed", "the page is told to ask again");
+        let model = load(&mut plugin);
+        assert_eq!(of(&model, 0), (json!(true), json!(false), None));
+        assert_eq!(of(&model, 1), (Value::Null, json!(true), None));
+        // …and when it has failed.
+        let rest = "      * Missing step\n        \n        Failed Step: Missing step\n        \
+                    Specification: specs/login.spec:8\n        Error Message: boom\n        Stacktrace: \n        boom\n\n\
+                    Specifications:\t1 executed\t0 passed\t1 failed\t0 skipped\n";
+        TestResults::parse(&mut plugin, &config, rest);
+        let model = load(&mut plugin);
+        let (ended, running, failure) = of(&model, 1);
+        assert_eq!((ended, running), (json!(false), json!(false)));
+        let failure = failure.expect("what the scenario said");
+        assert!(failure.contains("boom") && failure.contains("Missing step"), "{failure}");
+        // Run pressed in the preview: the scenario says it runs at once (Gauge takes seconds
+        // to start, and prints a short scenario only when it has ended); the other does not.
+        let run = json!({ "op": "run", "line": 6, "file": "/project/specs/login.spec" }).to_string();
+        plugin.handle(PANEL_VIEW, ViewEvent::Message(run), &host.invocation()).unwrap();
+        assert_eq!(posted(&host, PANEL_VIEW)["op"], "changed");
+        let model = load(&mut plugin);
+        assert_eq!((of(&model, 0).1, of(&model, 1).1), (json!(false), json!(true)));
+        // The run ends, whatever it printed: nothing runs any more; how it ended before stays.
+        let exited = json!({ "id": "1", "config": config, "status": 1, "killed": false }).to_string();
+        plugin.handle_events(&[Event::Other { kind: "run-exited".into(), data: exited }], &host.invocation());
+        let model = load(&mut plugin);
+        assert_eq!(of(&model, 1).0, json!(false));
+        assert_eq!((of(&model, 0).1, of(&model, 1).1), (json!(false), json!(false)));
+        // The caret moves in the code: the page is told where, and nothing else is read.
+        let moved = json!({ "path": "/project/specs/login.spec", "line": 3, "col": 0, "settled": true }).to_string();
+        plugin.handle_events(&[Event::Other { kind: "caret-moved".into(), data: moved }], &host.invocation());
+        assert_eq!(posted(&host, PANEL_VIEW), json!({ "op": "caret", "path": "/project/specs/login.spec", "line": 3 }));
+    }
+
 
     /// The tree of the tool window showed nothing of a run: which specification failed was
     /// read in another window. Each scenario and specification shows how it last ended, and

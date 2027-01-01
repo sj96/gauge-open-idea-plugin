@@ -924,3 +924,202 @@ th .grip.on::after {
   gap: 7px;
   flex: none;
 }
+
+/* How a scenario ended in its last run, beside its name; what it said when it failed. */
+.outcome {
+  flex: none;
+  align-self: center;
+  font-size: 0.88em;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.outcome.passed {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 13%, transparent);
+}
+.outcome.failed {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+.outcome.running {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 13%, transparent);
+}
+.scenario.failed {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+.failure {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+.failure pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+.failure .more {
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9em;
+}
+.lastrun {
+  margin-top: 5px;
+  font-size: 0.92em;
+  font-weight: 600;
+}
+.lastrun.passed {
+  color: var(--success);
+}
+.lastrun.failed {
+  color: var(--danger);
+}
+.lastrun.running {
+  color: var(--info);
+}
+
+/* The scenario the caret of the code is in. */
+.scenario.current {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Where a step is written and implemented: at the end of its line; in a narrow pane, a
+   small strip over the line's end while the pointer is on the line. */
+.step .ats {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .step > .line {
+    position: relative;
+  }
+  .step .ats {
+    position: absolute;
+    right: 0;
+    top: -1.55em;
+    display: none;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-elevated);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
+    z-index: 3;
+  }
+  .step > .line:hover .ats {
+    display: inline-flex;
+  }
+  /* (The strip touches the line: the pointer goes from one to the other without losing it.) */
+  .step .ats::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 6px;
+  }
+  .step .ats .at {
+    opacity: 1;
+  }
+}
+
+/* The choices of how the steps read: in the bar when it has room, behind "View" when not. */
+.btn.viewopts {
+  display: none;
+}
+@media (max-width: 560px) {
+  .btn.viewopts {
+    display: inline-flex;
+  }
+  .bar:not(.options) .showgroup,
+  .bar:not(.options) .check.concepts {
+    display: none;
+  }
+  .bar.options .showgroup {
+    order: 5;
+    flex-wrap: wrap;
+  }
+  .bar.options .check.concepts {
+    order: 6;
+  }
+  .bar .spacer {
+    min-width: 0;
+  }
+}
+
+/* A narrow pane (beside the code): one line for the file and its run, one for the row and
+   its run, one for where the rows come from. */
+@media (max-width: 560px) {
+  .bar {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+  .bar .title {
+    min-width: 0;
+    flex: 1 1 0;
+    text-align: left;
+  }
+  .bar .spacer {
+    display: none;
+  }
+  .bar.options .showgroup {
+    width: 100%;
+  }
+  .bar.options .showgroup .seg {
+    flex: 1 1 auto;
+  }
+  .bar.options .showgroup .seg button {
+    flex: 1 1 auto;
+  }
+  .rowbar {
+    padding: 5px 10px 6px;
+  }
+  .rowbar > .line:first-child > .ends {
+    display: contents;
+  }
+  .rowbar > .line:first-child > .nav {
+    order: 1;
+  }
+  .rowbar > .line:first-child > .ends > .btn.run {
+    order: 2;
+    margin-left: auto;
+  }
+  .rowbar > .line:first-child > .src {
+    order: 3;
+    flex: 1 0 50%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rowbar > .line:first-child > .ends > .btn.toggle {
+    order: 4;
+  }
+  .rowbar > .line:first-child > .count {
+    display: none;
+  }
+}
+
+.schead .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.schead .meta:empty {
+  display: none;
+}
+.schead .meta > .outcome {
+  margin-top: 3px;
+}

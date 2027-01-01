@@ -109,6 +109,16 @@ async function openPage(browser, { view, project, editor, locale = "en", theme =
     focus: async (file) => { editor = file; text = null; await changed(); },
     /** The user typed in the focused editor: the plugin tells the tool window (DocumentChanged). */
     typeInCode: async (newText) => { text = newText; await changed(); },
+    /** A run printed this (the IDE hands the plugin what Gauge prints): the plugin tells the pages. */
+    ran: async (output) => {
+      const reply = await bridge.ask({ view, editor, text, output });
+      for (const m of reply.messages) await page.evaluate((m) => window.__fromPlugin(m), m);
+    },
+    /** The caret moved in the code beside the preview (line from 0). */
+    caret: async (line) => {
+      const reply = await bridge.ask({ view, editor, text, caret: { path: `/project/${editor}`, line, col: 0, settled: true } });
+      for (const m of reply.messages) await page.evaluate((m) => window.__fromPlugin(m), m);
+    },
     close: async () => { await context.close(); bridge.stop(); },
   };
 }

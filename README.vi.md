@@ -58,6 +58,8 @@ Xem specification với giá trị của dòng dữ liệu đang chọn được
 
 Mở bằng **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), hoặc **Open With › Gauge Preview** để xem trong một tab riêng.
 
+Sau khi chạy, mỗi scenario ghi kết quả (**✓ Passed**, **✕ Failed** kèm điều Gauge báo, **Running…** ngay từ lúc bấm Run) và đầu trang tóm tắt lần chạy gần nhất. Khi đặt cạnh code, preview đánh dấu scenario đang có con trỏ và cuộn tới đó. Ở khung hẹp, tên file, nút **View** và nút chạy nằm trên một dòng; các lựa chọn cách hiện step nằm sau nút **View**.
+
 ![Preview bên cạnh code](docs/desktop-ide/08-preview-beside-code.png)
 
 ### Mind map

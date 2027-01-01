@@ -3429,6 +3429,79 @@ async function main() {
       "run-scenario",
     );
 
+    // The preview beside the code, after the runs: how each scenario ended is read there.
+    await s.click('button[aria-label="Gauge: Preview Specification"]');
+    await s.wait(pane("preview-panel"));
+    const read = () =>
+      inPage(s, "preview", async () => {
+        await s.wait(".scenario", null, 20000);
+        await sleep(700);
+        return s.run(
+          "const box = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; }; const [t, v, r] = [box('.bar .title'), box('.bar .btn.viewopts'), box('.bar .btn.run.spec')]; return { width: innerWidth, bar: box('.bar').height, line: !!(t && v && r) && Math.abs(t.top - v.top) < 12 && Math.abs(v.top - r.top) < 12, options: !!document.querySelector('.showgroup') && document.querySelector('.showgroup').getBoundingClientRect().width > 0, last: (document.querySelector('.lastrun') || {}).innerText || '', current: [...document.querySelectorAll('.scenario.current h2')].map((h) => h.innerText), scenarios: [...document.querySelectorAll('.scenario')].map((e) => ({ name: e.querySelector('h2').innerText, outcome: (e.querySelector('.outcome') || {}).innerText || '', failure: (e.querySelector('.failure pre') || {}).innerText || '' })) };",
+        );
+      });
+    let beside = await read();
+    const ended = (name) => beside.scenarios.find((sc) => sc.name === name) ?? { outcome: "", failure: "" };
+    await step(
+      s,
+      "Press **Gauge: Preview Specification**: the preview opens beside `refund.spec`, after the two runs above.",
+      [
+        ["“Full refund” says **✓ Passed**", ended("Full refund").outcome.includes("Passed"), JSON.stringify(beside.scenarios)],
+        ["“Refund more than was paid” says **✕ Failed** (from Run All; the run of the other scenario did not wipe it)", ended("Refund more than was paid").outcome.includes("Failed"), JSON.stringify(beside.scenarios)],
+        ["Under its name: what Gauge said, the error and the step that failed", /cannot refund 700: only 500 was paid/.test(ended("Refund more than was paid").failure) && /Refund "700"/.test(ended("Refund more than was paid").failure), ended("Refund more than was paid").failure.slice(0, 300)],
+        ["The head of the preview sums it up: *Last run: 1 failed, 1 passed*", beside.last === "Last run: 1 failed, 1 passed", beside.last],
+        [`The pane is narrow (${beside.width} px): the file, View and the run button are on one line, and the two choices of how steps read are behind View`, beside.width <= 560 && beside.line && !beside.options && beside.bar <= 44, JSON.stringify({ width: beside.width, bar: beside.bar, line: beside.line, options: beside.options })],
+      ],
+      "preview-last-run",
+    );
+    // A run from the preview: its result comes back to the preview.
+    since = Date.now();
+    const during = await inPage(s, "preview", async () => {
+      await s.run("[...document.querySelectorAll('.scenario')].find((e) => e.querySelector('h2').innerText === 'Refund more than was paid').querySelector('.scenario-run').click();");
+      let seen = false;
+      for (let i = 0; i < 80 && !seen; i++) {
+        seen = await s.run("return [...document.querySelectorAll('.outcome.running')].length > 0;");
+        if (!seen) await sleep(250);
+      }
+      return seen;
+    });
+    await finished(s, since).catch(() => {});
+    await sleep(1500);
+    beside = await read();
+    report = jsonReport();
+    await step(
+      s,
+      "In the preview, press **▶ Run** of “Refund more than was paid”.",
+      [
+        ["While Gauge runs it, the scenario says **Running…**", during, "never seen in 20 s"],
+        ["Gauge ran that scenario, and it failed (json-report)", report.scenarios.length === 1 && report.failed === 1, JSON.stringify(report.scenarios)],
+        ["When the run ends the preview says **✕ Failed** again, with the error; nothing says Running", ended("Refund more than was paid").outcome.includes("Failed") && /cannot refund 700/.test(ended("Refund more than was paid").failure) && !beside.scenarios.some((sc) => /Running/.test(sc.outcome)), JSON.stringify(beside.scenarios).slice(0, 400)],
+        ["“Full refund” keeps its **✓ Passed**", ended("Full refund").outcome.includes("Passed"), JSON.stringify(beside.scenarios).slice(0, 300)],
+      ],
+      "preview-run-from-preview",
+    );
+    // The caret in the code: the preview marks the scenario it is in.
+    const lineAt = (words) => s.run("const l = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(arguments[0])); if (!l) return null; const r = l.getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + r.height / 2)];", words);
+    let at = await lineAt('Refund "700"');
+    await s.clickAt(at[0], at[1]);
+    await sleep(1500);
+    const low = (await read()).current;
+    at = await lineAt('Refund "500"');
+    await s.clickAt(at[0], at[1]);
+    await sleep(1500);
+    const high = (await read()).current;
+    await step(
+      s,
+      "Click in the code on `* Refund \"700\"` (the second scenario), then on `* Refund \"500\"` (the first).",
+      [
+        ["The preview marks the scenario the caret is in: “Refund more than was paid”", JSON.stringify(low) === JSON.stringify(["Refund more than was paid"]), JSON.stringify(low)],
+        ["Then “Full refund”", JSON.stringify(high) === JSON.stringify(["Full refund"]), JSON.stringify(high)],
+      ],
+      "preview-follows-caret",
+    );
+    await closePane(s, "preview-panel");
+    await sleep(600);
+
     if (ONLY === "main") break rest;
     // ------------------------------------------------------------ D7
     heading("D7", "Run or debug what is selected in the Project view", "Several files, or a folder: select them in the Project view as for any other IDE action, right-click, Run or Debug. One run of the IDE (its Run tool window, test tree, Rerun and Stop) for all of them.");

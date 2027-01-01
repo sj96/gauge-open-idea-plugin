@@ -58,6 +58,8 @@ Preview a specification with the values of a chosen data-table row filled into i
 
 Open it with **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), or **Open With › Gauge Preview** for a full tab.
 
+After a run, every scenario says how it ended (**✓ Passed**, **✕ Failed** with what Gauge said, **Running…** from the moment Run is pressed) and the head sums the last run up. Beside the code, the preview marks the scenario the caret is in and brings it into view. In a narrow pane the file, **View** and the run button share one line; the choices of how steps read are behind **View**.
+
 ![The preview beside the code](docs/desktop-ide/08-preview-beside-code.png)
 
 ### Mind map

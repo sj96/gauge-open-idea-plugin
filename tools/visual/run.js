@@ -324,6 +324,94 @@ async function preview(browser) {
   await v.close();
 }
 
+/** The preview beside the code: narrow, after a run, and going with the caret. */
+async function beside(browser) {
+  const v = await openPage(browser, { view: "preview-panel", project: SHOP, editor: "specs/orders/discount.spec", width: 300, height: 420 });
+  const p = v.page;
+  await p.waitForSelector(".scenario");
+  const shown = (selector) => p.locator(selector).first().isVisible();
+  const box = (selector) => p.locator(selector).first().boundingBox();
+
+  scenario("P30", "Preview trong khung hẹp cạnh code", "Người viết spec để preview cạnh code, khung chỉ rộng khoảng 300 px. Phần điều khiển phải gọn để nội dung spec hiện ra ngay; lựa chọn ít dùng nằm sau một nút.");
+  const [title, run, view] = [await box(".bar .title"), await box(".bar .btn.run.spec"), await box(".bar .btn.viewopts")];
+  const barHeight = (await box(".bar")).height;
+  const firstText = await box(".scenario .step .text");
+  const firstLine = await box(".scenario .step .line");
+  await step(v, "Mở `discount.spec` với preview rộng 300 px.", [
+    ["Tên file, nút View và nút chạy nằm trên một dòng", Math.abs(title.y - view.y) < 12 && Math.abs(view.y - run.y) < 12, JSON.stringify([title.y, view.y, run.y])],
+    ["Thanh trên cùng chỉ cao một dòng (trước: ba dòng)", barHeight <= 44, String(barHeight)],
+    ["Hai lựa chọn cách hiện step không chiếm chỗ: nằm sau nút View", !(await shown(".showgroup")) && !(await shown(".check.concepts")), ""],
+    ["Chữ của step dùng gần hết bề rộng dòng (trước: mất một phần cho '→ impl :12' vô hình)", firstText.width > firstLine.width - 40, `${firstText.width} / ${firstLine.width}`],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "hep-gon");
+  await p.click(".bar .btn.viewopts");
+  const seg = await box(".showgroup .seg");
+  await step(v, "Bấm **View**.", [
+    ["Hiện 'Parameters show' với ba nút và ô 'Expand concepts'", (await shown(".showgroup")) && (await shown(".check.concepts")), ""],
+    ["Ba nút nằm trọn trong khung, không bị cắt (trước: nút 'Name' bị cắt)", seg.x >= 0 && seg.x + seg.width <= 300, JSON.stringify(seg)],
+  ], "hep-view");
+  await p.click('.showgroup button[data-show="values"]');
+  await p.click(".bar .btn.viewopts");
+  await step(v, "Chọn **Value**, rồi bấm **View** lần nữa.", [
+    ["Lựa chọn được giữ, phần lựa chọn gập lại", !(await shown(".showgroup")) && (await p.locator(".scroll.show-values").count()) === 1, ""],
+  ], "hep-view-gap");
+  await p.locator(".scenario .step .line").first().hover();
+  await step(v, "Rê chuột lên một step.", [
+    ["Đường tới dòng code của step hiện ra phía trên cuối dòng", await shown(".scenario .step .ats"), ""],
+  ], "hep-step-link");
+
+  scenario("P31", "Kết quả lần chạy hiện ngay trong preview", "Bấm Run trong preview rồi phải nhìn sang cửa sổ Run mới biết kết quả. Người dùng muốn thấy scenario nào đạt, scenario nào hỏng và vì sao ngay tại chỗ đang đọc.");
+  await step(v, "Chưa chạy lần nào.", [
+    ["Không scenario nào ghi kết quả", (await p.locator(".outcome").count()) === 0 && (await p.locator(".lastrun").count()) === 0, ""],
+  ], "ket-qua-chua-chay");
+  await v.ran("# Mã giảm giá\n  ## Mã giảm theo phần trăm\n      * Nhập mã \"SALE10\"\n      * Đơn tối thiểu \"200000\" được giảm \"10\" phần trăm\n  ## Mã hết hạn bị từ chối\n");
+  await p.waitForSelector(".outcome.running");
+  await step(v, "Một lần chạy đang diễn ra: scenario đầu đã xong, scenario thứ hai đang chạy.", [
+    ["Scenario đầu ghi '✓ Passed'", (await p.locator(".scenario").nth(0).locator(".outcome.passed").count()) === 1, await p.locator(".scenario").nth(0).locator(".schead").innerText()],
+    ["Scenario thứ hai ghi 'Running…'", (await p.locator(".scenario").nth(1).locator(".outcome.running").count()) === 1, ""],
+    ["Đầu trang ghi 'Running…'", (await text(v, ".lastrun")).includes("Running"), await text(v, ".lastrun")],
+  ], "ket-qua-dang-chay");
+  await v.ran("      * Nhập mã \"TET2020\"\n        \n        Failed Step: Nhập mã \"TET2020\"\n        Specification: specs/orders/discount.spec:19\n        Error Message: java.lang.AssertionError: expected the code to be refused\n        Stacktrace: \n        shop.Steps.enter(Steps.java:31)\n        java.base/java.lang.reflect.Method.invoke(Method.java:580)\n        com.thoughtworks.gauge.execution.MethodExecutor.execute(MethodExecutor.java:32)\n\nSpecifications:\t1 executed\t0 passed\t1 failed\t0 skipped\n");
+  await p.waitForSelector(".outcome.failed");
+  const failure = await text(v, ".scenario.failed .failure");
+  await p.locator(".scenario.failed").scrollIntoViewIfNeeded();
+  await step(v, "Lần chạy kết thúc: scenario thứ hai hỏng.", [
+    ["Scenario thứ hai ghi '✕ Failed', khung viền đỏ", (await p.locator(".scenario").nth(1).locator(".outcome.failed").count()) === 1 && (await p.locator(".scenario.failed").count()) === 1, ""],
+    ["Ngay dưới tên scenario là điều Gauge báo: step hỏng và thông báo lỗi", failure.includes("TET2020") && failure.includes("expected the code to be refused"), failure],
+    ["Chỉ ba dòng đầu được hiện, kèm nút xem hết", (await p.locator(".failure pre").innerText()).split("\n").length <= 3 && (await text(v, ".failure .more")).includes("Show all"), await text(v, ".failure .more")],
+    ["Đầu trang tóm tắt: 'Last run: 1 failed, 1 passed'", (await text(v, ".lastrun")) === "Last run: 1 failed, 1 passed", await text(v, ".lastrun")],
+    ["Scenario đầu vẫn ghi '✓ Passed'", (await p.locator(".scenario").nth(0).locator(".outcome.passed").count()) === 1, ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "ket-qua-hong");
+  await p.click(".failure .more");
+  await step(v, "Bấm **Show all … lines**.", [
+    ["Cả stack trace hiện ra", (await text(v, ".failure pre")).includes("MethodExecutor"), ""],
+  ], "ket-qua-xem-het");
+
+  scenario("P32", "Preview đi theo con trỏ trong code", "Spec dài, người dùng đang sửa scenario ở cuối file. Preview cạnh code phải hiện đúng scenario đó, không bắt người dùng tự cuộn.");
+  await p.locator(".scroll").evaluate((el) => (el.scrollTop = 0));
+  const visible = (index) => p.locator(".scenario").nth(index).evaluate((el) => { const s = el.closest(".scroll").getBoundingClientRect(); const r = el.getBoundingClientRect(); return r.top >= s.top - 1 && r.top < s.bottom - 20; });
+  const before = await visible(1);
+  await v.caret(17);
+  await p.waitForSelector(".scenario.current");
+  await step(v, "Con trỏ trong code xuống dòng 18, thuộc scenario thứ hai.", [
+    ["Trước đó scenario thứ hai nằm ngoài khung nhìn", before === false, String(before)],
+    ["Scenario thứ hai được đánh dấu là scenario đang sửa", await p.locator(".scenario").nth(1).evaluate((el) => el.classList.contains("current")), ""],
+    ["Preview tự cuộn tới scenario đó", await visible(1), ""],
+  ], "theo-con-tro");
+  await p.locator(".scroll").evaluate((el) => (el.scrollTop = 0));
+  await v.caret(18);
+  await step(v, "Người dùng tự cuộn preview lên đầu, rồi con trỏ sang dòng kế trong cùng scenario.", [
+    ["Preview không giật về: chỗ người dùng cuộn tới được giữ", (await p.locator(".scroll").evaluate((el) => el.scrollTop)) === 0, ""],
+  ], "theo-con-tro-khong-giat");
+  await v.caret(5);
+  await step(v, "Con trỏ lên dòng 6, thuộc scenario đầu.", [
+    ["Scenario đầu được đánh dấu, scenario thứ hai thôi", (await p.locator(".scenario").nth(0).evaluate((el) => el.classList.contains("current"))) && !(await p.locator(".scenario").nth(1).evaluate((el) => el.classList.contains("current"))), ""],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "theo-con-tro-len");
+  await v.close();
+}
+
 /** Code is the default; the preview is a mode the user switches to and back from. */
 async function modes(browser) {
   scenario("C1", "Mở spec: mặc định là code", "Bấm vào file `.spec` thì vào editor code như mọi file khác; preview không tự chen vào.");
@@ -918,6 +1006,7 @@ async function large(browser) {
   const only = process.env.ONLY; // one part, while working on it: the report is then partial
   if (!only) await modes(browser);
   if (!only) await preview(browser);
+  if (!only || only === "beside") await beside(browser);
   if (!only) await mindmap(browser);
   if (!only || only === "large") await large(browser);
   await browser.close();

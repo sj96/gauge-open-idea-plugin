@@ -81,6 +81,12 @@
     } catch {
       return;
     }
+    // Where the user is in the code (beside it): the preview shows that scenario.
+    if (message.op === "caret") {
+      if (!state.model || state.model.path !== message.path || state.model.caret === message.line) return;
+      state.model.caret = message.line;
+      return follow();
+    }
     // At once: the IDE has already gathered what was typed into one message.
     if (message.op === "changed") {
       marks.push(["changed", Date.now()]);
@@ -623,13 +629,19 @@
         mark,
         h("span", { class: "text" }, text),
         badges,
-        target
-          ? h("span", { class: "at", title: t("Go to the implementation"), onclick: () => open(target.line, target.file) }, "→ impl")
-          : null,
+        // (In a narrow pane they come up over the line while the pointer is on it: kept
+        // in the line, the two took a fifth of the width from the text of every step.)
         h(
           "span",
-          { class: "at", title: t("Go to line {0}", step.line + 1), onclick: () => open(step.line, step.file) },
-          `:${step.line + 1}`,
+          { class: "ats" },
+          target
+            ? h("span", { class: "at", title: t("Go to the implementation"), onclick: () => open(target.line, target.file) }, "→ impl")
+            : null,
+          h(
+            "span",
+            { class: "at", title: t("Go to line {0}", step.line + 1), onclick: () => open(step.line, step.file) },
+            `:${step.line + 1}`,
+          ),
         ),
       ),
       under.length ? h("div", { class: "under" }, under) : null,
@@ -665,7 +677,7 @@
   const bar = (model) =>
     h(
       "div",
-      { class: "bar" },
+      { class: `bar${state.options ? " options" : ""}` },
       // Alone in a tab: the way back to the code. Beside the code there is nothing to switch.
       model.panel
         ? null
@@ -681,6 +693,18 @@
         model.file ?? "Gauge",
       ),
       h("span", { class: "spacer" }),
+      // In a narrow pane the two choices of how the steps read are behind one button:
+      // they are set once, and took two lines above every specification.
+      h(
+        "button",
+        {
+          class: `btn viewopts${state.options ? " on" : ""}`,
+          "aria-expanded": String(Boolean(state.options)),
+          title: t("How the steps are shown: parameters, concepts"),
+          onclick: () => ((state.options = !state.options), render()),
+        },
+        `${t("View")} ${state.options ? "▴" : "▾"}`,
+      ),
       // What the buttons choose is said before them: "Both / Values / Parameters" alone
       // had to be tried to be understood.
       h(
@@ -731,6 +755,51 @@
           ),
     );
 
+  // The scenario the caret of the code is in: marked, and brought into sight when the
+  // caret enters it (not at every move in it: the user may have scrolled on purpose).
+  let followed = null;
+  const follow = () => {
+    const model = state.model;
+    const scroll = root.querySelector(".scroll");
+    if (!model?.panel || !scroll || model.caret == null) return;
+    let current = null;
+    for (const el of scroll.querySelectorAll(".scenario[data-line]")) {
+      if (Number(el.dataset.line) <= model.caret) current = el;
+      el.classList.remove("current");
+    }
+    if (!current) {
+      followed = null;
+      return;
+    }
+    current.classList.add("current");
+    const key = `${model.path}:${current.dataset.index}`;
+    if (key === followed) return;
+    followed = key;
+    const [top, bottom] = [current.offsetTop - scroll.offsetTop, current.offsetTop - scroll.offsetTop + current.offsetHeight];
+    if (top < scroll.scrollTop || bottom > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = Math.max(0, top - 8);
+  };
+  // How a scenario ended in the last run that had it.
+  const outcomeEl = (scenario) => {
+    if (scenario.running) return h("span", { class: "outcome running", title: t("The scenario is running") }, t("Running…"));
+    if (scenario.ended === true) return h("span", { class: "outcome passed", title: t("The scenario passed in its last run") }, `✓ ${t("Passed")}`);
+    if (scenario.ended === false) return h("span", { class: "outcome failed", title: t("The scenario failed in its last run") }, `✕ ${t("Failed")}`);
+    return null;
+  };
+  // What a failed scenario said: the first lines, the rest on a click.
+  const failureEl = (scenario, key) => {
+    if (scenario.ended !== false || scenario.running || !scenario.failure) return null;
+    const lines = scenario.failure.split("\n");
+    const whole = state.open.has(key) || lines.length <= 3;
+    return h(
+      "div",
+      { class: "failure" },
+      h("pre", null, (whole ? lines : lines.slice(0, 3)).join("\n")),
+      lines.length > 3
+        ? h("button", { class: "more", onclick: () => (toggle(key), render()) }, whole ? t("Show less") : t("Show all {0} lines", lines.length))
+        : null,
+    );
+  };
+
   const render = () => {
     const model = state.model;
     if (!model) {
@@ -768,6 +837,22 @@
         { class: "head" },
         h("h1", { class: "goto", title: t("Go to line {0}", model.line + 1), onclick: () => open(model.line) }, model.name ?? model.file),
         tagsEl(model.tags),
+        (() => {
+          const ended = model.scenarios.filter((sc) => sc.ended != null && !sc.running);
+          const failed = ended.filter((sc) => sc.ended === false).length;
+          const running = model.scenarios.some((sc) => sc.running);
+          if (!ended.length && !running) return null;
+          const words = [];
+          if (failed) words.push(t("{0} failed", failed));
+          if (ended.length - failed) words.push(t("{0} passed", ended.length - failed));
+          const rest = model.scenarios.length - ended.length;
+          if (rest && ended.length) words.push(t("{0} not run", rest));
+          return h(
+            "div",
+            { class: `lastrun ${running ? "running" : failed ? "failed" : "passed"}` },
+            running ? t("Running…") : `${t("Last run")}: ${words.join(", ")}`,
+          );
+        })(),
       ),
     );
     // With rows the table lives in the bar above; without, it says here why nothing runs on it.
@@ -784,7 +869,7 @@
       content.push(
         h(
           "div",
-          { class: "scenario" },
+          { class: `scenario${scenario.ended === false && !scenario.running ? " failed" : ""}`, dataset: { line: scenario.line, index } },
           h(
             "div",
             { class: "schead" },
@@ -792,7 +877,9 @@
               "div",
               { class: "grow" },
               h("h2", { class: "goto", title: t("Go to line {0}", scenario.line + 1), onclick: () => open(scenario.line) }, scenario.name),
-              tagsEl(scenario.tags),
+              // (How it ended, under the name with the tags: beside the name it took
+              // the width the name needs in a narrow pane.)
+              h("div", { class: "meta" }, outcomeEl(scenario), tagsEl(scenario.tags)),
             ),
             h(
               "button",
@@ -800,6 +887,7 @@
               `▶ ${t("Run")}`,
             ),
           ),
+          failureEl(scenario, `${id}:f`),
           h(
             "div",
             { class: "scbody" },
@@ -841,6 +929,7 @@
       : null;
     root.replaceChildren(...[bar(model), sticky, scroll].filter(Boolean));
     scroll.scrollTop = keep;
+    follow();
     for (const wrap of root.querySelectorAll(".tablewrap.five")) fiveRows(wrap);
     for (const box of root.querySelectorAll(".tablebox")) edges(box);
     // The chosen row stays in sight inside its table.

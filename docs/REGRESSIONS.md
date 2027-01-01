@@ -74,6 +74,9 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | --- | --- | --- | --- |
 | Cây, preview, mind map không theo file đã lưu | 0.4.1 | integration `a_saved_specification_updates_the_tree_and_the_pages`; unit `follows_file_changes` | |
 | Nút Preview không có icon | 0.4.2 | desktop D4 "The button of the preview shows its icon" | |
+| Chạy từ preview nhưng preview không cho biết kết quả (phải nhìn sang cửa sổ Run) | 0.9.4 | unit `the_preview_shows_the_last_run_and_goes_with_the_caret`; trang P31; desktop D6 "preview-last-run", "preview-run-from-preview" | tính năng mới |
+| Preview cạnh code không đi theo con trỏ: sửa scenario cuối file phải tự cuộn preview | 0.9.4 | unit như trên (phần cuối); trang P32; desktop D6 "preview-follows-caret" | tính năng mới |
+| Khung hẹp: phần điều khiển chiếm 5–6 dòng, nút `Name` bị cắt, chữ của step bị ngắt sớm vì `→ impl :12` vô hình vẫn giữ chỗ | 0.9.4 | trang P30; desktop D6 "preview-last-run" (một dòng, lựa chọn nằm sau View) | chưa thử bỏ bản sửa |
 | Ctrl+click vào `<file:…>` trong preview không mở file | 0.6.0 | pages "Giữ Ctrl và bấm `<file:invoice_note.txt>`…" | |
 | Mind map 1.284 spec là một dải đường nối dày đặc | 0.9.1 | pages "43 thư mục → 43 đường nối…" | |
 | Tên tiếng Việt dạng NFD bị rời dấu | 0.9.1 | unit `src/shown.rs`; pages; desktop | |

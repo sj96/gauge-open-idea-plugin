@@ -14,7 +14,7 @@ use openidea_plugin::providers::{Document, Providers};
 use openidea_plugin::syntax::SyntaxProvider;
 use openidea_plugin::views::Body;
 use openidea_plugin::views::{ViewEvent, Views};
-use openidea_plugin::{ExecutionConfigurations, Position, Range, RunAnything, TestResults};
+use openidea_plugin::{ExecutionConfigurations, Plugin, Position, Range, RunAnything, TestResults};
 use openidea_plugin_gauge::plugin::Gauge;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -216,8 +216,21 @@ fn main() {
             host.add_file(rel, text);
             host.open_editor(&format!("/project/{rel}"), "gauge", text, &[(0, 0, 0, 0)]);
         }
-        let event = ViewEvent::Message(request["message"].as_str().unwrap_or_default().to_owned());
-        let error = plugin.handle(view, event, &host.invocation()).err().map(|e| format!("{e:?}"));
+        // What a run printed (the IDE hands it to the plugin as it comes), and the caret
+        // moving in the code: the pages are told, as in the IDE.
+        if let Some(output) = request["output"].as_str() {
+            plugin.parse("gauge.run", output);
+        }
+        if request.get("caret").is_some_and(|c| c.is_object()) {
+            let event = openidea_plugin::Event::Other { kind: "caret-moved".into(), data: request["caret"].to_string() };
+            plugin.handle_events(&[event], &host.invocation());
+        }
+        let error = match request["message"].as_str() {
+            Some(message) => {
+                plugin.handle(view, ViewEvent::Message(message.to_owned()), &host.invocation()).err().map(|e| format!("{e:?}"))
+            }
+            None => None,
+        };
         let posted = host.view_messages();
         let locations = host.opened_locations();
         let started = host.configuration_runs();
