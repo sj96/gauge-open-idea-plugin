@@ -54,6 +54,9 @@ Cột "Đã thử bỏ bản sửa": *có* nghĩa là đã tạm bỏ bản sử
 | Loại token mà scheme mặc định không tô màu | 0.3.3 | integration `code_is_coloured_with_kinds_the_default_schemes_colour` | |
 | Hover hiện đường dẫn tuyệt đối | 0.3.3 | integration `hover_definition_markers_and_links` | |
 | Giữ Ctrl: chỉ phần chữ giữa hai tham số là link | 0.9.1 | unit `describes_and_marks` | |
+| *Create step implementation*: không hỏi tạo ở đâu (chỉ hỏi khi có nhiều file), không tạo được file mới, không mở code sau khi tạo | 0.9.3 | unit `a_missing_step_is_created_where_the_user_says_and_the_code_opens`, `places_a_step_and_says_where_to_write_on`, `offers_a_place_for_a_new_file`; desktop D32 | tính năng mới: test không biên dịch nếu thiếu |
+| Step vừa tạo vẫn bị gạch chân cho tới khi file được sửa lần nữa (plugin không coi file mình ghi là thay đổi của dự án) | 0.9.3 | unit `a_missing_step_is_created_where_the_user_says_and_the_code_opens` (phần cuối); desktop D32 | có: bỏ bản sửa thì test trượt |
+| Stub TypeScript viết kiểu JavaScript (`step(...)`), gauge-ts không nhận | 0.9.3 | unit `places_a_step_and_says_where_to_write_on` | |
 | Ctrl+click vào tham số của step không mở implementation | 0.9.1 | desktop "the implementation of the step opens, at its line" | |
 | Ghi chú khi giữ Ctrl hiện markdown thô | 0.9.1 | không thể quay lại: link không còn mang ghi chú (kiểu `DocumentLink` không có trường đó) | |
 | Concept không được dùng bị làm mờ giữa các tiêu đề khác | 0.9.1 | unit `a_concept_nothing_uses_is_not_faded`; desktop "every concept heading has the same colour, the unused ones too" | |

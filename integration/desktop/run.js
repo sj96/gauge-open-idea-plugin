@@ -1424,6 +1424,129 @@ async function dataSilent(s) {
   return s;
 }
 
+/**
+ * Create step implementation: where the step goes is asked, and the code opens at the new method.
+ */
+async function createStep(s) {
+  heading(
+    "D32",
+    "A step nobody implements yet: choose where to create it, and land in the code",
+    "A user writes a new step in a specification; it is underlined, nobody implements it. They press Alt+Enter and choose *Create step implementation*. As in the Gauge plugin of IntelliJ, a list asks where: a new file, or one of the files that have steps. The method is written there and the code opens at it, its body selected, ready to be typed over. (Before: the step was written into a file without showing it, a new file could not be made, and the user had to find the code themselves.)",
+  );
+  const root = path.join(WORK, "create-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const spec = ["# Receipts", "", "## Sends a receipt", "* Sign in as \"An\"", "* Send the receipt to \"an@shop.vn\"", "* Print the receipt", "* Archive the receipt", ""];
+  fs.writeFileSync(path.join(root, "specs", "account", "receipts.spec"), spec.join("\n"));
+  const STEPS = path.join(root, "src", "test", "java", "shop", "Steps.java");
+  const FRESH = path.join(root, "src", "test", "java", "shop", "StepImplementation.java");
+  const stepsBefore = fs.readFileSync(STEPS, "utf8");
+  await s.end();
+  await sleep(1000);
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "create-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "account"], "receipts.spec");
+  await s.wait("button.cm-plugin-gutter-action", null, 30000);
+  // The steps of the file that are underlined as a problem.
+  const wrong = () => s.run("return [...document.querySelectorAll('.cm-content > .cm-line')].filter((l) => l.querySelector('[class*=cm-lintRange]')).map((l) => l.textContent.trim());");
+  await until("the three new steps underlined", async () => (await wrong()).length === 3, 60000).catch(() => {});
+  const place = (text) => s.run("const l = [...document.querySelectorAll('.cm-content > .cm-line')].find((l) => l.textContent.includes(arguments[0])); if (!l) return null; const r = l.getBoundingClientRect(); return [Math.round(r.left + 90), Math.round(r.top + r.height / 2)];", text);
+  const listed = () => s.run("return [...document.querySelectorAll('[role=menuitem], [role=option]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || '').trim().replace(/\\s*\\n\\s*/g, ' · ')).filter(Boolean);");
+  const tab = () => text(s, "[role=tab][aria-selected=true]");
+  const selected = () => s.run("return String(window.getSelection());");
+  // Alt+Enter on a step, then the quick fix.
+  const ask = async (step) => {
+    await s.clickText("receipts.spec", "[role=tab]").catch(() => {});
+    await sleep(600);
+    // (The popup of the step asked about before may lie over the next lines: the pointer
+    // leaves it first.)
+    await s.keys(KEY.escape);
+    const away = await place("# Receipts");
+    await s.clickAt(away[0] + 400, away[1]);
+    await sleep(1200);
+    const at = await place(step);
+    await s.clickAt(at[0], at[1]);
+    await sleep(500);
+    await s.chord(KEY.alt, KEY.enter);
+    await until("the list of the caret", async () => (await listed()).some((o) => /^Create step implementation/.test(o)), 8000).catch(() => {});
+    const quick = await listed();
+    // (It is the first of the list, and chosen: Enter takes it.)
+    await s.keys(KEY.enter);
+    await until("the list of places", async () => (await listed()).some((o) => /^Create new file/.test(o)), 10000).catch(() => {});
+    await sleep(400);
+    return { quick, places: await listed(), title: await s.run("const d = [...document.querySelectorAll('[role=dialog], [role=listbox]')].find((e) => /Choose implementation file/.test(e.innerText || e.getAttribute('aria-label') || '')); return d ? (d.getAttribute('aria-label') || d.innerText.split('\\n')[0]) : '';") };
+  };
+
+  const first = await ask("Send the receipt");
+  await step(
+    s,
+    "open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to \"an@shop.vn\"`, press **Alt+Enter** and choose **Create step implementation for …**",
+    [
+      ["the three new steps are underlined", (await wrong()).length === 3 || first.places.length > 0, JSON.stringify(await wrong())],
+      ["the list of the caret offers *Create step implementation for 'Send the receipt to \"an@shop.vn\"'*", first.quick.some((o) => /^Create step implementation for 'Send the receipt to/.test(o)), JSON.stringify(first.quick)],
+      ["a list asks where the step is created, as the Gauge plugin of IntelliJ does: **Create new file** first, then the file of the project that has steps, by name with its path", /^Create new file/.test(first.places[0] ?? "") && /^Steps\.java/.test(first.places[1] ?? "") && /src\/test\/java\/shop\/Steps\.java/.test(first.places[1] ?? ""), JSON.stringify(first.places)],
+      ["the list is headed *Choose implementation file* and says which step it is about", /Choose implementation file: 'Send the receipt to/.test(first.title), first.title],
+    ],
+    "create-step-where",
+  );
+  await s.keys(KEY.down);
+  await sleep(300);
+  await s.keys(KEY.enter);
+  await until("Steps.java in front", async () => (await tab()).includes("Steps.java"), 15000).catch(() => {});
+  await sleep(1200);
+  const inSteps = { tab: await tab(), selected: await selected(), disk: fs.readFileSync(STEPS, "utf8") };
+  await step(
+    s,
+    "choose **Steps.java** (↓, Enter)",
+    [
+      ["the code opens: `Steps.java` is the tab in front (before, nothing opened)", inSteps.tab.includes("Steps.java"), inSteps.tab],
+      ["the caret is in the new method: its body is selected, so typing replaces *Not implemented*", inSteps.selected.trim() === 'throw new UnsupportedOperationException("Not implemented");', JSON.stringify(inSteps.selected)],
+      ["the file on disk has the new method, in the class, after the methods that were there; nothing else changed", inSteps.disk.includes('    @Step("Send the receipt to <arg0>")\n    public void sendTheReceiptTo(Object arg0) {') && inSteps.disk.trimEnd().endsWith("}") && inSteps.disk.startsWith(stepsBefore.slice(0, stepsBefore.lastIndexOf("}")).trimEnd()), inSteps.disk.slice(-400)],
+    ],
+    "create-step-code",
+  );
+  await s.clickText("receipts.spec", "[role=tab]").catch(() => {});
+  await until("the step known", async () => !(await wrong()).some((l) => l.includes("Send the receipt")), 30000).catch(() => {});
+  await step(s, "go back to `receipts.spec`; nothing is typed", [["the step is not underlined any more; the two others still are", JSON.stringify(await wrong()) === JSON.stringify([spec[5], spec[6]]), JSON.stringify(await wrong())]], "create-step-known");
+
+  // A new file.
+  await ask("Print the receipt");
+  await s.keys(KEY.enter);
+  await until("the new file in front", async () => (await tab()).includes("StepImplementation.java"), 15000).catch(() => {});
+  await sleep(1200);
+  const made = { tab: await tab(), selected: await selected(), disk: fs.existsSync(FRESH) ? fs.readFileSync(FRESH, "utf8") : null };
+  await step(
+    s,
+    "on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)",
+    [
+      ["no question is asked: the file is made at once beside the file that has the steps, `src/test/java/shop/StepImplementation.java`", fs.existsSync(FRESH), FRESH],
+      ["the file is made with what Gauge needs to find steps in it: the package of the folder, the import, a class; and the step in it", made.disk === 'package shop;\n\nimport com.thoughtworks.gauge.Step;\n\npublic class StepImplementation {\n    @Step("Print the receipt")\n    public void printTheReceipt() {\n        throw new UnsupportedOperationException("Not implemented");\n    }\n}\n', JSON.stringify(made.disk)],
+      ["it opens, the body of the method selected", made.tab.includes("StepImplementation.java") && made.selected.trim() === 'throw new UnsupportedOperationException("Not implemented");', JSON.stringify([made.tab, made.selected])],
+    ],
+    "create-step-new-file-code",
+  );
+  await s.clickText("receipts.spec", "[role=tab]").catch(() => {});
+  await until("the step known", async () => !(await wrong()).some((l) => l.includes("Print the receipt")), 30000).catch(() => {});
+  const third = await ask("Archive the receipt");
+  await step(
+    s,
+    "back in the specification, ask the same for `* Archive the receipt`",
+    [
+      ["`* Print the receipt` is not underlined any more", !(await wrong()).some((l) => l.includes("Print the receipt")) || third.places.length > 0, JSON.stringify(await wrong())],
+      ["the file used last is the first file of the list (steps of one feature are written one after another): Create new file, StepImplementation.java, Steps.java", /^Create new file/.test(third.places[0] ?? "") && /^StepImplementation\.java/.test(third.places[1] ?? "") && /^Steps\.java/.test(third.places[2] ?? ""), JSON.stringify(third.places)],
+    ],
+    "create-step-last-used",
+  );
+  await s.keys(KEY.escape);
+  await sleep(800);
+  const untouched = fs.readFileSync(FRESH, "utf8");
+  await step(s, "press **Escape** on the list", [["nothing is written and no file opens: the list was only a question", !/Archive/.test(untouched) && !/Archive/.test(fs.readFileSync(STEPS, "utf8")) && (await tab()).includes("receipts.spec"), await tab()]], "create-step-cancel");
+  return s;
+}
+
 async function userLevels(s) {
   const found = [];
   const root = path.join(WORK, "levels-shop");
@@ -3840,6 +3963,7 @@ async function main() {
     if (!ONLY || ONLY === "edit") s = await tableEdit(s);
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
     if (!ONLY || ONLY === "data" || ONLY === "silent") s = await dataSilent(s);
+    if (!ONLY || ONLY === "create") s = await createStep(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (!ONLY || ONLY === "modules") s = await mavenModules(s);
     if (!ONLY || ONLY === "deps") s = await dependencyAdded(s);

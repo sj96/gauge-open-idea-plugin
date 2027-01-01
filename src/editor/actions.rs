@@ -125,6 +125,13 @@ pub fn stub(lang: Lang, signature: &Signature, indent: &str) -> String {
             "    throw new System.NotImplementedException();".to_owned(),
             "}".to_owned(),
         ],
+        // gauge-ts: a method with a decorator, in the class of the file.
+        Lang::TypeScript if !indent.is_empty() => vec![
+            format!("@Step(\"{quoted}\")"),
+            format!("public async {method}({}) {{", list(&|p| format!("{p}: any"))),
+            "  throw new Error(\"Not implemented\");".to_owned(),
+            "}".to_owned(),
+        ],
         Lang::JavaScript | Lang::TypeScript => vec![
             format!("step(\"{quoted}\", async function ({}) {{", list(&|p| p.to_owned())),
             "    throw new Error(\"Not implemented\");".to_owned(),
@@ -170,8 +177,153 @@ pub fn insertion(lang: Lang, text: &str) -> (usize, &'static str) {
                 _ => (text.len(), ""),
             }
         }
+        Lang::TypeScript if text.contains("class ") => match braces.last() {
+            Some(last) => (line_start(*last), "  "),
+            None => (text.len(), ""),
+        },
         _ => (text.len(), ""),
     }
+}
+
+/// `text` of a source file with the implementation of a step added, and the place of the
+/// line to write next: the body of the new method, selected, so that typing replaces it.
+pub fn placed(lang: Lang, text: &str, signature: &Signature) -> (String, Range) {
+    let (at, indent) = insertion(lang, text);
+    let mut addition = stub(lang, signature, indent);
+    // Which line of the stub is its body.
+    let body = match lang {
+        Lang::Java | Lang::Kotlin | Lang::Python => 2,
+        Lang::CSharp => 3,
+        Lang::TypeScript if !indent.is_empty() => 2,
+        _ => 1,
+    };
+    let before = &text[..at];
+    let mut lead = String::new();
+    if !before.is_empty() && !before.ends_with('\n') {
+        lead.push('\n');
+    }
+    // An empty line before it, except right after the brace that opens the class.
+    let opens = before.trim_end().ends_with('{');
+    if !before.trim().is_empty() && !opens && !before.ends_with("\n\n") {
+        lead.push('\n');
+    }
+    addition.insert_str(0, &lead);
+    let mut out = String::with_capacity(text.len() + addition.len());
+    out.push_str(before);
+    out.push_str(&addition);
+    out.push_str(&text[at..]);
+    let first = out[..at + lead.len()].matches('\n').count() + body;
+    let line = out.lines().nth(first).unwrap_or_default();
+    let from = line.len() - line.trim_start().len();
+    let to = line.trim_end().len();
+    let col = |bytes: usize| line[..bytes].encode_utf16().count() as u32;
+    let range = Range {
+        start: openidea_plugin::Position::new(first as u32, col(from)),
+        end: openidea_plugin::Position::new(first as u32, col(to)),
+    };
+    (out, range)
+}
+
+/// The folder step implementations of a runner are kept in, where the project has none yet.
+fn home_of(runner: &str) -> (&'static str, &'static str) {
+    match runner.to_ascii_lowercase().as_str() {
+        "java" => ("src/test/java", "StepImplementation.java"),
+        "kotlin" => ("src/test/kotlin", "StepImplementation.kt"),
+        "csharp" | "dotnet" => ("", "StepImplementation.cs"),
+        "js" | "javascript" => ("tests", "step_implementation.js"),
+        "ts" | "typescript" => ("tests", "StepImplementation.ts"),
+        "python" => ("step_impl", "step_impl.py"),
+        "ruby" => ("step_implementations", "step_implementation.rb"),
+        "go" => ("stepImpl", "step_implementation.go"),
+        _ => ("", "StepImplementation.java"),
+    }
+}
+
+/// The path offered for a new file of step implementations: beside the file that has most
+/// of them (`files` is in that order), else where the runner keeps them; a name no file has.
+pub fn new_path(runner: &str, files: &[String], taken: impl Fn(&str) -> bool) -> String {
+    let (home, default) = home_of(runner);
+    let (folder, name) = match files.first() {
+        Some(first) => {
+            let extension = paths::extension(first);
+            let stem = default.rsplit_once('.').map_or(default, |(stem, _)| stem);
+            (paths::parent(first).to_owned(), format!("{stem}.{extension}"))
+        }
+        None => (home.to_owned(), default.to_owned()),
+    };
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let at = |n: usize| {
+        let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem}{n}.{extension}") };
+        if folder.is_empty() { name } else { format!("{folder}/{name}") }
+    };
+    (1..1000).map(at).find(|path| !taken(path)).unwrap_or_else(|| at(1))
+}
+
+/// An identifier a class can have, from the name of its file.
+fn class_name(rel: &str) -> String {
+    let name = paths::name(rel);
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let mut out = String::new();
+    let mut upper = true;
+    for ch in stem.chars() {
+        if ch.is_alphanumeric() {
+            out.push(if upper { ch.to_ascii_uppercase() } else { ch });
+            upper = false;
+        } else {
+            upper = true;
+        }
+    }
+    if out.is_empty() || out.starts_with(|c: char| c.is_ascii_digit()) {
+        out.insert_str(0, "Steps");
+    }
+    out
+}
+
+/// What a new file of step implementations starts with: what the runner needs to find
+/// steps in it. `sibling` is a file of the same folder: its package or namespace is taken.
+pub fn new_file(lang: Lang, rel: &str, sibling: Option<&str>) -> String {
+    let class = class_name(rel);
+    let line_of = |word: &str| {
+        sibling?.lines().map(str::trim).find(|l| l.starts_with(word)).map(|l| l.trim_end_matches([';', '{', ' ']).to_owned())
+    };
+    // (A Java or Kotlin file without a sibling: the folders under the source root.)
+    let package = || {
+        line_of("package ").or_else(|| {
+            let folder = paths::parent(rel);
+            let under = ["src/test/java/", "src/test/kotlin/", "src/main/java/", "src/main/kotlin/"]
+                .iter()
+                .find_map(|root| folder.strip_prefix(root));
+            under.filter(|p| !p.is_empty()).map(|p| format!("package {}", p.replace('/', ".")))
+        })
+    };
+    match lang {
+        Lang::Java => {
+            let package = package().map(|p| format!("{p};\n\n")).unwrap_or_default();
+            format!("{package}import com.thoughtworks.gauge.Step;\n\npublic class {class} {{\n}}\n")
+        }
+        Lang::Kotlin => {
+            let package = package().map(|p| format!("{p}\n\n")).unwrap_or_default();
+            format!("{package}import com.thoughtworks.gauge.Step\n\nclass {class} {{\n}}\n")
+        }
+        Lang::CSharp => {
+            let namespace = line_of("namespace ").unwrap_or_else(|| "namespace Steps".to_owned());
+            format!("using Gauge.CSharp.Lib.Attribute;\n\n{namespace}\n{{\n    public class {class}\n    {{\n    }}\n}}\n")
+        }
+        Lang::JavaScript => "/* globals gauge*/\n\"use strict\";\n".to_owned(),
+        Lang::TypeScript => format!("import {{ Step }} from \"gauge-ts\";\n\nexport default class {class} {{\n}}\n"),
+        Lang::Python => "from getgauge.python import step\n".to_owned(),
+        Lang::Ruby => String::new(),
+        Lang::Go => {
+            let package = line_of("package ").unwrap_or_else(|| "package stepImpl".to_owned());
+            format!("{package}\n\nimport \"github.com/getgauge-contrib/gauge-go/gauge\"\n")
+        }
+    }
+}
+
+/// The line of the step the action *Create step implementation* is about, when `action` is that one.
+pub fn implement_line(action: &CodeAction) -> Option<usize> {
+    let data = serde_json::from_str::<Data>(action.data.as_deref()?).ok()?;
+    (data.kind == "implement").then_some(data.line)
 }
 
 fn step_lines(ctx: &Ctx, selection: Range) -> Vec<Step> {
@@ -330,26 +482,6 @@ pub fn resolve(ctx: &Ctx, mut action: CodeAction) -> Result<CodeAction, Error> {
         ctx.doc.steps().into_iter().filter(|s| s.line >= data.line && s.end_line <= data.end).collect();
     let first = *steps.first().ok_or(Error::Stale)?;
     match data.kind.as_str() {
-        "implement" => {
-            let files: Vec<String> = gauge.implementation_files().into_iter().map(|(file, _)| file).collect();
-            let title = tr("Step implementation file", "File cài đặt step");
-            let file = choose(title, files).map_err(|error| match error {
-                Error::NotFound(_) => Error::Failed(
-                    tr(
-                        "No step implementation file found. Create one in the project first.",
-                        "Chưa có file cài đặt step nào. Hãy tạo một file trong dự án trước.",
-                    )
-                    .to_owned(),
-                ),
-                other => other,
-            })?;
-            let lang = Lang::of_path(&file).ok_or_else(|| Error::Invalid(file.clone()))?;
-            let signature = signature(first);
-            action.edits = vec![append(gauge, project, &file, |text| {
-                let (at, indent) = insertion(lang, text);
-                (at, stub(lang, &signature, indent))
-            })?];
-        }
         "concept" => {
             let title = tr("Concept file", "File concept");
             let file = choose(title, concept_files(gauge)).map_err(|error| match error {
@@ -444,6 +576,63 @@ mod tests {
         assert_eq!(insertion(Lang::CSharp, cs), (cs.find("    }").unwrap(), "        "));
     }
 
+    /// The step goes into the class of the file, and the place to go on writing is the
+    /// body of the new method, all of it (typing replaces the line that says "not implemented").
+    #[test]
+    fn places_a_step_and_says_where_to_write_on() {
+        let signature = Signature { text: "Sign in as <arg0>".into(), params: vec!["arg0".into()], method: "signInAs".into() };
+        let (java, body) = placed(Lang::Java, JAVA, &signature);
+        assert_eq!(
+            java,
+            "class A {\n    @Step(\"Open <page> page\")\n    public void open(String p) {}\n\n    @Step(\"Sign in as <arg0>\")\n    public void signInAsWith(Object arg0) {\n        throw new UnsupportedOperationException(\"Not implemented\");\n    }\n}\n"
+                .replace("signInAsWith", "signInAs")
+        );
+        assert_eq!((body.start, body.end), (Position::new(6, 8), Position::new(6, 67)));
+        // A file just made: no empty line after the brace that opens the class.
+        let fresh = new_file(Lang::Java, "src/test/java/shop/cart/CartSteps.java", None);
+        assert_eq!(fresh, "package shop.cart;\n\nimport com.thoughtworks.gauge.Step;\n\npublic class CartSteps {\n}\n");
+        let (java, body) = placed(Lang::Java, &fresh, &signature);
+        assert!(java.contains("public class CartSteps {\n    @Step(\"Sign in as <arg0>\")\n"), "{java}");
+        assert_eq!(body.start, Position::new(7, 8));
+        // The package of a file beside it wins over the folders.
+        assert!(new_file(Lang::Java, "src/x/B.java", Some("package shop;\nclass A {}")).starts_with("package shop;\n"));
+        // The other runners: what they need to find the step, and the body line.
+        let python = new_file(Lang::Python, "step_impl/cart.py", None);
+        let (text, body) = placed(Lang::Python, &python, &signature);
+        assert_eq!(text, "from getgauge.python import step\n\n@step(\"Sign in as <arg0>\")\ndef sign_in_as(arg0):\n    assert False, \"Not implemented\"\n");
+        assert_eq!((body.start, body.end), (Position::new(4, 4), Position::new(4, 35)));
+        let ts = new_file(Lang::TypeScript, "tests/cart-steps.ts", None);
+        let (text, body) = placed(Lang::TypeScript, &ts, &signature);
+        assert_eq!(
+            text,
+            "import { Step } from \"gauge-ts\";\n\nexport default class CartSteps {\n  @Step(\"Sign in as <arg0>\")\n  public async signInAs(arg0: any) {\n    throw new Error(\"Not implemented\");\n  }\n}\n"
+        );
+        assert_eq!(body.start, Position::new(5, 4));
+        let (text, body) = placed(Lang::JavaScript, &new_file(Lang::JavaScript, "tests/a.js", None), &signature);
+        assert!(text.ends_with("\nstep(\"Sign in as <arg0>\", async function (arg0) {\n    throw new Error(\"Not implemented\");\n});\n"), "{text}");
+        assert_eq!(body.start.line as usize, text.lines().position(|l| l.contains("throw")).unwrap());
+        let (text, body) = placed(Lang::Ruby, "", &signature);
+        assert_eq!(text.lines().nth(body.start.line as usize), Some("  raise 'Unimplemented Step'"));
+        let cs = new_file(Lang::CSharp, "Cart.cs", None);
+        let (text, body) = placed(Lang::CSharp, &cs, &signature);
+        assert_eq!(text.lines().nth(body.start.line as usize).map(str::trim), Some("throw new System.NotImplementedException();"));
+        assert!(text.contains("    public class Cart\n    {\n        [Step("), "{text}");
+    }
+
+    /// The path offered for a new file: beside the file with most steps, a name not taken;
+    /// without any such file, where the runner keeps its steps.
+    #[test]
+    fn offers_a_place_for_a_new_file() {
+        let none = |_: &str| false;
+        assert_eq!(new_path("java", &[], none), "src/test/java/StepImplementation.java");
+        assert_eq!(new_path("python", &[], none), "step_impl/step_impl.py");
+        let files = ["src/test/java/shop/Steps.java".to_owned()];
+        assert_eq!(new_path("java", &files, none), "src/test/java/shop/StepImplementation.java");
+        let taken = |path: &str| path.ends_with("/StepImplementation.java");
+        assert_eq!(new_path("java", &files, taken), "src/test/java/shop/StepImplementation2.java");
+        assert_eq!(new_path("java", &["src/k/S.kt".to_owned()], none), "src/k/StepImplementation.kt");
+    }
+
     #[test]
     fn turns_dashes_into_a_tear_down() {
         let host = MockHost::install();
@@ -486,13 +675,9 @@ mod tests {
         assert_eq!(offered.len(), 2);
         assert!(offered[0].title.contains("Sign in as \"amy\" with <file:a.txt>"), "{}", offered[0].title);
 
-        let implemented = resolve(&ctx, offered[0].clone()).unwrap();
-        let (path, edits) = &implemented.edits[0];
-        assert_eq!(path, "/project/src/A.java");
-        assert_eq!(edits[0].range.start, Position::new(3, 0));
-        assert!(edits[0].text.starts_with(
-            "\n    @Step(\"Sign in as <arg0> with <arg1>\")\n    public void signInAsWith(Object arg0, Object arg1) {"
-        ));
+        // (Where the step is implemented is asked by the plugin: see `create_step`.)
+        assert_eq!(implement_line(&offered[0]), Some(3));
+        assert_eq!(implement_line(&offered[1]), None);
 
         let concept = resolve(&ctx, offered[1].clone()).unwrap();
         assert_eq!(concept.edits[0].0, "/project/specs/c.cpt");

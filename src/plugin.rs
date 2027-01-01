@@ -197,6 +197,8 @@ pub struct Gauge {
     /// The text file of a step an action of the editor asked for (the argument of
     /// `open-data`), until the next event opens it.
     data_wanted: Option<String>,
+    /// The step an implementation is to be made for: the file, its language and text, the line.
+    step_wanted: Option<(String, String, String, usize)>,
     /// The CSV file the table of the dialog is, when it is one (`<table:users.csv>`).
     csv: Option<CsvOpen>,
     /// What the user opened (`true`) and closed in the tree of specifications, by item.
@@ -793,6 +795,7 @@ impl Gauge {
             |g: &GaugeProject| !g.is_paused() && g.file_count() <= ASK_FILES && g.is_listing() && !g.is_stable();
         self.table_wanted.is_some()
             || self.data_wanted.is_some()
+            || self.step_wanted.is_some()
             || !self.asking.is_empty()
             // (Dependencies that changed a moment after the last round: asked once it rested.)
             || !self.ask_again.is_empty()
@@ -1474,6 +1477,87 @@ impl Gauge {
         }
         host::open_editor(&gauge.absolute(&rel), None)?;
         Ok(None)
+    }
+
+    /// Create step implementation, as the user goes through it: the step is red; they ask
+    /// for its implementation; a list asks *where* (the files that have steps, the one used
+    /// last on top, and a new file as the second line); the code is written and opens at the new
+    /// method, its body selected to be typed over. (It was written into a file chosen only
+    /// when there were several, none could be made, and the code was not shown.)
+    fn create_step(&mut self, path: &str, language: &str, text: &str, line: usize) -> Result<String, Error> {
+        const NEW: &str = "\u{0}new";
+        let doc = syntax::parse(language, text, Options { multiline_steps: self.multiline });
+        let steps = doc.steps();
+        let step = steps.into_iter().find(|s| s.line <= line && line <= s.end_line).ok_or(Error::Stale)?;
+        let signature = actions::signature(step);
+        let shown = step.text.display();
+        let located = self.workspace.locate(path).ok_or_else(not_gauge)?;
+        let (project, gauge) = (located.host, located.gauge);
+        let mut files: Vec<String> = gauge.implementation_files().into_iter().map(|(file, _)| file).collect();
+        let most = files.clone();
+        // The file used last comes first: steps of one feature are written one after another.
+        let key = format!("step-file:{}", gauge.absolute(""));
+        if let Some(last) = host::storage::get(&key).ok().flatten()
+            && let Some(at) = files.iter().position(|f| *f == last)
+        {
+            let last = files.remove(at);
+            files.insert(0, last);
+        }
+        // As the Gauge plugin of IntelliJ asks: "Create new file" first, then the files.
+        let mut items = vec![
+            PickItem::new(NEW, tr("Create new file", "Tạo file mới"))
+                .description(tr("A new file for step implementations, beside the others", "Một file cài đặt step mới, cạnh các file đang có")),
+        ];
+        items.extend(files.iter().map(|f| PickItem::new(f, paths::name(f)).description(f)));
+        let title = format!("{}: '{shown}'", tr("Choose implementation file", "Chọn file cài đặt"));
+        let chosen = host::pick(&title, &items)?.ok_or(Error::Cancelled)?;
+        let denied = |error: Error| match error {
+            Error::Denied(_) => failed(
+                "The plugin is not allowed to write in the project: grant \"project.write\" to Gauge in Settings › Plugins.",
+                "Plugin chưa được phép ghi vào dự án: cấp \"project.write\" cho Gauge trong Settings › Plugins.",
+            ),
+            other => other,
+        };
+        let (rel, before) = if chosen == NEW {
+            let offered = actions::new_path(&gauge.config.runner, &most, |rel| {
+                project.exists(&gauge.host_path(rel)).unwrap_or(false)
+            });
+            // (Made without a question, as there: a name no file has, beside the file
+            // that has most steps, or where the runner keeps them.)
+            let rel = offered;
+            let lang = impls::Lang::of_path(&rel);
+            {
+                let folder = paths::parent(&rel);
+                let sibling = most
+                    .iter()
+                    .find(|f| paths::parent(f) == folder)
+                    .and_then(|f| project.read_file(&gauge.host_path(f)).ok());
+                let text = actions::new_file(lang.ok_or(Error::Stale)?, &rel, sibling.as_deref());
+                (rel, text)
+            }
+        } else {
+            let text = project.read_file(&gauge.host_path(&chosen))?;
+            (chosen, text)
+        };
+        let lang = impls::Lang::of_path(&rel).ok_or_else(|| Error::Invalid(rel.clone()))?;
+        let (after, body) = actions::placed(lang, &before, &signature);
+        let host_path = gauge.host_path(&rel);
+        match project.write_file(&host_path, &after) {
+            // The file is open with changes that are not saved: the step is added to what
+            // the tab has, and is saved with it.
+            Err(Error::Invalid(_)) => {
+                let document = project.document(&host_path)?;
+                let (now, body) = actions::placed(lang, &document.text, &signature);
+                let end = LineIndex::new(&document.text).position(document.text.len());
+                let whole = Range { start: Position::new(0, 0), end };
+                project.apply_document_edits(&host_path, document.version, &[TextEdit { range: whole, text: now }])?;
+                host::open_editor(&gauge.absolute(&rel), Some(body))?;
+            }
+            Err(other) => return Err(denied(other)),
+            Ok(()) => host::open_editor(&gauge.absolute(&rel), Some(body))?,
+        }
+        let _ = host::storage::set(&key, &rel);
+        Ok(gauge.absolute(&rel))
     }
 
     /// Edit Table: the table at the caret (or at the line a caller names) opens as a grid in
@@ -2417,11 +2501,25 @@ impl Plugin for Gauge {
         {
             host::notify(NotificationLevel::Warning, "Gauge", &why);
         }
+        // (What the plugin wrote itself is a change of the project as any other: the step
+        // stayed underlined until the file was touched again.)
+        let mut written = Vec::new();
+        if let Some((path, language, text, line)) = self.step_wanted.take() {
+            match self.create_step(&path, &language, &text, line) {
+                Ok(file) => written.push(Event::FilesChanged(openidea_plugin::FilesChanged {
+                    modified: vec![file],
+                    ..Default::default()
+                })),
+                Err(Error::Failed(why)) => host::notify(NotificationLevel::Warning, "Gauge", &why),
+                Err(Error::Cancelled) => {}
+                Err(other) => host::notify(NotificationLevel::Warning, "Gauge", &other.to_string()),
+            }
+        }
         let mut refresh = false;
         let mut follow = false;
         // How many of the events are calls the plugin asked for itself.
         let mut own = 0;
-        for event in events {
+        for event in events.iter().chain(&written) {
             match event {
                 Event::FilesChanged(batch) => {
                     let (mut builds, mut modules) = (false, false);
@@ -2683,6 +2781,13 @@ impl Providers for Gauge {
                 // (The CSV file of the step on that line.)
                 _ => self.table_wanted = Some((doc.path.clone(), doc.language.clone(), doc.text.clone(), line)),
             }
+            self.call_again();
+            return Ok(action);
+        }
+        // Create step implementation: asks where, writes, and opens the code. Asking and
+        // opening are for a command or an event, as the dialog above.
+        if let Some(line) = actions::implement_line(&action) {
+            self.step_wanted = Some((doc.path.clone(), doc.language.clone(), doc.text.clone(), line));
             self.call_again();
             return Ok(action);
         }
@@ -3513,6 +3618,69 @@ mod tests {
         host.open_editor("/project/src/A.java", "java", "class  A {}\n", &[]);
         plugin.handle_events(&[action("code.reformat")], &host.invocation());
         assert_eq!(host.editor_text(), "class  A {}\n");
+    }
+
+    /// Create step implementation asks where: a file that has steps, or a new one; writes
+    /// the method and opens the code at its body. (The step was written into the only file
+    /// without a question, a new file could not be made, and the code was not opened.)
+    #[test]
+    fn a_missing_step_is_created_where_the_user_says_and_the_code_opens() {
+        let (host, mut plugin) = project();
+        let doc = document("/project/specs/login.spec", SPEC);
+        let at = Range::new(Position::new(7, 3), Position::new(7, 3));
+        let offered = plugin.code_actions(&doc, at);
+        let create = offered.iter().find(|a| a.title.starts_with("Create step implementation")).expect("the quick fix").clone();
+        // The action edits nothing by itself: the plugin asks first.
+        let resolved = plugin.resolve_code_action(&doc, create).unwrap();
+        assert!(resolved.edits.is_empty());
+        let wanted = plugin.step_wanted.clone().expect("the step is remembered for the question");
+        assert_eq!((wanted.0.as_str(), wanted.3), ("/project/specs/login.spec", 7));
+        let disk = |rel: &str| host::projects().unwrap()[0].read_file(rel);
+        let create = |plugin: &mut Gauge| plugin.create_step("/project/specs/login.spec", "gauge", SPEC, 7);
+
+        // The list is dismissed: nothing is written, nothing opens.
+        assert!(matches!(create(&mut plugin), Err(Error::Cancelled)));
+        assert_eq!(disk("src/A.java").unwrap(), JAVA);
+        let open = || {
+            let editor = host.invocation().editor().expect("an editor is open");
+            let at = editor.selections().unwrap()[0];
+            (editor.path(), at.start.line, at.start.character, at.end.character)
+        };
+
+        // A file that has steps: the method goes into its class and the code opens at the body.
+        host.answer_next_prompt(Some(&["src/A.java"]));
+        create(&mut plugin).unwrap();
+        let java = disk("src/A.java").unwrap();
+        assert!(java.ends_with("\n    @Step(\"Missing step\")\n    public void missingStep() {\n        throw new UnsupportedOperationException(\"Not implemented\");\n    }\n}\n"), "{java}");
+        assert!(java.starts_with("class A {\n    @Step(\"Open <page> page\")"), "what was there is kept: {java}");
+        // (The whole body is selected: typing replaces "not implemented".)
+        assert_eq!(open(), ("/project/src/A.java".to_owned(), 6, 8, 67));
+
+        // "Create new file": made without a question, beside the file that has the steps,
+        // with what the runner needs; it opens at the body.
+        host.answer_next_prompt(Some(&["\u{0}new"]));
+        let written = create(&mut plugin).unwrap();
+        assert_eq!(written, "/project/src/StepImplementation.java");
+        assert_eq!(
+            disk("src/StepImplementation.java").unwrap(),
+            "import com.thoughtworks.gauge.Step;\n\npublic class StepImplementation {\n    @Step(\"Missing step\")\n    public void missingStep() {\n        throw new UnsupportedOperationException(\"Not implemented\");\n    }\n}\n"
+        );
+        assert_eq!(open(), ("/project/src/StepImplementation.java".to_owned(), 5, 8, 67));
+        // Once more: a name no file has, nothing is written over.
+        host.answer_next_prompt(Some(&["\u{0}new"]));
+        assert_eq!(create(&mut plugin).unwrap(), "/project/src/StepImplementation2.java");
+
+        // The step is known as soon as it is written: what the plugin writes is a change
+        // of the project (the step stayed underlined until the file was touched again).
+        let doc = document("/project/specs/login.spec", SPEC);
+        assert!(shown(&mut plugin, &host, &doc).iter().any(|p| p.message.contains("not found")), "before");
+        let (host, mut plugin) = project();
+        let doc = document("/project/specs/login.spec", SPEC);
+        assert!(shown(&mut plugin, &host, &doc).iter().any(|p| p.message.contains("not found")));
+        plugin.step_wanted = Some(("/project/specs/login.spec".into(), "gauge".into(), SPEC.into(), 7));
+        host.answer_next_prompt(Some(&["src/A.java"]));
+        plugin.handle_events(&[], &host.invocation());
+        assert!(!shown(&mut plugin, &host, &doc).iter().any(|p| p.message.contains("not found")));
     }
 
     /// Edit Table: the table at the caret opens as a grid in a dialog; what the dialog sends
