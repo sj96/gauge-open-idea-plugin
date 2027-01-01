@@ -57,7 +57,7 @@ async function preview(browser) {
     ["Thanh dòng hiện 'Row 1 / 12' và tóm tắt dòng", (await text(v, ".rowbar")).includes("12") && (await text(v, ".rowbar .summary")).includes("An Nguyen"), await text(v, ".rowbar")],
     ["Context step đã điền email của dòng 1", all.includes("Đăng nhập với email an@example.com"), all.slice(0, 120)],
     ["Step trong scenario đã điền hạng và tên của dòng 1", all.includes("Kiểm tra hạng gold của khách An Nguyen"), all],
-    ["Thanh dòng ghi nguồn và kích thước bảng (12 dòng × 5 cột)", (await text(v, ".rowbar .line")).includes("table: customers.csv") && (await text(v, ".rowbar .line")).includes("12 rows × 5 columns"), await text(v, ".rowbar .line")],
+    ["Thanh dòng chỉ một dòng; nguồn và kích thước bảng (12 dòng × 5 cột) nằm trong chú thích của dòng đang chọn", (await page.locator(".rowbar .record").getAttribute("title")).startsWith("table: customers.csv · 12 rows × 5 columns\n") && (await page.locator(".rowbar").evaluate((el) => el.getBoundingClientRect().height)) <= 40, `${await page.locator(".rowbar .record").getAttribute("title")} / ${await page.locator(".rowbar").evaluate((el) => el.getBoundingClientRect().height)}`],
     ["Chỉ hiện dòng đang chọn (bản ghi); bảng đầy đủ không hiện cùng lúc", (await page.locator(".rowbar .record").count()) === 1 && (await page.locator("table.pick").count()) === 0, `record ${await page.locator(".rowbar .record").count()}, table ${await page.locator("table.pick").count()}`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "mo-spec");
@@ -154,12 +154,14 @@ async function preview(browser) {
     ["Cột nguồn được tô sáng (trong bảng và trên thanh dòng)", hot >= 2, String(hot)],
     ["Tooltip ghi tên tham số", (await page.locator(".step .value").first().getAttribute("title")) === "<email>", await page.locator(".step .value").first().getAttribute("title")],
   ], "cot-nguon");
+  await page.click(".bar .btn.viewopts");
   await page.click('.seg button[data-show="names"]');
   all = await stepsText(v);
-  await step(v, "Bấm **Tham số**.", [
+  await step(v, "Bấm **⚙** rồi **Name**.", [
     ["Step hiện lại tên tham số", all.includes("Đăng nhập với email <email>") && all.includes("Kiểm tra hạng <tier> của khách <name>"), all],
   ], "tham-so");
   await page.click('.seg button[data-show="both"]');
+  await page.keyboard.press("Escape");
 
   scenario("P5", "Xem concept chạy những step nào với dữ liệu này", "Mở concept tại chỗ; step bên trong nhận đúng đối số và giá trị của dòng đang chọn.");
   await page.locator(".scenario").first().locator(".mark.fold").first().click();
@@ -204,14 +206,17 @@ async function preview(browser) {
   await page.locator(".scenario").nth(1).locator(".schead .btn.run").click();
   const runScenario = await last(v);
   const runButtons = await page.evaluate(() => [...document.querySelectorAll(".rowbar .btn.run")].map((b) => b.innerText.trim()));
+  await page.click(".bar .btn.viewopts");
   const said = await page.evaluate(() => ({
-    spec: document.querySelector(".bar .btn.run")?.innerText.trim(),
-    row: document.querySelector(".rowbar .btn.run")?.innerText.trim(),
+    spec: document.querySelector(".bar .btn.run")?.innerText.replace(/\s+/g, " ").trim(),
+    row: document.querySelector(".rowbar .btn.run")?.innerText.replace(/\s+/g, " ").trim(),
     scenario: document.querySelector(".schead .btn.run")?.innerText.trim(),
     label: document.querySelector(".bar .seglabel")?.innerText.trim(),
     show: [...document.querySelectorAll(".bar .seg:not(.mode) button")].map((b) => b.innerText.trim()),
     concepts: document.querySelector(".bar label.check input[type=checkbox]") ? document.querySelector(".bar label.check").innerText.trim() : null,
   }));
+  await page.keyboard.press("Escape");
+  const menuShut = (await page.locator(".viewmenu").count()) === 0;
   await page.locator(".bar .btn.run").first().click();
   const runSpec = await last(v);
   await step(v, "Bấm **▶ Chạy dòng 5**, ▶ của scenario `Tính phí giao hàng`, rồi ▶ ở thanh trên cùng.", [
@@ -219,6 +224,7 @@ async function preview(browser) {
     ["Ba nút chạy nói bằng chữ nó chạy gì (trước đây là ba tam giác ▶ giống nhau)", said.spec === "▶ Run all rows" && said.row === "▶ Run row 5" && said.scenario === "▶ Run", JSON.stringify(said)],
     ["Ba nút chọn cách hiện tham số có nhãn đứng trước và tên nói rõ (trước đây: Both / Values / Parameters, không nhãn)", said.label === "Parameters show" && said.show.join("|") === "Name + value|Value|Name", JSON.stringify(said)],
     ["Mở concept là một ô đánh dấu, không phải nút tam giác cạnh nút chạy", said.concepts === "Expand concepts", JSON.stringify(said)],
+    ["Danh sách lựa chọn sau nút ⚙ đóng lại bằng Escape", menuShut, ""],
     ["▶ ở thanh trên cùng chạy cả spec với mọi dòng (không có --table-rows)", runSpec.includes("specs/orders/checkout.spec") && !runSpec.includes("--table-rows"), runSpec],
     ["Plugin gọi `gauge run --table-rows 5` cho spec", runRow.includes("gauge run --table-rows 5 specs/orders/checkout.spec"), runRow],
     ["Lần chạy cả spec dùng configuration riêng của file: tab Run tên “Gauge: checkout.spec”", runRow.includes('"tab":"Gauge: checkout.spec"'), runRow],
@@ -229,8 +235,12 @@ async function preview(browser) {
   await page.locator(".scenario").first().locator(".badge.concept").first().click();
   const openConcept = await last(v);
   await page.locator(".scroll").evaluate((el) => el.scrollTo(0, 0));
+  // (Where the rows come from is said with the table, when it is open.)
+  const wasShut = (await page.locator(".rowbar .src").count()) === 0;
+  if (wasShut) await page.locator(".rowbar .btn.toggle").click();
   await page.locator(".rowbar .src").first().click();
   const openCsv = await last(v);
+  if (wasShut) await page.locator(".rowbar .btn.toggle").click();
   await page.locator("button.special", { hasText: "file:invoice_note.txt" }).first().click({ modifiers: ["Control"] });
   const openNote = await last(v);
   await step(v, "Giữ Ctrl bấm `<file:invoice_note.txt>`; bấm tên scenario, nhãn *concept*, rồi `table: customers.csv`.", [
@@ -333,27 +343,28 @@ async function beside(browser) {
   const box = (selector) => p.locator(selector).first().boundingBox();
 
   scenario("P30", "Preview trong khung hẹp cạnh code", "Người viết spec để preview cạnh code, khung chỉ rộng khoảng 300 px. Phần điều khiển phải gọn để nội dung spec hiện ra ngay; lựa chọn ít dùng nằm sau một nút.");
-  const [title, run, view] = [await box(".bar .title"), await box(".bar .btn.run.spec"), await box(".bar .btn.viewopts")];
+  const [title, view, run] = [await box(".bar .title"), await box(".bar .btn.run.spec"), await box(".bar .btn.viewopts")];
   const barHeight = (await box(".bar")).height;
   const firstText = await box(".scenario .step .text");
   const firstLine = await box(".scenario .step .line");
   await step(v, "Mở `discount.spec` với preview rộng 300 px.", [
     ["Tên file, nút View và nút chạy nằm trên một dòng", Math.abs(title.y - view.y) < 12 && Math.abs(view.y - run.y) < 12, JSON.stringify([title.y, view.y, run.y])],
-    ["Thanh trên cùng chỉ cao một dòng (trước: ba dòng)", barHeight <= 44, String(barHeight)],
-    ["Hai lựa chọn cách hiện step không chiếm chỗ: nằm sau nút View", !(await shown(".showgroup")) && !(await shown(".check.concepts")), ""],
+    ["Thanh trên cùng chỉ cao một dòng (trước: ba dòng)", barHeight <= 36, String(barHeight)],
+    ["Hai lựa chọn cách hiện step không chiếm chỗ: nằm sau nút ⚙", (await p.locator(".showgroup").count()) === 0 && (await p.locator(".check.concepts").count()) === 0, ""],
     ["Chữ của step dùng gần hết bề rộng dòng (trước: mất một phần cho '→ impl :12' vô hình)", firstText.width > firstLine.width - 40, `${firstText.width} / ${firstLine.width}`],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "hep-gon");
   await p.click(".bar .btn.viewopts");
   const seg = await box(".showgroup .seg");
-  await step(v, "Bấm **View**.", [
+  await step(v, "Bấm **⚙**.", [
     ["Hiện 'Parameters show' với ba nút và ô 'Expand concepts'", (await shown(".showgroup")) && (await shown(".check.concepts")), ""],
     ["Ba nút nằm trọn trong khung, không bị cắt (trước: nút 'Name' bị cắt)", seg.x >= 0 && seg.x + seg.width <= 300, JSON.stringify(seg)],
+    ["Danh sách mở đè lên trang, không đẩy nội dung xuống", (await box(".bar")).height === barHeight, `${(await box(".bar")).height} / ${barHeight}`],
   ], "hep-view");
   await p.click('.showgroup button[data-show="values"]');
   await p.click(".bar .btn.viewopts");
-  await step(v, "Chọn **Value**, rồi bấm **View** lần nữa.", [
-    ["Lựa chọn được giữ, phần lựa chọn gập lại", !(await shown(".showgroup")) && (await p.locator(".scroll.show-values").count()) === 1, ""],
+  await step(v, "Chọn **Value**, rồi bấm **⚙** lần nữa.", [
+    ["Lựa chọn được giữ, danh sách đóng lại", (await p.locator(".showgroup").count()) === 0 && (await p.locator(".scroll.show-values").count()) === 1, ""],
   ], "hep-view-gap");
   await p.locator(".scenario .step .line").first().hover();
   await step(v, "Rê chuột lên một step.", [
@@ -409,6 +420,58 @@ async function beside(browser) {
     ["Scenario đầu được đánh dấu, scenario thứ hai thôi", (await p.locator(".scenario").nth(0).evaluate((el) => el.classList.contains("current"))) && !(await p.locator(".scenario").nth(1).evaluate((el) => el.classList.contains("current"))), ""],
     ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
   ], "theo-con-tro-len");
+  await v.close();
+}
+
+/** Data that is wide (many columns) or long (values of a sentence and more). */
+async function wideData(browser) {
+  const WIDE = path.join(ROOT, "tools/visual/wide");
+  let v = await openPage(browser, { view: "preview-panel", project: WIDE, editor: "specs/wide.spec", width: 320, height: 700 });
+  let p = v.page;
+  await p.waitForSelector(".scenario");
+  scenario("P33", "Bảng 12 cột, giá trị dài, trong khung hẹp", "File dữ liệu thật thường có hàng chục cột và giá trị dài cả câu (địa chỉ, thông báo). Người đọc cần: thấy step gọn, đọc được trọn một dòng dữ liệu, và bảng không bị một cột dài đẩy hết các cột khác ra ngoài.");
+  const letters = await p.evaluate(() => Math.max(...[...document.querySelectorAll(".step .text")].map((e) => e.getBoundingClientRect().height)));
+  const narrowest = await p.evaluate(() => Math.min(...[...document.querySelectorAll(".step .text")].map((e) => e.getBoundingClientRect().width)));
+  const long = p.locator(".step .value.long").first();
+  await step(v, "Mở `wide.spec` (bảng `orders_wide.csv`: 8 dòng × 12 cột) với preview rộng 320 px.", [
+    ["Phần đầu trang vẫn hai dòng mỏng: dòng dữ liệu nằm trên một dòng, cắt ở mép", (await p.locator(".rowbar").evaluate((el) => el.getBoundingClientRect().height)) <= 70, String(await p.locator(".rowbar").evaluate((el) => el.getBoundingClientRect().height))],
+    ["Chữ của step không bị nhãn ép thành mỗi dòng một chữ cái (trước: step có nhãn 'not implemented' cao hàng trăm px)", narrowest > 150 && letters < 160, `${narrowest} / ${letters}`],
+    ["Giá trị dài trong step được cắt bằng …", (await long.innerText()).endsWith("…") && (await long.innerText()).length <= 40, await long.innerText()],
+    ["Cả giá trị nằm trong chú thích của nó", (await long.getAttribute("title")).includes("Thành phố Hồ Chí Minh, Việt Nam"), await long.getAttribute("title")],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "rong-hep");
+  await long.click();
+  const whole = await p.locator(".step .value.long").first().innerText();
+  await step(v, "Bấm vào giá trị bị cắt.", [
+    ["Giá trị hiện trọn vẹn", whole.includes("Thành phố Hồ Chí Minh, Việt Nam") && !whole.endsWith("…"), whole],
+  ], "rong-gia-tri-day-du");
+  await p.locator(".step .value.long").first().click();
+  await p.locator(".rowbar .record").click();
+  const card = await p.evaluate(() => { const r = document.querySelector(".rowbar .record.card"); if (!r) return null; const ks = [...r.querySelectorAll(".k")]; const vs = [...r.querySelectorAll(".v")]; const lefts = new Set(ks.map((k) => Math.round(k.getBoundingClientRect().left))); return { names: ks.length, column: lefts.size, address: vs[4].innerText, inside: vs.every((e) => e.getBoundingClientRect().right <= innerWidth), scrolls: r.scrollHeight > r.clientHeight }; });
+  await step(v, "Bấm vào dòng dữ liệu đang chọn.", [
+    ["Dòng mở thành danh sách: 12 cột, mỗi cột một dòng, tên thẳng một cột", card && card.names === 12 && card.column === 1, JSON.stringify(card)],
+    ["Giá trị dài xuống dòng, hiện trọn vẹn, không tràn khung", card && card.address.includes("Thành phố Hồ Chí Minh, Việt Nam") && card.inside, JSON.stringify(card)],
+    ["Danh sách có chiều cao giới hạn và cuộn được: không che hết spec", card && card.scrolls && (await p.locator(".scroll").evaluate((el) => el.getBoundingClientRect().height)) > 200, ""],
+  ], "rong-danh-sach");
+  await p.keyboard.press("ArrowRight");
+  await step(v, "Nhấn → sang dòng 2.", [
+    ["Danh sách vẫn mở và hiện dòng 2", (await p.locator(".rowbar .record.card .v").nth(1).innerText()).includes("Khai 2"), await p.locator(".rowbar .record.card .v").nth(1).innerText()],
+  ], "rong-danh-sach-dong-2");
+  await p.locator(".rowbar .record").click();
+  await step(v, "Bấm lần nữa.", [["Dòng dữ liệu thu về một dòng", (await p.locator(".rowbar .record.card").count()) === 0 && (await p.locator(".rowbar").evaluate((el) => el.getBoundingClientRect().height)) <= 70, ""]], "rong-thu-lai");
+  await v.close();
+
+  v = await openPage(browser, { view: "preview", project: WIDE, editor: "specs/wide.spec", width: 900, height: 620 });
+  p = v.page;
+  await p.waitForSelector(".scenario");
+  await p.locator(".rowbar .btn.toggle").click();
+  const cols = await p.evaluate(() => { const wrap = document.querySelector(".rowbar .tablewrap"); const edge = wrap.getBoundingClientRect().right; const ths = [...wrap.querySelectorAll("thead th:not(.idx)")]; const td = wrap.querySelector("tbody tr td:nth-child(6)"); return { seen: ths.filter((th) => th.getBoundingClientRect().right <= edge).length, widest: Math.max(...ths.map((th) => th.getBoundingClientRect().width)), cut: td.scrollWidth > td.clientWidth, title: td.getAttribute("title") }; });
+  await step(v, "Mở cùng file trong một tab rộng 900 px, bấm **▸ All rows**.", [
+    ["Thấy trọn ít nhất 5 cột đầu (trước: cột địa chỉ và cột thông báo chiếm gần hết bề rộng)", cols.seen >= 5, JSON.stringify(cols)],
+    ["Không cột nào rộng quá 300 px; giá trị dài bị cắt bằng …", cols.widest <= 300 && cols.cut, JSON.stringify(cols)],
+    ["Cả giá trị nằm trong chú thích của ô", cols.title.includes("Thành phố Hồ Chí Minh, Việt Nam"), cols.title],
+    ["Không có lỗi script", v.errors.length === 0, v.errors.join("; ")],
+  ], "rong-bang");
   await v.close();
 }
 
@@ -1007,6 +1070,7 @@ async function large(browser) {
   if (!only) await modes(browser);
   if (!only) await preview(browser);
   if (!only || only === "beside") await beside(browser);
+  if (!only || only === "wide") await wideData(browser);
   if (!only) await mindmap(browser);
   if (!only || only === "large") await large(browser);
   await browser.close();

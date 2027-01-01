@@ -58,7 +58,11 @@ Xem specification với giá trị của dòng dữ liệu đang chọn được
 
 Mở bằng **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), hoặc **Open With › Gauge Preview** để xem trong một tab riêng.
 
-Sau khi chạy, mỗi scenario ghi kết quả (**✓ Passed**, **✕ Failed** kèm điều Gauge báo, **Running…** ngay từ lúc bấm Run) và đầu trang tóm tắt lần chạy gần nhất. Khi đặt cạnh code, preview đánh dấu scenario đang có con trỏ và cuộn tới đó. Ở khung hẹp, tên file, nút **View** và nút chạy nằm trên một dòng; các lựa chọn cách hiện step nằm sau nút **View**.
+Sau khi chạy, mỗi scenario ghi kết quả (**✓ Passed**, **✕ Failed** kèm điều Gauge báo, **Running…** ngay từ lúc bấm Run) và đầu trang tóm tắt lần chạy gần nhất. Khi đặt cạnh code, preview đánh dấu scenario đang có con trỏ và cuộn tới đó. Đầu trang preview chỉ còn hai dòng mỏng: tên file, nút chạy và **⚙** (cách hiện step: giá trị, tham số hay cả hai; mở concept hay không), rồi dòng dữ liệu đang chọn trên một dòng.
+
+Dữ liệu rộng hoặc dài vẫn đọc được: giá trị dài hơn 40 ký tự được cắt trong step (bấm vào để xem trọn; tooltip cũng có); bấm vào dòng dữ liệu đang chọn để mở thành danh sách đủ mọi cột, giá trị hiện trọn; trong **▸ All rows** mỗi cột không rộng hơn một giá trị ngắn và được cắt bằng … (kéo mép tiêu đề cột để nới).
+
+**Màu trong console khi chạy.** Log của lần chạy có màu như Gauge tô trong terminal: specification xanh lơ, scenario vàng, step hỏng cùng thông báo và stack trace đỏ, dòng tổng kết xanh lá hoặc đỏ. Màu lấy theo bảng *Console Colors* của theme IDE.
 
 ![Preview bên cạnh code](docs/desktop-ide/08-preview-beside-code.png)
 

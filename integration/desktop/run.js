@@ -884,6 +884,84 @@ async function teardownDashes(s) {
   return s;
 }
 
+/** D33: data that is wide (12 columns) or long (values of a sentence) in the preview. */
+async function wideData(s) {
+  heading(
+    "D33",
+    "Wide and long data in the preview",
+    "A real data file has a dozen columns and values as long as a sentence: an address, a message. The user reads a scenario with such a row in it, beside the editor. They need the steps to stay short, a way to read one whole row, and a table where one long column does not push the others out of sight.",
+  );
+  const root = path.join(WORK, "wide-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  fs.copyFileSync(path.join(REPO, "tools", "visual", "wide", "data", "orders_wide.csv"), path.join(root, "data", "orders_wide.csv"));
+  fs.copyFileSync(path.join(REPO, "tools", "visual", "wide", "specs", "wide.spec"), path.join(root, "specs", "orders", "wide.spec"));
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "wide-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await s.wait('[data-toolwindow="project"]', "manifest.json", 30000);
+  await openFile(s, ["specs", "orders"], "wide.spec");
+  await sleep(1500);
+  await s.click('button[aria-label="Gauge: Preview Specification"]');
+  await s.wait(pane("preview-panel"));
+  const closed = await inPage(s, "preview", async () => {
+    await s.wait(".scenario", null, 20000);
+    await sleep(1200);
+    return s.run("const long = document.querySelector('.step .value.long'); const texts = [...document.querySelectorAll('.step .text')].map((e) => e.getBoundingClientRect()); return { width: innerWidth, rowbar: Math.round(document.querySelector('.rowbar').getBoundingClientRect().height), long: long ? long.innerText : null, title: long ? long.getAttribute('title') : null, narrowest: Math.round(Math.min(...texts.map((r) => r.width))), tallest: Math.round(Math.max(...texts.map((r) => r.height))) };");
+  });
+  await step(
+    s,
+    "open `wide.spec` (its table is `orders_wide.csv`: 8 rows × 12 columns, addresses and messages a sentence long) and press **Preview** in the editor's toolbar",
+    [
+      ["the chosen row is one line under the bar, cut where the pane ends", closed.rowbar <= 70, JSON.stringify(closed)],
+      ["a long value in a step is cut with …", !!closed.long && closed.long.endsWith("…") && closed.long.length <= 40, JSON.stringify(closed)],
+      ["the whole value is in its tooltip", (closed.title ?? "").includes("Thành phố Hồ Chí Minh, Việt Nam"), closed.title],
+      ["the words of a step are not squeezed by its label into a letter a line", closed.narrowest > 120, JSON.stringify(closed)],
+    ],
+    "wide-preview",
+  );
+  const whole = await inPage(s, "preview", async () => {
+    await s.click(".step .value.long");
+    await sleep(500);
+    return s.run("return document.querySelector('.step .value.long').innerText;");
+  });
+  await step(s, "click the value that was cut", [["the value is shown whole, in the step", whole.includes("Thành phố Hồ Chí Minh, Việt Nam") && !whole.endsWith("…"), whole]], "wide-value-whole");
+  const card = await inPage(s, "preview", async () => {
+    await s.click(".step .value.long");
+    await s.click(".rowbar .record");
+    await sleep(600);
+    return s.run("const r = document.querySelector('.rowbar .record.card'); if (!r) return null; const ks = [...r.querySelectorAll('.k')]; const vs = [...r.querySelectorAll('.v')]; return { names: ks.length, lefts: new Set(ks.map((k) => Math.round(k.getBoundingClientRect().left))).size, address: vs[4].innerText, inside: vs.every((e) => e.getBoundingClientRect().right <= innerWidth + 1), spec: Math.round(document.querySelector('.scroll').getBoundingClientRect().height) };");
+  });
+  await step(
+    s,
+    "click the row under the bar",
+    [
+      ["the row opens as a list: its 12 columns, a line each, the names in one column", !!card && card.names === 12 && card.lefts === 1, JSON.stringify(card)],
+      ["a long value is whole, on as many lines as it takes, inside the pane", !!card && card.address.includes("Thành phố Hồ Chí Minh, Việt Nam") && card.inside, JSON.stringify(card)],
+      ["the specification is still in sight below the list", !!card && card.spec > 150, JSON.stringify(card)],
+    ],
+    "wide-row-as-list",
+  );
+  const table = await inPage(s, "preview", async () => {
+    await s.click(".rowbar .record");
+    await s.click(".rowbar .btn.toggle");
+    await sleep(700);
+    return s.run("const wrap = document.querySelector('.rowbar .tablewrap'); const ths = [...wrap.querySelectorAll('thead th:not(.idx)')]; const td = wrap.querySelector('tbody tr td:nth-child(6)'); return { widest: Math.round(Math.max(...ths.map((th) => th.getBoundingClientRect().width))), cut: td.scrollWidth > td.clientWidth, title: td.getAttribute('title'), rows: wrap.querySelectorAll('tbody tr').length };");
+  });
+  await step(
+    s,
+    "click the row again (one line), then **▸ All**",
+    [
+      ["no column is wider than 300 px: a long value is cut with …", table.widest <= 300 && table.cut, JSON.stringify(table)],
+      ["the whole value is in the cell's tooltip", (table.title ?? "").includes("Thành phố Hồ Chí Minh, Việt Nam"), table.title],
+    ],
+    "wide-table",
+  );
+  return s;
+}
+
 /** The popup of a parameter in the table of a step is at that cell, within reach of the pointer. */
 // D26: a table edited as a grid, from the popup of the pointer.
 async function tableEdit(s) {
@@ -3339,6 +3417,36 @@ async function main() {
       ],
       "run-all-real-gauge",
     );
+    // The log in colours: the IDE colours Gauge's plain log by the rules the plugin gives it.
+    await s.clickText("Show all output", '[data-toolwindow="run"] button').catch(() => {});
+    await sleep(1200);
+    const inks = await s.run(
+      "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const ink = (starts) => { const own = all.filter((e) => e.textContent.replace(/^\\s+/, '').startsWith(starts) && e.textContent.length < starts.length + 200); if (!own.length) return null; const e = own.reduce((a, b) => (b.textContent.length <= a.textContent.length ? b : a)); let leaf = e; while (leaf.firstElementChild && leaf.firstElementChild.textContent.trim() === leaf.textContent.trim()) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : ''); }; return { spec: ink('# Refund'), scenario: ink('## Refund more than was paid'), step: ink('* Sign in as'), printed: ink('signed in as An'), failed: ink('Failed Step: Refund'), message: ink('Error Message: java.lang.AssertionError'), totals: ink('Specifications:'), time: ink('Total time taken') };",
+    );
+    // (The console draws only the lines in sight: the heading of the specification is
+    // looked for while the log is scrolled up, and the picture is taken there.)
+    for (let i = 0; i < 40 && !inks.spec; i++) {
+      inks.spec = await s.run(
+        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => /^# \\S/.test(e.textContent) && e.textContent.length < 200 && !e.textContent.includes('\\n')); if (own.length) { let leaf = own[own.length - 1]; while (leaf.firstElementChild && leaf.firstElementChild.textContent.trim() === leaf.textContent.trim()) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : ''); } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /executed|\\* |Process finished/.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
+      );
+      if (!inks.spec) await sleep(150);
+    }
+    await s.run("const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('div, span')].filter((e) => /^# \\S/.test(e.textContent) && e.textContent.length < 200 && !e.textContent.includes('\\n')); if (own.length) own[own.length - 1].scrollIntoView({ block: 'start' });");
+    await sleep(500);
+    const rgb = (ink) => (/rgba?\((\d+), (\d+), (\d+)/.exec(ink ?? "") ?? []).slice(1).map(Number);
+    const reddish = (ink) => { const [r, g, b] = rgb(ink); return r > g + 40 && r > b + 40; };
+    await step(
+      s,
+      "Press **Show all output** above the console: the whole log of the run, as Gauge printed it.",
+      [
+        ["The specification heading has a colour of its own, in bold (the log was one colour from top to bottom)", !!inks.spec && inks.spec !== inks.step && / bold$/.test(inks.spec), JSON.stringify(inks)],
+        ["A scenario heading has another, in bold", !!inks.scenario && inks.scenario !== inks.step && inks.scenario !== inks.spec && / bold$/.test(inks.scenario), JSON.stringify(inks)],
+        ["The step that failed and its error message are red", reddish(inks.failed) && reddish(inks.message), JSON.stringify(inks)],
+        ["The totals are red: a specification failed", reddish(inks.totals), JSON.stringify(inks)],
+        ["Steps, and what the runner prints, keep the colour of the console", !!inks.step && inks.step === inks.printed && !reddish(inks.step), JSON.stringify(inks)],
+      ],
+      "run-log-colours",
+    );
     // The Gauge tree, after the run: which scenario failed is seen there too.
     const treeAfter = await s.run("const p = document.querySelector(arguments[0]); const rows = [...p.querySelectorAll('[role=treeitem]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const i = [...e.querySelectorAll('svg')].pop(); return { text: (e.innerText || '').replace(/\\s+/g, ' ').trim(), picture: i ? i.innerHTML.replace(/id=\"[^\"]*\"|url\\([^)]*\\)|m\\d+-/g, '') : '' }; }); return { rows, status: (p.innerText.match(/\\d+ specifications[^]*$/) || [''])[0].replace(/\\s+/g, ' ').trim() };", pane("specs"));
     {
@@ -3450,7 +3558,7 @@ async function main() {
         ["“Refund more than was paid” says **✕ Failed** (from Run All; the run of the other scenario did not wipe it)", ended("Refund more than was paid").outcome.includes("Failed"), JSON.stringify(beside.scenarios)],
         ["Under its name: what Gauge said, the error and the step that failed", /cannot refund 700: only 500 was paid/.test(ended("Refund more than was paid").failure) && /Refund "700"/.test(ended("Refund more than was paid").failure), ended("Refund more than was paid").failure.slice(0, 300)],
         ["The head of the preview sums it up: *Last run: 1 failed, 1 passed*", beside.last === "Last run: 1 failed, 1 passed", beside.last],
-        [`The pane is narrow (${beside.width} px): the file, View and the run button are on one line, and the two choices of how steps read are behind View`, beside.width <= 560 && beside.line && !beside.options && beside.bar <= 44, JSON.stringify({ width: beside.width, bar: beside.bar, line: beside.line, options: beside.options })],
+        [`The pane is narrow (${beside.width} px): the file, View and the run button are on one line, and the two choices of how steps read are behind the ⚙ button`, beside.width <= 560 && beside.line && !beside.options && beside.bar <= 44, JSON.stringify({ width: beside.width, bar: beside.bar, line: beside.line, options: beside.options })],
       ],
       "preview-last-run",
     );
@@ -4040,6 +4148,7 @@ async function main() {
     if (!ONLY || ONLY === "data") s = await dataFiles(s);
     if (!ONLY || ONLY === "data" || ONLY === "silent") s = await dataSilent(s);
     if (!ONLY || ONLY === "create") s = await createStep(s);
+    if (!ONLY || ONLY === "wide") s = await wideData(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (!ONLY || ONLY === "modules") s = await mavenModules(s);
     if (!ONLY || ONLY === "deps") s = await dependencyAdded(s);

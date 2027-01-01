@@ -58,7 +58,11 @@ Preview a specification with the values of a chosen data-table row filled into i
 
 Open it with **Gauge: Preview Specification** (`Ctrl+Alt+P` / `⌘⌥P`), or **Open With › Gauge Preview** for a full tab.
 
-After a run, every scenario says how it ended (**✓ Passed**, **✕ Failed** with what Gauge said, **Running…** from the moment Run is pressed) and the head sums the last run up. Beside the code, the preview marks the scenario the caret is in and brings it into view. In a narrow pane the file, **View** and the run button share one line; the choices of how steps read are behind **View**.
+After a run, every scenario says how it ended (**✓ Passed**, **✕ Failed** with what Gauge said, **Running…** from the moment Run is pressed) and the head sums the last run up. Beside the code, the preview marks the scenario the caret is in and brings it into view. The head of the preview is two thin lines: the file, the run button and **⚙** (how steps read: values, parameters or both; concepts opened or not), then the chosen row of the table on one line.
+
+Data that is wide or long stays readable: a value longer than 40 characters is cut in a step (click it to see the whole; it is in the tooltip too); click the chosen row to open it as a list of every column with each value whole; in **▸ All rows** a column is no wider than a short value and is cut with … (drag the edge of a heading for more).
+
+**Colours in the Run console.** The log of a run is coloured as Gauge colours it in a terminal: a specification cyan, a scenario yellow, a failed step with its message and stack trace red, the totals green or red. The colours are those of the IDE's colour scheme (*Console Colors*).
 
 ![The preview beside the code](docs/desktop-ide/08-preview-beside-code.png)
 

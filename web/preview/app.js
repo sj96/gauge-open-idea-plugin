@@ -11,6 +11,9 @@
     return text.replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
   };
 
+  // A word a narrow pane leaves out of a button (the button keeps its meaning without it).
+  const wide = (text) => h("span", { class: "wide" }, text);
+
   /** What the user chose; kept while the document changes. */
   const state = {
     model: null,
@@ -23,6 +26,8 @@
     opened: new Set(), // tables showing every row; the others show the chosen row only
     filters: new Map(), // data panel → filter text
     widths: new Map(), // table and column → the width the user gave it, in px
+    whole: new Set(), // columns whose long values are shown whole in the steps
+    cards: new Set(), // tables whose chosen row is shown as a list: every column, whole
     message: "",
   };
 
@@ -145,19 +150,32 @@
     for (const el of root.querySelectorAll(`[data-col="${id}:${column}"]`)) el.classList.toggle("hot", on);
   };
 
-  const valueChip = (name, found) =>
-    h(
+  // A value longer than this is cut in a step; a click shows the whole of it.
+  const LONG = 40;
+  const valueChip = (name, found) => {
+    const key = `${found.id}:${found.column}`;
+    const long = found.value.length > LONG;
+    const whole = state.whole.has(key);
+    return h(
       "span",
       {
-        class: `value c${found.column % 6}${found.value === "" ? " blank" : ""}`,
-        title: `<${name}>`,
+        class: `value c${found.column % 6}${found.value === "" ? " blank" : ""}${long ? " long" : ""}`,
+        // (The whole value is in the tooltip too: read without a click.)
+        title: long ? `<${name}>\n${found.value}\n\n${whole ? t("Click: show less") : t("Click: show the whole value")}` : `<${name}>`,
+        onclick: long
+          ? () => {
+              whole ? state.whole.delete(key) : state.whole.add(key);
+              render();
+            }
+          : null,
         // The name is drawn by the style sheet (Both): the text of the step stays what runs.
         dataset: { col: `${found.id}:${found.column}`, k: name },
         onmouseenter: () => hot(found.id, found.column, true),
         onmouseleave: () => hot(found.id, found.column, false),
       },
-      found.value === "" ? t("empty") : found.value,
+      found.value === "" ? t("empty") : long && !whole ? `${found.value.slice(0, LONG - 2).trimEnd()}…` : found.value,
     );
+  };
 
   const dynamic = (name, scope, bound) => {
     const found = lookup(name, scope);
@@ -361,9 +379,23 @@
   /** The chosen row as a record: every column with its value, wrapping instead of cut off. */
   const record = (data, row, id) => {
     const cells = rowsOf(data)[row] ?? [];
+    // On a line, cut where the line ends; a click lists the row: every column, each value
+    // whole (a row of many columns or long values cannot be read on a line).
+    const card = state.cards.has(id);
+    const from = `${data.kind === "csv" ? `table: ${data.path}` : t("inline table")} · ${count(data)}`;
     return h(
       "div",
-      { class: "record summary" },
+      {
+        class: `record summary${card ? " card" : ""}`,
+        title: `${from}\n${card ? t("Click: back to one line") : t("Click: list every column of this row")}`,
+        role: "button",
+        "aria-expanded": String(card),
+        onclick: () => {
+          if (String(window.getSelection())) return; // text is being selected, not clicked
+          card ? state.cards.delete(id) : state.cards.add(id);
+          render();
+        },
+      },
       (data.headers ?? []).map((name, column) =>
         h(
           "span",
@@ -414,7 +446,7 @@
           render();
         },
       },
-      closed ? `▸ ${t("All rows")}` : `▾ ${t("Chosen row only")}`,
+      closed ? ["▸ ", t("All"), wide(` ${t("rows")}`)] : ["▾ ", t("Hide"), wide(` ${t("rows")}`)],
     );
 
   const outsideEl = (data, id, row, setRow) => {
@@ -438,23 +470,23 @@
     return h(
       "div",
       { class: `rowbar${closed ? "" : " open"}` },
+      // One line: which row, its values, and what is done with it. Where the rows come
+      // from and how many they are is said with the table, when it is open.
       h(
         "div",
         { class: "line" },
         rowNav(data, row, setRow, id),
-        sourceEl(data),
-        h("span", { class: "count", title: t("The specification runs once for each row.") }, count(data)),
-        // The two buttons stay together at the right, on the line they fit on.
+        closed ? record(data, row, id) : [sourceEl(data), h("span", { class: "count", title: t("The specification runs once for each row.") }, count(data))],
         h(
           "span",
           { class: "ends" },
+          h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, ["▶ ", wide(t("Run row")), h("span", { class: "narrow" }, t("Row")), ` ${row + 1}`]),
           toggleEl(id, closed),
-          h("button", { class: "btn run", title: t("Run the specification on this row"), onclick: runRow }, `▶ ${t("Run row")} ${row + 1}`),
         ),
       ),
       rows.length > 5 && !closed ? h("div", { class: "line" }, filterEl(id)) : null,
       closed
-        ? record(data, row, id)
+        ? null
         : [
             outsideEl(data, id, row, setRow),
             tableEl(data, { id, selected: row, onPick: setRow, filter: state.filters.get(id) }),
@@ -677,7 +709,7 @@
   const bar = (model) =>
     h(
       "div",
-      { class: `bar${state.options ? " options" : ""}` },
+      { class: "bar" },
       // Alone in a tab: the way back to the code. Beside the code there is nothing to switch.
       model.panel
         ? null
@@ -693,55 +725,6 @@
         model.file ?? "Gauge",
       ),
       h("span", { class: "spacer" }),
-      // In a narrow pane the two choices of how the steps read are behind one button:
-      // they are set once, and took two lines above every specification.
-      h(
-        "button",
-        {
-          class: `btn viewopts${state.options ? " on" : ""}`,
-          "aria-expanded": String(Boolean(state.options)),
-          title: t("How the steps are shown: parameters, concepts"),
-          onclick: () => ((state.options = !state.options), render()),
-        },
-        `${t("View")} ${state.options ? "▴" : "▾"}`,
-      ),
-      // What the buttons choose is said before them: "Both / Values / Parameters" alone
-      // had to be tried to be understood.
-      h(
-        "span",
-        { class: "showgroup" },
-        h("span", { class: "seglabel", id: "show-label" }, t("Parameters show")),
-        h(
-          "span",
-          { class: "seg", role: "group", "aria-labelledby": "show-label" },
-          [
-            ["both", "Name + value", "Show each parameter's name with the value of the chosen row"],
-            ["values", "Value", "Show the values of the chosen row in the steps"],
-            ["names", "Name", "Show the parameter names as written"],
-          ].map(([show, label, title]) =>
-            h(
-              "button",
-              { class: state.show === show ? "on" : null, title: t(title), dataset: { show }, onclick: () => ((state.show = show), render()) },
-              t(label),
-            ),
-          ),
-        ),
-      ),
-      // A box to tick: "▸ Concepts" beside the green ▶ looked like one more way to run.
-      h(
-        "label",
-        { class: "check concepts", title: t("Show the steps inside every concept") },
-        h("input", {
-          type: "checkbox",
-          checked: state.concepts,
-          onchange: () => {
-            state.concepts = !state.concepts;
-            for (const key of [...state.open]) if (key.endsWith(":c")) state.open.delete(key);
-            render();
-          },
-        }),
-        t("Expand concepts"),
-      ),
       // One button runs the specification, on every row when it has a data table; the button
       // beside the row runs that row alone.
       model.error
@@ -751,8 +734,66 @@
             { class: "btn run spec", title: rowsOf(model.data).length ? t("Run the specification on every row") : t("Run the specification"), onclick: () => send({ op: "run" }) },
             // Said in words: three green triangles (the specification, the row, the
             // scenario) did not tell which runs what.
-            `▶ ${rowsOf(model.data).length ? t("Run all rows") : t("Run specification")}`,
+            rowsOf(model.data).length ? ["▶ ", t("Run all"), wide(` ${t("rows")}`)] : ["▶ ", t("Run"), wide(` ${t("specification")}`)],
           ),
+      // How the steps read is set once: behind one small button, in a list that opens
+      // over the page (in the bar the two choices were as large as everything else of it).
+      h(
+        "button",
+        {
+          class: `btn icon viewopts${state.options ? " on" : ""}`,
+          "aria-expanded": String(Boolean(state.options)),
+          "aria-haspopup": "true",
+          "aria-label": t("View options"),
+          title: t("View options: how parameters and concepts are shown"),
+          onclick: (e) => {
+            e.stopPropagation();
+            state.options = !state.options;
+            render();
+          },
+        },
+        "⚙",
+      ),
+      state.options
+        ? h(
+            "div",
+            { class: "viewmenu", role: "menu", onclick: (e) => e.stopPropagation() },
+            h(
+              "div",
+              { class: "showgroup" },
+              h("span", { class: "seglabel", id: "show-label" }, t("Parameters show")),
+              h(
+                "span",
+                { class: "seg", role: "group", "aria-labelledby": "show-label" },
+                [
+                  ["both", "Name + value", "Show each parameter's name with the value of the chosen row"],
+                  ["values", "Value", "Show the values of the chosen row in the steps"],
+                  ["names", "Name", "Show the parameter names as written"],
+                ].map(([show, label, title]) =>
+                  h(
+                    "button",
+                    { class: state.show === show ? "on" : null, title: t(title), dataset: { show }, onclick: () => ((state.show = show), render()) },
+                    t(label),
+                  ),
+                ),
+              ),
+            ),
+            h(
+              "label",
+              { class: "check concepts", title: t("Show the steps inside every concept") },
+              h("input", {
+                type: "checkbox",
+                checked: state.concepts,
+                onchange: () => {
+                  state.concepts = !state.concepts;
+                  for (const key of [...state.open]) if (key.endsWith(":c")) state.open.delete(key);
+                  render();
+                },
+              }),
+              t("Expand concepts"),
+            ),
+          )
+        : null,
     );
 
   // The scenario the caret of the code is in: marked, and brought into sight when the
@@ -941,6 +982,16 @@
       }
     }
   };
+
+  // The list of view options closes with a click elsewhere, or Escape.
+  const shut = () => {
+    if (!state.options) return;
+    state.options = false;
+    render();
+  };
+  window.addEventListener("click", shut);
+  window.addEventListener("keydown", (e) => e.key === "Escape" && shut());
+  window.addEventListener("blur", shut);
 
   // The arrow keys go through the rows of the specification's table.
   window.addEventListener("keydown", (e) => {

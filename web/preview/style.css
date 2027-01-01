@@ -1034,83 +1034,6 @@ th .grip.on::after {
   }
 }
 
-/* The choices of how the steps read: in the bar when it has room, behind "View" when not. */
-.btn.viewopts {
-  display: none;
-}
-@media (max-width: 560px) {
-  .btn.viewopts {
-    display: inline-flex;
-  }
-  .bar:not(.options) .showgroup,
-  .bar:not(.options) .check.concepts {
-    display: none;
-  }
-  .bar.options .showgroup {
-    order: 5;
-    flex-wrap: wrap;
-  }
-  .bar.options .check.concepts {
-    order: 6;
-  }
-  .bar .spacer {
-    min-width: 0;
-  }
-}
-
-/* A narrow pane (beside the code): one line for the file and its run, one for the row and
-   its run, one for where the rows come from. */
-@media (max-width: 560px) {
-  .bar {
-    padding: 5px 10px;
-    gap: 6px;
-  }
-  .bar .title {
-    min-width: 0;
-    flex: 1 1 0;
-    text-align: left;
-  }
-  .bar .spacer {
-    display: none;
-  }
-  .bar.options .showgroup {
-    width: 100%;
-  }
-  .bar.options .showgroup .seg {
-    flex: 1 1 auto;
-  }
-  .bar.options .showgroup .seg button {
-    flex: 1 1 auto;
-  }
-  .rowbar {
-    padding: 5px 10px 6px;
-  }
-  .rowbar > .line:first-child > .ends {
-    display: contents;
-  }
-  .rowbar > .line:first-child > .nav {
-    order: 1;
-  }
-  .rowbar > .line:first-child > .ends > .btn.run {
-    order: 2;
-    margin-left: auto;
-  }
-  .rowbar > .line:first-child > .src {
-    order: 3;
-    flex: 1 0 50%;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .rowbar > .line:first-child > .ends > .btn.toggle {
-    order: 4;
-  }
-  .rowbar > .line:first-child > .count {
-    display: none;
-  }
-}
-
 .schead .meta {
   display: flex;
   flex-wrap: wrap;
@@ -1122,4 +1045,244 @@ th .grip.on::after {
 }
 .schead .meta > .outcome {
   margin-top: 3px;
+}
+
+/* ---- The top of the preview: two thin lines. ----
+   One for the file and its run, one for the row of the data table (when there is one).
+   What is set once (how the steps read) is behind the small button at the end. */
+.bar {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  min-height: 0;
+}
+.bar .title {
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: 0.96em;
+}
+.bar .spacer {
+  min-width: 0;
+}
+.bar .btn,
+.rowbar .btn {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.94em;
+  white-space: pre;
+}
+.btn.icon.viewopts {
+  min-width: 24px;
+  padding: 0 5px;
+  color: var(--fg-muted);
+  border-color: transparent;
+  background: none;
+}
+.btn.icon.viewopts:hover,
+.btn.icon.viewopts.on {
+  color: var(--fg-strong);
+  background: var(--bg-hover);
+}
+.viewmenu {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 6px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px 10px;
+  max-width: calc(100vw - 12px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+.viewmenu .showgroup {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.viewmenu .seglabel {
+  margin: 0;
+  font-size: 0.9em;
+}
+
+.rowbar {
+  padding: 3px 8px 4px 10px;
+  gap: 4px;
+}
+.rowbar .line {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.rowbar .nav {
+  flex: none;
+  gap: 2px;
+}
+.rowbar .nav .btn.step {
+  min-width: 22px;
+  height: 24px;
+  padding: 0 5px;
+  font-size: 1.1em;
+}
+.rowbar .nav input {
+  width: 2.6em;
+  height: 22px;
+}
+.rowbar .ends {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+/* The chosen row, on the line: what does not fit is reached by scrolling it sideways. */
+.rowbar .line > .record {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: nowrap;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+.rowbar .line > .record::-webkit-scrollbar {
+  display: none;
+}
+.rowbar .line > .record .pair {
+  flex: none;
+  max-width: 16em;
+}
+.rowbar .line > .src {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowbar .line > .count {
+  white-space: nowrap;
+}
+
+/* A narrow pane (beside the code): buttons lose the word they can do without, and the
+   chosen row has the line under its number. */
+.narrow {
+  display: none;
+}
+.rowbar.open .line > .src {
+  flex: 0 1 auto;
+}
+@media (max-width: 560px) {
+  .wide {
+    display: none;
+  }
+  .narrow {
+    display: inline;
+  }
+  .rowbar.open .line {
+    flex-wrap: nowrap;
+  }
+  .rowbar .line {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+  .rowbar .line > .record {
+    order: 9;
+    flex: 1 0 100%;
+  }
+  .rowbar .nav .of:first-child {
+    display: none;
+  }
+  .rowbar.open .line > .count {
+    display: none;
+  }
+}
+
+/* The labels of a step (concept, no column …, not implemented) go under its text when the
+   line has no room for both: beside it they left the text a letter a line. */
+.step > .line {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.step .text {
+  flex: 1 1 11em;
+}
+.step .badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Data that is wide or long. ----
+   A column is as wide as a short value; a longer one is cut with … (the whole value is in
+   the tooltip, and the heading's edge is dragged to give the column more). */
+th,
+td {
+  max-width: 20em;
+  text-overflow: ellipsis;
+}
+@media (max-width: 560px) {
+  th,
+  td {
+    max-width: 13em;
+  }
+}
+/* A long value in a step is cut; a click shows it whole. */
+.step .value.long {
+  cursor: pointer;
+}
+/* The chosen row as a list: a line for each column, its value whole. */
+.rowbar .line > .record {
+  cursor: pointer;
+}
+.rowbar .line > .record.card {
+  order: 9;
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0;
+  max-height: min(46vh, 22em);
+  overflow: auto;
+  mask-image: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+.rowbar .line:has(> .record.card) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.record.card .pair {
+  display: contents;
+}
+.record.card .pair .k,
+.record.card .pair .v {
+  padding: 2px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+.record.card .pair .k {
+  border-right: 1px solid var(--border);
+  color: var(--col, var(--fg-muted));
+  background: color-mix(in srgb, var(--col, var(--accent)) 9%, var(--bg-elevated));
+}
+.record.card .pair .v {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  background: var(--bg);
+}
+.record.card .pair:last-child .k,
+.record.card .pair:last-child .v {
+  border-bottom: 0;
+}
+/* (In a cell the value is part of the line: the cell cuts it with … like any other text.) */
+td .value {
+  display: inline;
 }

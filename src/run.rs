@@ -398,6 +398,42 @@ pub fn debugging(runner: &str) -> (Vec<(String, String)>, Option<Debugger>) {
     (env, debugger)
 }
 
+/// How the Run console colours the log Gauge prints. The log is Gauge's plain one (the
+/// test tree is read from it, and Gauge's own colours do not reach a console that is not
+/// a terminal on Windows): the IDE colours it by these rules, in Gauge's colours, a
+/// specification cyan, a scenario yellow, what failed red, the totals green or red.
+/// They are of every Run console of the window: each matches a line only Gauge prints so.
+pub fn console_rules() -> Vec<openidea_plugin::ConsoleRule> {
+    use openidea_plugin::ConsoleRule;
+    let rule = |pattern: &str, colour: Option<&str>, styles: &[&str]| ConsoleRule {
+        foreground: colour.map(str::to_owned),
+        styles: styles.iter().map(|s| (*s).to_owned()).collect(),
+        whole_line: true,
+        ..ConsoleRule::new(pattern)
+    };
+    let mut rules = Vec::new();
+    // (A run in parallel streams names the stream before each line.)
+    for start in ["^", r"^\[runner: +\d+\] "] {
+        rules.push(rule(&format!(r"{start}# \S.*$"), Some("cyan"), &["bold"]));
+        rules.push(rule(&format!(r"{start}  ## \S.*$"), Some("yellow"), &["bold"]));
+        // What went wrong, as Gauge lays it out under the step.
+        rules.push(rule(&format!(r"{start} {{8}}Failed Step: .*$"), Some("red"), &["bold"]));
+        rules.push(rule(&format!(r"{start} {{8}}Error Message: .*$"), Some("red"), &["bold"]));
+        rules.push(rule(&format!(r"{start} {{8}}Specification: \S.*:\d+$"), Some("red"), &[]));
+        rules.push(rule(&format!(r"{start} {{8}}Stacktrace: ?$"), Some("red"), &[]));
+        // (Written so that the IDE takes it: it refuses a rule, and with it the whole list,
+        // when two of its repetitions can match the same text, as `\S+\(.*\)` can.)
+        rules.push(rule(&format!(r"{start} {{8}}\s*at [^(]*\([^)]*\)$"), Some("red"), &["dim"]));
+    }
+    // The totals: red when anything failed, green when nothing did.
+    let totals = r"^(Specifications|Scenarios):\t\d+ executed\t\d+ passed\t";
+    rules.push(rule(&format!(r"{totals}[1-9]\d* failed\t\d+ skipped$"), Some("red"), &["bold"]));
+    rules.push(rule(&format!(r"{totals}0 failed\t\d+ skipped$"), Some("green"), &["bold"]));
+    rules.push(rule(r"^Total time taken: \S.*$", None, &["dim"]));
+    rules.push(rule(r"^Successfully generated \S+ to => .*$", None, &["dim"]));
+    rules
+}
+
 fn base() -> Vec<String> {
     words("run --simple-console --verbose --hide-suggestion")
 }
@@ -726,6 +762,56 @@ impl Results {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The log of a run in colours: each rule takes the lines Gauge prints so, and no line
+    /// of what a runner or another program prints. (The console showed the log in one colour.)
+    #[test]
+    fn colours_the_log_gauge_prints_and_nothing_else() {
+        let rules = console_rules();
+        let colour = |line: &str| -> Option<(String, bool)> {
+            rules.iter().find(|r| regex::Regex::new(&r.pattern).unwrap().is_match(line)).map(|r| {
+                assert!(r.whole_line && r.enabled && r.pattern.len() <= 512, "{}", r.pattern);
+                (r.foreground.clone().unwrap_or_default(), r.styles.iter().any(|s| s == "bold"))
+            })
+        };
+        let is = |c: &str, bold: bool| Some((c.to_owned(), bold));
+        let real = include_str!("../integration/gauge/console-verbose.txt");
+        let parallel = include_str!("../integration/gauge/console-parallel.txt");
+        let of = |text: &str, wanted: &str| -> Vec<Option<(String, bool)>> {
+            text.lines().filter(|l| l.contains(wanted)).map(|l| colour(l)).collect()
+        };
+        assert_eq!(colour("# Refund"), is("cyan", true));
+        assert_eq!(colour("  ## Refund more than was paid"), is("yellow", true));
+        assert_eq!(colour("[runner:  1] # Login"), is("cyan", true));
+        assert_eq!(colour("[runner:  1]   ## A customer signs in"), is("yellow", true));
+        assert!(!of(real, "## ").is_empty() && of(real, "## ").iter().all(|c| *c == is("yellow", true)));
+        assert!(!of(parallel, "## ").is_empty() && of(parallel, "## ").iter().all(|c| *c == is("yellow", true)));
+        assert_eq!(of(real, "Failed Step: "), [is("red", true)]);
+        assert_eq!(of(real, "Error Message: "), [is("red", true)]);
+        assert_eq!(of(real, "        Specification: "), [is("red", false)]);
+        assert_eq!(of(real, "Stacktrace:"), [is("red", false)]);
+        assert!(of(real, "\tat shop.Steps.refund").iter().all(|c| *c == is("red", false)));
+        assert_eq!(of(real, "Specifications:\t"), [is("red", true)]);
+        assert_eq!(of(real, "Scenarios:\t"), [is("red", true)]);
+        assert_eq!(colour("Specifications:\t4 executed\t4 passed\t0 failed\t0 skipped"), is("green", true));
+        assert_eq!(of(real, "Total time taken"), [is("", false)]);
+        // The steps and what the runner prints keep the colour of the console; so do lines
+        // of other programs that only look alike.
+        for plain in [
+            "      * Sign in as \"An\"",
+            "signed in as An",
+            "#include <stdio.h>",
+            "#!/bin/sh",
+            "## a heading of a README",
+            "    at main (app.js:3:1)",
+            "Tests: 3 executed, 1 failed",
+            "3 passed, 1 failed",
+            "Specification: the draft",
+            "Error Message: x",
+        ] {
+            assert_eq!(colour(plain), None, "{plain}");
+        }
+    }
     use openidea_plugin::mock::MockHost;
 
     #[test]

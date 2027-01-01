@@ -2342,6 +2342,10 @@ impl Plugin for Gauge {
         ] {
             let _ = host::subscribe(kind);
         }
+        // The log of a run in colours (an IDE older than the rules shows it plain, as before).
+        if let Err(error) = host::set_console_rules(&run::console_rules()) {
+            let _ = host::output_append(OUTPUT, &format!("The run log stays in one colour: {error:?}\n"));
+        }
         // The IDE's Reformat Code asks a plugin's formatter only once the user chose it in
         // Settings; the plugin hears the action instead and formats the file itself.
         let _ = host::subscribe(EventKind::ActionPerformed);
@@ -4854,6 +4858,10 @@ mod tests {
     #[test]
     fn the_preview_shows_the_last_run_and_goes_with_the_caret() {
         let (host, mut plugin) = project();
+        // (The log of a run is coloured by rules the plugin gives the IDE when it starts.)
+        plugin.activate(&Context::default()).unwrap();
+        assert_eq!(host.console_rules(), run::console_rules());
+        assert!(host.console_rules().len() > 10);
         host.open_editor("/project/specs/login.spec", "gauge", SPEC, &[(7, 2, 7, 2)]);
         let load = |plugin: &mut Gauge| {
             let ask = json!({ "op": "load", "id": "p:1" }).to_string();
