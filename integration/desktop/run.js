@@ -1589,8 +1589,11 @@ async function createStep(s) {
     "create-step-code",
   );
   await s.clickText("receipts.spec", "[role=tab]").catch(() => {});
-  await until("the step known", async () => !(await wrong()).some((l) => l.includes("Send the receipt")), 30000).catch(() => {});
-  await step(s, "go back to `receipts.spec`; nothing is typed", [["the step is not underlined any more; the two others still are", JSON.stringify(await wrong()) === JSON.stringify([spec[5], spec[6]]), JSON.stringify(await wrong())]], "create-step-known");
+  const back = Date.now();
+  await until("the step known", async () => !(await wrong()).some((l) => l.includes("Send the receipt")), 90000).catch(() => {});
+  const knownAfter = Date.now() - back;
+  await step(s, "go back to `receipts.spec`; nothing is typed", [["the step is not underlined any more; the two others still are", JSON.stringify(await wrong()) === JSON.stringify([spec[5], spec[6]]), `${JSON.stringify(await wrong())} after ${knownAfter} ms`]], "create-step-known");
+  console.log(`  (the step was known ${knownAfter} ms after the tab was chosen)`);
 
   // A new file.
   await ask("Print the receipt");

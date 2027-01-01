@@ -240,6 +240,9 @@ pub struct Gauge {
     data_wanted: Option<String>,
     /// The step an implementation is to be made for: the file, its language and text, the line.
     step_wanted: Option<(String, String, String, usize)>,
+    /// A step file or a concept file changed: once it is read again, the steps nothing
+    /// implements are said again for the files they were checked for.
+    steps_due: bool,
     /// The CSV file the table of the dialog is, when it is one (`<table:users.csv>`).
     csv: Option<CsvOpen>,
     /// What the user opened (`true`) and closed in the tree of specifications, by item.
@@ -837,6 +840,7 @@ impl Gauge {
         self.table_wanted.is_some()
             || self.data_wanted.is_some()
             || self.step_wanted.is_some()
+            || self.steps_due
             || !self.asking.is_empty()
             // (Dependencies that changed a moment after the last round: asked once it rested.)
             || !self.ask_again.is_empty()
@@ -2592,6 +2596,13 @@ impl Plugin for Gauge {
                     for path in batch.created.iter().chain(&batch.modified).chain(&batch.removed) {
                         let path = paths::normalize(path);
                         self.runner_may_differ(&path);
+                        // A step may have got its implementation, or lost it. (Said again
+                        // only when the runner's answer or a library changed: a step made
+                        // by Create step implementation kept its underline whenever the
+                        // runner answered as before, about one time in three.)
+                        self.steps_due |= self.workspace.locate(&path).is_some_and(|l| {
+                            matches!(l.gauge.config.kind_of(&l.rel), Some(Kind::Impl(_) | Kind::Concept))
+                        });
                         // A build file anywhere in the IDE's project: the dependencies of a
                         // Java project are also said by a parent pom, by another module, by
                         // the settings of a Gradle build. (Only the build file of the Gauge
@@ -2711,6 +2722,11 @@ impl Plugin for Gauge {
         // markers of the gutter, the colours of a file. The pace of the calls the plugin
         // asks for is the IDE's own, which gathers changes of files for a moment.)
         self.ask_runners(0);
+        if self.steps_due && self.workspace.known().all(|g| g.is_settled() || g.is_paused()) {
+            self.steps_due = false;
+            self.cache = None;
+            self.steps_changed();
+        }
         self.call_again();
         if refresh {
             views_changed();
@@ -3765,6 +3781,13 @@ mod tests {
         plugin.step_wanted = Some(("/project/specs/login.spec".into(), "gauge".into(), SPEC.into(), 7));
         host.answer_next_prompt(Some(&["src/A.java"]));
         plugin.handle_events(&[], &host.invocation());
+        // Said by the plugin itself: the editor does not ask about a file nobody typed in.
+        // (The step kept its underline whenever the runner's answer did not change.)
+        for _ in 0..5 {
+            plugin.handle_events(&[], &host.invocation());
+        }
+        let said = host.diagnostics().get(&doc.path).cloned().unwrap_or_default();
+        assert!(!said.iter().any(|p| p.message.contains("not found")), "{said:?}");
         assert!(!shown(&mut plugin, &host, &doc).iter().any(|p| p.message.contains("not found")));
     }
 
