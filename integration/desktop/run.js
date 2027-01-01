@@ -1496,7 +1496,9 @@ async function createStep(s) {
   await sleep(300);
   await s.keys(KEY.enter);
   await until("Steps.java in front", async () => (await tab()).includes("Steps.java"), 15000).catch(() => {});
-  await sleep(1200);
+  // (The tab is there before its text is: under load the text came after more than a second.)
+  await until("the body selected", async () => (await selected()).trim() !== "", 20000).catch(() => {});
+  await sleep(600);
   const inSteps = { tab: await tab(), selected: await selected(), disk: fs.readFileSync(STEPS, "utf8") };
   await step(
     s,
@@ -1516,7 +1518,8 @@ async function createStep(s) {
   await ask("Print the receipt");
   await s.keys(KEY.enter);
   await until("the new file in front", async () => (await tab()).includes("StepImplementation.java"), 15000).catch(() => {});
-  await sleep(1200);
+  await until("the body selected", async () => (await selected()).trim() !== "", 20000).catch(() => {});
+  await sleep(600);
   const made = { tab: await tab(), selected: await selected(), disk: fs.existsSync(FRESH) ? fs.readFileSync(FRESH, "utf8") : null };
   await step(
     s,

@@ -356,7 +356,7 @@
   "pictures": [
    {
     "file": "69-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 316, 328, 316; of which the IDE took 238, 289, 296 to hand the change over and the plugin 282, 10, 9 to show it"
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 218, 308, 390; of which the IDE took 163, 293, 291 to hand the change over and the plugin 41, 9, 58 to show it"
    }
   ]
  },
@@ -597,10 +597,39 @@
   ]
  },
  {
+  "title": "D32 A step nobody implements yet: choose where to create it, and land in the code",
+  "pictures": [
+   {
+    "file": "119-create-step-where.png",
+    "did": "open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to \"an@shop.vn\"`, press **Alt+Enter** and choose **Create step implementation for …**"
+   },
+   {
+    "file": "120-create-step-code.png",
+    "did": "choose **Steps.java** (↓, Enter)"
+   },
+   {
+    "file": "121-create-step-known.png",
+    "did": "go back to `receipts.spec`; nothing is typed"
+   },
+   {
+    "file": "122-create-step-new-file-code.png",
+    "did": "on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)"
+   },
+   {
+    "file": "123-create-step-last-used.png",
+    "did": "back in the specification, ask the same for `* Archive the receipt`"
+   },
+   {
+    "file": "124-create-step-cancel.png",
+    "did": "press **Escape** on the list"
+   }
+  ]
+ },
+ {
   "title": "D28 A large Maven project: the steps of its dependencies",
   "pictures": [
    {
-    "file": "119-maven-large-library-steps.png",
+    "file": "125-maven-large-library-steps.png",
     "did": "Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait."
    }
   ]
@@ -609,11 +638,11 @@
   "title": "D29 A Maven build of several modules: the steps of another module",
   "pictures": [
    {
-    "file": "120-maven-modules-steps.png",
+    "file": "126-maven-modules-steps.png",
     "did": "Open the build `maven-modules`, then `tests/specs/wishlist.spec`, and wait."
    },
    {
-    "file": "121-maven-modules-source.png",
+    "file": "127-maven-modules-source.png",
     "did": "Rest the pointer on `* Greet the module as \"Binh\"`, then Ctrl+click it."
    }
   ]
@@ -622,31 +651,31 @@
   "title": "D30 A dependency added to the build: its steps are there without a restart",
   "pictures": [
    {
-    "file": "122-deps-before.png",
+    "file": "128-deps-before.png",
     "did": "Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet."
    },
    {
-    "file": "123-deps-pom-before.png",
+    "file": "129-deps-pom-before.png",
     "did": "Open the parent `pom.xml`: what the build depends on before the change."
    },
    {
-    "file": "124-deps-added.png",
+    "file": "130-deps-added.png",
     "did": "Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else."
    },
    {
-    "file": "125-deps-pom-added.png",
+    "file": "131-deps-pom-added.png",
     "did": "Open the parent `pom.xml`: the dependency that was added."
    },
    {
-    "file": "126-deps-reload.png",
+    "file": "132-deps-reload.png",
     "did": "Run **Reload All Maven Projects** (Find Action)."
    },
    {
-    "file": "127-deps-removed.png",
+    "file": "133-deps-removed.png",
     "did": "Take the library out of the parent `pom.xml` again and save."
    },
    {
-    "file": "128-deps-pom-removed.png",
+    "file": "134-deps-pom-removed.png",
     "did": "Open the parent `pom.xml`: the dependency is gone."
    }
   ]
@@ -655,15 +684,15 @@
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "129-zoom-100.png",
+    "file": "135-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "130-zoom-110.png",
+    "file": "136-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "131-zoom-changed.png",
+    "file": "137-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -672,27 +701,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "132-huge-project.png",
-    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)"
+    "file": "138-huge-project.png",
+    "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "133-huge-project-folder.png",
+    "file": "139-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "134-huge-project-spec.png",
+    "file": "140-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "135-huge-project-file.png",
+    "file": "141-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "136-huge-project-map.png",
+    "file": "142-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "137-huge-project-again.png",
+    "file": "143-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -701,27 +730,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "138-mid-project.png",
+    "file": "144-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "139-mid-project-folder.png",
+    "file": "145-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "140-mid-project-spec.png",
+    "file": "146-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "141-mid-project-file.png",
+    "file": "147-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "142-mid-project-map.png",
+    "file": "148-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "143-mid-project-again.png",
+    "file": "149-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]

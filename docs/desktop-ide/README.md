@@ -1,6 +1,6 @@
 # The plugin in OpenIDEA's window
 
-**325/326 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2026-12-31.
+**339/340 checks passed** — plugin 0.9.3, OpenIDEA 0.1.57 (debug build from source), 2027-01-01.
 
 Every picture below is the window of the OpenIDEA desktop application itself, with the packaged plugin installed in it. Nothing is drawn or mocked up.
 
@@ -592,10 +592,10 @@ A user adds a row to a data table: caret at the end of the last row, Enter. Gaug
 
 A user writes a specification with the preview open beside it, to read the scenario as it will run. What they type has to be in the preview while they still look at it. The part that is the plugin's — from the IDE's word of the change to the new text on the page — has to be a moment (under 100 ms); the rest is the IDE's batching, which the plugin cannot shorten. The IDE hands a plugin what was typed in batches: 500 ms after the first key, or 120 ms when the batch has a caret event, then up to 250 ms more. The plugin listens to the caret while the preview is open, and the page asks for the new text as soon as it hears of a change (it waited 300 ms more).
 
-**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 316, 328, 316; of which the IDE took 238, 289, 296 to hand the change over and the plugin 282, 10, 9 to show it**
+**open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 218, 308, 390; of which the IDE took 163, 293, 291 to hand the change over and the plugin 41, 9, 58 to show it**
 
 - ✅ every word reaches the preview
-- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more) — got: `ms [IDE, plugin]: [[238,282],[289,10],[296,9]]`
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
 ![The preview follows the typing](69-preview-follows-typing.png)
@@ -668,7 +668,7 @@ A user types a table without lining it up and steps with uneven spaces, then pre
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 772 ms)
+- ✅ within 3 s of the key (took 768 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 
 ![Reformat Code](77-reformat-not-chosen.png)
@@ -814,7 +814,7 @@ A user has a table in a specification and wants to change a cell and add a row. 
 
 **click **Edit Table****
 
-- ✅ one click: the dialog is there within 3 s (took 202 ms)
+- ✅ one click: the dialog is there within 3 s (took 181 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 
@@ -987,6 +987,54 @@ A user clicks the table button of a step whose CSV file has 3,000 rows: nothing 
 
 ![Data files: nothing happens without a word](118-data-apply-open-tab.png)
 
+## D32 A step nobody implements yet: choose where to create it, and land in the code
+
+A user writes a new step in a specification; it is underlined, nobody implements it. They press Alt+Enter and choose *Create step implementation*. As in the Gauge plugin of IntelliJ, a list asks where: a new file, or one of the files that have steps. The method is written there and the code opens at it, its body selected, ready to be typed over. (Before: the step was written into a file without showing it, a new file could not be made, and the user had to find the code themselves.)
+
+**open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to "an@shop.vn"`, press **Alt+Enter** and choose **Create step implementation for …****
+
+- ✅ the three new steps are underlined
+- ✅ the list of the caret offers *Create step implementation for 'Send the receipt to "an@shop.vn"'*
+- ✅ a list asks where the step is created, as the Gauge plugin of IntelliJ does: **Create new file** first, then the file of the project that has steps, by name with its path
+- ✅ the list is headed *Choose implementation file* and says which step it is about
+
+![A step nobody implements yet: choose where to create it, and land in the code](119-create-step-where.png)
+
+**choose **Steps.java** (↓, Enter)**
+
+- ✅ the code opens: `Steps.java` is the tab in front (before, nothing opened)
+- ❌ the caret is in the new method: its body is selected, so typing replaces *Not implemented* — got: `""`
+- ✅ the file on disk has the new method, in the class, after the methods that were there; nothing else changed
+
+![A step nobody implements yet: choose where to create it, and land in the code](120-create-step-code.png)
+
+**go back to `receipts.spec`; nothing is typed**
+
+- ✅ the step is not underlined any more; the two others still are
+
+![A step nobody implements yet: choose where to create it, and land in the code](121-create-step-known.png)
+
+**on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)**
+
+- ✅ no question is asked: the file is made at once beside the file that has the steps, `src/test/java/shop/StepImplementation.java`
+- ✅ the file is made with what Gauge needs to find steps in it: the package of the folder, the import, a class; and the step in it
+- ✅ it opens, the body of the method selected
+
+![A step nobody implements yet: choose where to create it, and land in the code](122-create-step-new-file-code.png)
+
+**back in the specification, ask the same for `* Archive the receipt`**
+
+- ✅ `* Print the receipt` is not underlined any more
+- ✅ the file used last is the first file of the list (steps of one feature are written one after another): Create new file, StepImplementation.java, Steps.java
+
+![A step nobody implements yet: choose where to create it, and land in the code](123-create-step-last-used.png)
+
+**press **Escape** on the list**
+
+- ✅ nothing is written and no file opens: the list was only a question
+
+![A step nobody implements yet: choose where to create it, and land in the code](124-create-step-cancel.png)
+
 ## D28 A large Maven project: the steps of its dependencies
 
 A project of 10,400 specifications whose `pom.xml` depends on a jar with steps. Gauge's own daemon is not started for a project this large (it loads every specification), and with it the plugin left out Maven: every step of a dependency read as not implemented, whatever was reloaded or restarted.
@@ -998,7 +1046,7 @@ A project of 10,400 specifications whose `pom.xml` depends on a jar with steps. 
 - ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
 - ✅ Gauge's daemon was not started for the large project
 
-![A large Maven project: the steps of its dependencies](119-maven-large-library-steps.png)
+![A large Maven project: the steps of its dependencies](125-maven-large-library-steps.png)
 
 ## D29 A Maven build of several modules: the steps of another module
 
@@ -1010,14 +1058,14 @@ The Gauge project is the module `tests`; its `pom.xml` depends on the module `st
 - ✅ Only `* Pay with a card`, which nobody implements, is underlined as a problem
 - ✅ The plugin says that Maven could not prepare the jars, with Maven's own error and what to check
 
-![A Maven build of several modules: the steps of another module](120-maven-modules-steps.png)
+![A Maven build of several modules: the steps of another module](126-maven-modules-steps.png)
 
 **Rest the pointer on `* Greet the module as "Binh"`, then Ctrl+click it.**
 
 - ✅ The tooltip names the step as written (`<who>`) and its source file in the module
 - ✅ Ctrl+click opens `ModuleSteps.java`
 
-![A Maven build of several modules: the steps of another module](121-maven-modules-source.png)
+![A Maven build of several modules: the steps of another module](127-maven-modules-source.png)
 
 ## D30 A dependency added to the build: its steps are there without a restart
 
@@ -1027,47 +1075,47 @@ The Gauge project is the module `tests`; the dependencies of the build are in th
 
 - ✅ The step of the library is underlined: nobody implements it yet
 
-![A dependency added to the build: its steps are there without a restart](122-deps-before.png)
+![A dependency added to the build: its steps are there without a restart](128-deps-before.png)
 
 **Open the parent `pom.xml`: what the build depends on before the change.**
 
 - ✅ The editor shows the parent `pom.xml` without the dependency `shared-steps`
 - ✅ Maven's list of the dependencies, written for the plugin, does not name it
 
-![A dependency added to the build: its steps are there without a restart](123-deps-pom-before.png)
+![A dependency added to the build: its steps are there without a restart](129-deps-pom-before.png)
 
 **Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else.**
 
 - ✅ Maven copied the library for the plugin, although its scope is `provided`
 - ✅ `* Open the shop as "Chi"` is no longer underlined, and nothing was typed or clicked
 
-![A dependency added to the build: its steps are there without a restart](124-deps-added.png)
+![A dependency added to the build: its steps are there without a restart](130-deps-added.png)
 
 **Open the parent `pom.xml`: the dependency that was added.**
 
 - ✅ The editor shows the dependency `shared-steps` with `<scope>provided</scope>` in the parent `pom.xml`
 - ✅ Maven's list of the dependencies, written for the plugin, names it
 
-![A dependency added to the build: its steps are there without a restart](125-deps-pom-added.png)
+![A dependency added to the build: its steps are there without a restart](131-deps-pom-added.png)
 
 **Run **Reload All Maven Projects** (Find Action).**
 
 - ✅ The plugin has Maven copy the dependencies again and reads them again
 
-![A dependency added to the build: its steps are there without a restart](126-deps-reload.png)
+![A dependency added to the build: its steps are there without a restart](132-deps-reload.png)
 
 **Take the library out of the parent `pom.xml` again and save.**
 
 - ✅ The step is underlined again
 
-![A dependency added to the build: its steps are there without a restart](127-deps-removed.png)
+![A dependency added to the build: its steps are there without a restart](133-deps-removed.png)
 
 **Open the parent `pom.xml`: the dependency is gone.**
 
 - ✅ The editor shows the parent `pom.xml` without the dependency `shared-steps`
 - ✅ Maven's list of the dependencies, written for the plugin, does not name it
 
-![A dependency added to the build: its steps are there without a restart](128-deps-pom-removed.png)
+![A dependency added to the build: its steps are there without a restart](134-deps-pom-removed.png)
 
 ## D23 The preview in a zoomed IDE
 
@@ -1077,50 +1125,50 @@ A user works with the IDE zoomed to 110 % (View › Appearance › Zoom IDE) and
 
 - ✅ the page is as large as its frame
 
-![The preview in a zoomed IDE](129-zoom-100.png)
+![The preview in a zoomed IDE](135-zoom-100.png)
 
 **set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again**
 
 - ✅ the page still fills its frame
 
-![The preview in a zoomed IDE](130-zoom-110.png)
+![The preview in a zoomed IDE](136-zoom-110.png)
 
 **with the preview open, zoom the IDE out twice (Alt+Shift+-)**
 
 - ✅ the page fills the frame, which is larger now
 
-![The preview in a zoomed IDE](131-zoom-changed.png)
+![The preview in a zoomed IDE](137-zoom-changed.png)
 
 ## D22 A project of 20,000 specifications
 
 A team's real project can hold twenty thousand specifications. The IDE gives a plugin at most 10,000 files for one pattern and stops a plugin that computes too much in one call (`exceeded its CPU budget`), then disables it after three times. Opening such a project must end with every specification known, and the plugin still running.
 
-**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)**
+**open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)**
 
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 20502 specifications, which is more than the 10,000 files the IDE gives for one pattern
 
-![A project of 20,000 specifications](132-huge-project.png)
+![A project of 20,000 specifications](138-huge-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 20,000 specifications](133-huge-project-folder.png)
+![A project of 20,000 specifications](139-huge-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 20,000 specifications](134-huge-project-spec.png)
+![A project of 20,000 specifications](140-huge-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 20,000 specifications](135-huge-project-file.png)
+![A project of 20,000 specifications](141-huge-project-file.png)
 
 **look at the processes of the machine**
 
@@ -1130,13 +1178,13 @@ A team's real project can hold twenty thousand specifications. The IDE gives a p
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 20,000 specifications](136-huge-project-map.png)
+![A project of 20,000 specifications](142-huge-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 20,000 specifications](137-huge-project-again.png)
+![A project of 20,000 specifications](143-huge-project-again.png)
 
 ## D24 A project of 2,500 specifications
 
@@ -1147,36 +1195,36 @@ Between small and very large: the runner of such a project is asked for its step
 - ✅ the IDE did not stop the plugin: no notification says crashed, exceeded its budget or disabled
 - ✅ the tool window counts all 2502 specifications
 
-![A project of 2,500 specifications](138-mid-project.png)
+![A project of 2,500 specifications](144-mid-project.png)
 
 **in the Gauge tool window, open the folder `module-07` (double click)**
 
 - ✅ before, the tree shows the folders and no specification: a project this large is sent folder by folder
 - ✅ the folder then shows its specifications (the tree draws the rows in view), within 5 s
 
-![A project of 2,500 specifications](139-mid-project-folder.png)
+![A project of 2,500 specifications](145-mid-project-folder.png)
 
 **open the first specification of the folder (double click)**
 
 - ✅ its 4 scenarios are shown under it, and the plugin is still running
 
-![A project of 2,500 specifications](140-mid-project-spec.png)
+![A project of 2,500 specifications](146-mid-project-spec.png)
 
 **open one of the specifications**
 
 - ✅ it has its colours, and the plugin is still running
 - ✅ its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
 
-![A project of 2,500 specifications](141-mid-project-file.png)
+![A project of 2,500 specifications](147-mid-project-file.png)
 
 **open the **Gauge Mind Map** tool window**
 
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 
-![A project of 2,500 specifications](142-mid-project-map.png)
+![A project of 2,500 specifications](148-mid-project-map.png)
 
 **close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)**
 
 - ✅ all 2502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-![A project of 2,500 specifications](143-mid-project-again.png)
+![A project of 2,500 specifications](149-mid-project-again.png)

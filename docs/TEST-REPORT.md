@@ -1,48 +1,58 @@
 # Test report
 
-**❌ Not all passed** — 755/756 checks in 5 suites.
+**❌ Not all passed** — 772/773 checks in 5 suites.
 
-Plugin 0.9.3 · commit `5dde101` + 44 uncommitted file(s) · 2026-12-31 18:58 UTC
+Plugin 0.9.3 · commit `eac24bb` + 78 uncommitted file(s) · 2027-01-01 19:41 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 187 | 0 | 6s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 539s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 325 | 1 | 1627s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 190 | 0 | 18s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Unit tests](#unit-tests) | 190 | 0 | 8s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 621s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ❌ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 339 | 1 | 1669s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 190 | 0 | 17s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
 | ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `f0bc79f` (plugin 0.9.3). Source changed: 5 files changed, 17 insertions(+), 4 deletions(-).
+Compared with commit `5dde101` (plugin 0.9.3). Source changed: 7 files changed, 515 insertions(+), 36 deletions(-).
 
-**❌ Passed before, fail now (1)**
+**✅ Failed before, pass now (1)**
 
 - Desktop: the plugin in OpenIDEA's window — once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 
-**✅ Failed before, pass now (4)**
+**➕ New tests (19)**
 
-- Desktop: the plugin in OpenIDEA's window — the dialog closes and the file is not changed
-- Desktop: the plugin in OpenIDEA's window — the dialog is there again with what was typed, not closed with the change lost
-- Desktop: the plugin in OpenIDEA's window — it asks whether to discard the changes, with *Keep editing* and *Discard*
-- Desktop: the plugin in OpenIDEA's window — the change is written to the file and the dialog stays closed
+- Unit tests — Offers a place for a new file
+- Unit tests — Places a step and says where to write on
+- Unit tests — A missing step is created where the user says and the code opens
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 768 ms)
+- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 181 ms)
+- Desktop: the plugin in OpenIDEA's window — the three new steps are underlined
+- Desktop: the plugin in OpenIDEA's window — the list of the caret offers *Create step implementation for 'Send the receipt to "an@shop.vn"'*
+- Desktop: the plugin in OpenIDEA's window — a list asks where the step is created, as the Gauge plugin of IntelliJ does: **Create new file** first, then the file of the project that has steps, by name with its path
+- Desktop: the plugin in OpenIDEA's window — the list is headed *Choose implementation file* and says which step it is about
+- Desktop: the plugin in OpenIDEA's window — the code opens: `Steps.java` is the tab in front (before, nothing opened)
+- Desktop: the plugin in OpenIDEA's window — the caret is in the new method: its body is selected, so typing replaces *Not implemented*
+- Desktop: the plugin in OpenIDEA's window — the file on disk has the new method, in the class, after the methods that were there; nothing else changed
+- Desktop: the plugin in OpenIDEA's window — the step is not underlined any more; the two others still are
+- Desktop: the plugin in OpenIDEA's window — no question is asked: the file is made at once beside the file that has the steps, `src/test/java/shop/StepImplementation.java`
+- Desktop: the plugin in OpenIDEA's window — the file is made with what Gauge needs to find steps in it: the package of the folder, the import, a class; and the step in it
+- Desktop: the plugin in OpenIDEA's window — it opens, the body of the method selected
+- Desktop: the plugin in OpenIDEA's window — `* Print the receipt` is not underlined any more
+- Desktop: the plugin in OpenIDEA's window — the file used last is the first file of the list (steps of one feature are written one after another): Create new file, StepImplementation.java, Steps.java
+- Desktop: the plugin in OpenIDEA's window — nothing is written and no file opens: the list was only a question
 
-**➕ New tests (2)**
+**➖ Tests removed (2)**
 
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 772 ms)
 - Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 202 ms)
 
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 769 ms)
-- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 181 ms)
-
 ## Failures
 
-### Desktop: the plugin in OpenIDEA's window › D17 The preview follows the typing › once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+### Desktop: the plugin in OpenIDEA's window › D32 A step nobody implements yet: choose where to create it, and land in the code › the caret is in the new method: its body is selected, so typing replaces *Not implemented*
 
 ```
-got: ms [IDE, plugin]: [[238,282],[289,10],[296,9]]
+got: ""
 ```
 
 ## Unit tests
@@ -52,7 +62,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | Module | Passed | Failed |
 |---|---|---|
 | console | 6 | 0 |
-| editor › actions | 3 | 0 |
+| editor › actions | 5 | 0 |
 | editor › completion | 4 | 0 |
 | editor › diagnostics | 6 | 0 |
 | editor › features | 5 | 0 |
@@ -68,7 +78,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | jar | 3 | 0 |
 | libs | 7 | 0 |
 | paths | 2 | 0 |
-| plugin | 44 | 0 |
+| plugin | 45 | 0 |
 | preview | 5 | 0 |
 | project | 18 | 0 |
 | run | 2 | 0 |
@@ -87,30 +97,30 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **2 Editor**
 
-- ✅ Files open in the plugins languages
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Completion offers steps concepts and columns
 - ✅ Format lays a specification out like gauge format
-- ✅ Hover definition markers and links
-- ✅ Problems are reported like gauge validate
-- ✅ Run buttons lenses and quick fixes
+- ✅ Code is coloured with kinds the default schemes colour
+- ✅ Files open in the plugins languages
 - ✅ Structure and folds
+- ✅ Hover definition markers and links
+- ✅ Run buttons lenses and quick fixes
+- ✅ Problems are reported like gauge validate
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
 - ✅ The mind map page gets every specification
+- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview page gets the specification with its data
 - ✅ Commands reveal the tool windows
-- ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ Run anything suggests and runs gauge lines
-- ✅ The gutter button runs the scenario under it
 - ✅ A project that is not trusted runs nothing
 - ✅ The form of a run configuration turns arguments into fields and back
+- ✅ Run anything suggests and runs gauge lines
+- ✅ The gutter button runs the scenario under it
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
@@ -130,18 +140,18 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 
 **languages**
 
-- ✅ Ruby steps of a file linked into the step folder
 - ✅ Javascript steps of a package and of a shared folder
-- ✅ Python steps of a shared folder
+- ✅ Ruby steps of a file linked into the step folder
 - ✅ Go steps of a package of another module
+- ✅ Python steps of a shared folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
+- ✅ Steps of a maven dependency are known from gauges runner
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 - ✅ A gradle project gets the same from gradle
 - ✅ The runner is asked in the background when a specification is opened
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ Steps of a maven dependency are known from gauges runner
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -644,10 +654,10 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 **D17 The preview follows the typing**
 
 - ✅ every word reaches the preview
-- ❌ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
+- ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 316, 328, 316; of which the IDE took 238, 289, 296 to hand the change over and the plugin 282, 10, 9 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 218, 308, 390; of which the IDE took 163, 293, 291 to hand the change over and the plugin 41, 9, 58 to show it
 
 ![D17 The preview follows the typing](desktop-ide/69-preview-follows-typing.png)
 
@@ -705,7 +715,7 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 772 ms)
+- ✅ within 3 s of the key (took 768 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -826,7 +836,7 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 - ✅ above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)
 - ✅ nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems
-- ✅ one click: the dialog is there within 3 s (took 202 ms)
+- ✅ one click: the dialog is there within 3 s (took 181 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 - ✅ no stray word: the dialog had the text `null` above the grid
@@ -978,6 +988,47 @@ open `data/users.csv` in a tab, go back to the specification, click the table bu
 
 ![D31 Data files: nothing happens without a word](desktop-ide/118-data-apply-open-tab.png)
 
+**D32 A step nobody implements yet: choose where to create it, and land in the code**
+
+- ✅ the three new steps are underlined
+- ✅ the list of the caret offers *Create step implementation for 'Send the receipt to "an@shop.vn"'*
+- ✅ a list asks where the step is created, as the Gauge plugin of IntelliJ does: **Create new file** first, then the file of the project that has steps, by name with its path
+- ✅ the list is headed *Choose implementation file* and says which step it is about
+- ✅ the code opens: `Steps.java` is the tab in front (before, nothing opened)
+- ❌ the caret is in the new method: its body is selected, so typing replaces *Not implemented*
+- ✅ the file on disk has the new method, in the class, after the methods that were there; nothing else changed
+- ✅ the step is not underlined any more; the two others still are
+- ✅ no question is asked: the file is made at once beside the file that has the steps, `src/test/java/shop/StepImplementation.java`
+- ✅ the file is made with what Gauge needs to find steps in it: the package of the folder, the import, a class; and the step in it
+- ✅ it opens, the body of the method selected
+- ✅ `* Print the receipt` is not underlined any more
+- ✅ the file used last is the first file of the list (steps of one feature are written one after another): Create new file, StepImplementation.java, Steps.java
+- ✅ nothing is written and no file opens: the list was only a question
+
+open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to "an@shop.vn"`, press **Alt+Enter** and choose **Create step implementation for …**
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/119-create-step-where.png)
+
+choose **Steps.java** (↓, Enter)
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/120-create-step-code.png)
+
+go back to `receipts.spec`; nothing is typed
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/121-create-step-known.png)
+
+on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/122-create-step-new-file-code.png)
+
+back in the specification, ask the same for `* Archive the receipt`
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/123-create-step-last-used.png)
+
+press **Escape** on the list
+
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/124-create-step-cancel.png)
+
 **D28 A large Maven project: the steps of its dependencies**
 
 - ✅ Maven copied the project's dependencies, the step library among them
@@ -987,7 +1038,7 @@ open `data/users.csv` in a tab, go back to the specification, click the table bu
 
 Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait.
 
-![D28 A large Maven project: the steps of its dependencies](desktop-ide/119-maven-large-library-steps.png)
+![D28 A large Maven project: the steps of its dependencies](desktop-ide/125-maven-large-library-steps.png)
 
 **D29 A Maven build of several modules: the steps of another module**
 
@@ -999,11 +1050,11 @@ Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depen
 
 Open the build `maven-modules`, then `tests/specs/wishlist.spec`, and wait.
 
-![D29 A Maven build of several modules: the steps of another module](desktop-ide/120-maven-modules-steps.png)
+![D29 A Maven build of several modules: the steps of another module](desktop-ide/126-maven-modules-steps.png)
 
 Rest the pointer on `* Greet the module as "Binh"`, then Ctrl+click it.
 
-![D29 A Maven build of several modules: the steps of another module](desktop-ide/121-maven-modules-source.png)
+![D29 A Maven build of several modules: the steps of another module](desktop-ide/127-maven-modules-source.png)
 
 **D30 A dependency added to the build: its steps are there without a restart**
 
@@ -1021,31 +1072,31 @@ Rest the pointer on `* Greet the module as "Binh"`, then Ctrl+click it.
 
 Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/122-deps-before.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/128-deps-before.png)
 
 Open the parent `pom.xml`: what the build depends on before the change.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/123-deps-pom-before.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/129-deps-pom-before.png)
 
 Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/124-deps-added.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/130-deps-added.png)
 
 Open the parent `pom.xml`: the dependency that was added.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/125-deps-pom-added.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/131-deps-pom-added.png)
 
 Run **Reload All Maven Projects** (Find Action).
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/126-deps-reload.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/132-deps-reload.png)
 
 Take the library out of the parent `pom.xml` again and save.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/127-deps-removed.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/133-deps-removed.png)
 
 Open the parent `pom.xml`: the dependency is gone.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/128-deps-pom-removed.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/134-deps-pom-removed.png)
 
 **D23 The preview in a zoomed IDE**
 
@@ -1055,15 +1106,15 @@ Open the parent `pom.xml`: the dependency is gone.
 
 open a specification and its preview at 100 %
 
-![D23 The preview in a zoomed IDE](desktop-ide/129-zoom-100.png)
+![D23 The preview in a zoomed IDE](desktop-ide/135-zoom-100.png)
 
 set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
 
-![D23 The preview in a zoomed IDE](desktop-ide/130-zoom-110.png)
+![D23 The preview in a zoomed IDE](desktop-ide/136-zoom-110.png)
 
 with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
-![D23 The preview in a zoomed IDE](desktop-ide/131-zoom-changed.png)
+![D23 The preview in a zoomed IDE](desktop-ide/137-zoom-changed.png)
 
 **D22 A project of 20,000 specifications**
 
@@ -1078,29 +1129,29 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 - ✅ the map is drawn within a minute, by folder, and the plugin is still running
 - ✅ all 20502 specifications are there within a minute, from the cache of the session before, and the plugin runs
 
-open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (10 s here)
+open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D22 A project of 20,000 specifications](desktop-ide/132-huge-project.png)
+![D22 A project of 20,000 specifications](desktop-ide/138-huge-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/133-huge-project-folder.png)
+![D22 A project of 20,000 specifications](desktop-ide/139-huge-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/134-huge-project-spec.png)
+![D22 A project of 20,000 specifications](desktop-ide/140-huge-project-spec.png)
 
 open one of the specifications
 
-![D22 A project of 20,000 specifications](desktop-ide/135-huge-project-file.png)
+![D22 A project of 20,000 specifications](desktop-ide/141-huge-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/136-huge-project-map.png)
+![D22 A project of 20,000 specifications](desktop-ide/142-huge-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D22 A project of 20,000 specifications](desktop-ide/137-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/143-huge-project-again.png)
 
 **D24 A project of 2,500 specifications**
 
@@ -1116,27 +1167,27 @@ close the IDE, start it again on the same project and open the Gauge tool window
 
 open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D24 A project of 2,500 specifications](desktop-ide/138-mid-project.png)
+![D24 A project of 2,500 specifications](desktop-ide/144-mid-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/139-mid-project-folder.png)
+![D24 A project of 2,500 specifications](desktop-ide/145-mid-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/140-mid-project-spec.png)
+![D24 A project of 2,500 specifications](desktop-ide/146-mid-project-spec.png)
 
 open one of the specifications
 
-![D24 A project of 2,500 specifications](desktop-ide/141-mid-project-file.png)
+![D24 A project of 2,500 specifications](desktop-ide/147-mid-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D24 A project of 2,500 specifications](desktop-ide/142-mid-project-map.png)
+![D24 A project of 2,500 specifications](desktop-ide/148-mid-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D24 A project of 2,500 specifications](desktop-ide/143-mid-project-again.png)
+![D24 A project of 2,500 specifications](desktop-ide/149-mid-project-again.png)
 
 ## Pages: preview and mind map
 
