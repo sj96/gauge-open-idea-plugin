@@ -840,7 +840,10 @@ impl Gauge {
         self.table_wanted.is_some()
             || self.data_wanted.is_some()
             || self.step_wanted.is_some()
-            || self.steps_due
+            // (Not for a project that large: it is read for minutes, and a call asked for
+            // three to four times a second all that time left the editor none for its
+            // questions — a file opened then had no colours. Its events call the plugin.)
+            || (self.steps_due && self.workspace.known().all(|g| g.is_paused() || g.file_count() <= ASK_FILES))
             || !self.asking.is_empty()
             // (Dependencies that changed a moment after the last round: asked once it rested.)
             || !self.ask_again.is_empty()
