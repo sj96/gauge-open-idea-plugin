@@ -1046,9 +1046,15 @@ async function ansiLog(s) {
     ],
     "ansi-whole-log",
   );
-  await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
-  await sleep(800);
-  await s.clickText("Full refund", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
+  // The IDE's test tree hides passed tests until asked, and remembers the answer: asked
+  // only when the test is not there. (Pressed every time, the button hid the passed tests
+  // again in a window that already showed them, and the click went to the log instead.)
+  const inTree = () => s.run("return [...document.querySelectorAll('[data-toolwindow=\"run\"] [role=treeitem]')].some((e) => e.innerText.trim() === 'Full refund');");
+  if (!(await inTree())) {
+    await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+    await until("the passed tests in the tree", inTree, 10000).catch(() => {});
+  }
+  await s.clickText("Full refund", '[data-toolwindow="run"] [role=treeitem]').catch(() => {});
   await sleep(1500);
   const ownRaw = await text(s, '[data-toolwindow="run"]');
   await step(
