@@ -251,6 +251,12 @@ impl Console {
             if test.in_failure {
                 return;
             }
+            // A step has the colours it has in the whole log.
+            let indent = text.len() - text.trim_start_matches(' ').len();
+            let line = match indent >= 6 && line.starts_with("* ") {
+                true => crate::run::painted_step(&line, (indent - 6) / 4),
+                false => line,
+            };
             events.push(PluginTestEvent::Output(TestOutput { id: test.id.clone(), text: line }));
         }
     }
@@ -432,10 +438,26 @@ mod tests {
         let place = failed.location.as_ref().unwrap();
         assert_eq!((place.path.as_str(), place.range.start.line), ("/p/specs/orders/refund.spec", 16));
         // The steps and what the runner printed are the output of the scenario.
-        let output: Vec<&str> = events
+        let sent: Vec<&str> = events
             .iter()
             .filter_map(|e| if let PluginTestEvent::Output(o) = e { Some(o.text.as_str()) } else { None })
             .collect();
+        // A step has the colours it has in the whole log (its bullet, its values; dimmed
+        // in a concept); what the runner printed is as printed. (All was one colour.)
+        assert!(sent.contains(&crate::run::painted_step("* Sign in as \"An\"", 0).as_str()), "{sent:?}");
+        assert!(sent.contains(&crate::run::painted_step("* Pay the cart", 1).as_str()), "{sent:?}");
+        assert!(sent.contains(&"signed in as An"), "{sent:?}");
+        // (The text, without the colour codes.)
+        let plain = |text: &str| {
+            let (mut out, mut rest) = (String::new(), text);
+            while let Some(at) = rest.find('\u{1b}') {
+                out.push_str(&rest[..at]);
+                rest = &rest[at + rest[at..].find('m').unwrap() + 1..];
+            }
+            out + rest
+        };
+        let texts: Vec<String> = sent.iter().map(|line| plain(line)).collect();
+        let output: Vec<&str> = texts.iter().map(String::as_str).collect();
         // A line each, as printed: no indentation in front, no line break of its own (the
         // IDE ends each with one; a second would show as an empty line).
         assert!(output.windows(2).any(|w| w == ["* Sign in as \"An\"", "signed in as An"]), "{output:?}");
@@ -443,7 +465,6 @@ mod tests {
         // the IDE shows the message after the output, and showed the report twice.
         assert!(output.contains(&"* Refund \"700\""), "{output:?}");
         assert!(!output.iter().any(|line| line.contains("Failed Step") || line.contains("at shop.Steps")), "{output:?}");
-        assert!(!output.iter().any(|line| line.contains('\u{1b}')), "{output:?}");
         assert!(
             output.iter().all(|line| !line.is_empty() && *line == line.trim() && !line.contains(['\n', '\t'])),
             "{output:?}"

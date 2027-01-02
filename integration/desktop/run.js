@@ -3517,6 +3517,15 @@ async function main() {
     // The log in colours: the IDE colours Gauge's plain log by the rules the plugin gives it.
     await s.clickText("Show all output", '[data-toolwindow="run"] button').catch(() => {});
     await sleep(1200);
+    // A piece of a line that has a colour of its own (a value, a count): the piece whose
+    // whole text is `piece`, among those in sight.
+    const pieceInk = (piece) =>
+      s.run(
+        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('span')].filter((e) => !e.firstElementChild && e.textContent.trim() === arguments[0]); if (!own.length) return null; const st = getComputedStyle(own[own.length - 1]); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : '') + (Number(st.opacity) < 1 ? ' dim' : '');",
+        piece,
+      );
+    // (The end of the log is in sight: the totals.)
+    const counts = { passed: await pieceInk("3 passed"), failed: await pieceInk("1 failed"), skipped: await pieceInk("0 skipped") };
     const inks = await s.run(
       "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const ink = (starts) => { const own = all.filter((e) => e.textContent.replace(/^\\s+/, '').startsWith(starts) && e.textContent.length < starts.length + 200); if (!own.length) return null; const e = own.reduce((a, b) => (b.textContent.length <= a.textContent.length ? b : a)); let leaf = e; while (leaf.firstElementChild && leaf.firstElementChild.textContent.trim() === leaf.textContent.trim()) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : ''); }; return { spec: ink('# Refund'), scenario: ink('## Refund more than was paid'), step: ink('* Sign in as'), printed: ink('signed in as An'), failed: ink('Failed Step: Refund'), message: ink('Error Message: java.lang.AssertionError'), totals: ink('Specifications:'), time: ink('Total time taken') };",
     );
@@ -3532,6 +3541,10 @@ async function main() {
     await sleep(500);
     const rgb = (ink) => (/rgba?\((\d+), (\d+), (\d+)/.exec(ink ?? "") ?? []).slice(1).map(Number);
     const reddish = (ink) => { const [r, g, b] = rgb(ink); return r > g + 40 && r > b + 40; };
+    const greenish = (ink) => { const [r, g, b] = rgb(ink); return g > r + 30 && g > b + 30; };
+    const bluish = (ink) => { const [r, g, b] = rgb(ink); return b > r + 30 && b >= g; };
+    // (Now the head of the log is in sight: the first steps of the specification.)
+    const pieces = { bullet: await pieceInk("*"), value: await pieceInk('"An"') };
     await step(
       s,
       "Press **Show all output** above the console: the whole log of the run, as Gauge printed it.",
@@ -3539,8 +3552,9 @@ async function main() {
         ["The specification heading has a colour of its own, in bold (the log was one colour from top to bottom)", !!inks.spec && inks.spec !== inks.step && / bold$/.test(inks.spec), JSON.stringify(inks)],
         ["A scenario heading has another, in bold", !!inks.scenario && inks.scenario !== inks.step && inks.scenario !== inks.spec && / bold$/.test(inks.scenario), JSON.stringify(inks)],
         ["The step that failed and its error message are red", reddish(inks.failed) && reddish(inks.message), JSON.stringify(inks)],
-        ["The totals are red: a specification failed", reddish(inks.totals), JSON.stringify(inks)],
-        ["Steps, and what the runner prints, keep the colour of the console", !!inks.step && inks.step === inks.printed && !reddish(inks.step), JSON.stringify(inks)],
+        ["In the totals each count has its colour: *3 passed* green, *1 failed* red, *0 skipped* neither (they were one colour, all red or all green)", greenish(counts.passed) && reddish(counts.failed) && !!counts.skipped && !reddish(counts.skipped) && !greenish(counts.skipped), JSON.stringify(counts)],
+        ["A step is told from what the program prints: its bullet is blue, its value (`\"An\"`) green, as in the editor (steps were the colour of every other line)", bluish(pieces.bullet) && greenish(pieces.value), JSON.stringify(pieces)],
+        ["What the runner prints keeps the colour of the console", !!inks.printed && !reddish(inks.printed) && !greenish(inks.printed) && !bluish(inks.printed), JSON.stringify(inks)],
       ],
       "run-log-colours",
     );

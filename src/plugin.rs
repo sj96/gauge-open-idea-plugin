@@ -3121,11 +3121,7 @@ impl TestResults for Gauge {
         // the message there and reads the colour codes. (The preview has it as plain text.)
         for event in &mut events {
             if let PluginTestEvent::Failed(failed) = event {
-                let red = |line: &str| match line.trim().is_empty() {
-                    true => line.to_owned(),
-                    false => format!("\u{1b}[31m{line}\u{1b}[0m"),
-                };
-                failed.message = failed.message.lines().map(red).collect::<Vec<_>>().join("\n");
+                failed.message = run::painted_failure(&failed.message);
             }
         }
         events
@@ -4929,10 +4925,10 @@ mod tests {
         // (The report of the failed step was output as well: shown twice, in one colour.)
         let message = told.iter().find_map(|e| if let PluginTestEvent::Failed(f) = e { Some(f.message.clone()) } else { None });
         let message = message.expect("the failure");
-        assert!(message.lines().all(|l| l.starts_with("\u{1b}[31m") && l.ends_with("\u{1b}[0m")), "{message:?}");
-        assert!(message.starts_with("\u{1b}[31mboom\u{1b}[0m\n"), "{message:?}");
+        assert!(message.lines().all(|l| l.starts_with('\u{1b}') && l.ends_with("\u{1b}[0m")), "{message:?}");
+        assert!(message.starts_with("\u{1b}[1;31mboom\u{1b}[0m\n"), "{message:?}");
         let output = |e: &PluginTestEvent| if let PluginTestEvent::Output(o) = e { Some(o.text.clone()) } else { None };
-        assert_eq!(told.iter().filter_map(output).collect::<Vec<_>>(), ["* Missing step"]);
+        assert_eq!(told.iter().filter_map(output).collect::<Vec<_>>(), [run::painted_step("* Missing step", 0)]);
         let model = load(&mut plugin);
         let (ended, running, failure) = of(&model, 1);
         assert_eq!((ended, running), (json!(false), json!(false)));
