@@ -320,6 +320,28 @@ fn failed(en: &str, vi: &str) -> Error {
 }
 
 /// What the views show changed: the tree is rendered again, the pages ask for their data again.
+thread_local! {
+    // When the log of a run was last handed over, and whether that run has ended. While a
+    // run prints, the plugin does nothing long: the IDE waits 50 ms for what the plugin
+    // makes of a piece of the log, and a piece it gets no answer for in that time ends
+    // the reading of the whole run — the test tree then says "No tests".
+    static RUN_SEEN: std::cell::Cell<Option<(Instant, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether a run is printing its log now: a piece of it came in the last seconds, or the
+/// run has not ended and printed in the last minutes.
+fn run_is_live() -> bool {
+    RUN_SEEN.get().is_some_and(|(at, over)| match over {
+        true => at.elapsed() < Duration::from_secs(2),
+        false => at.elapsed() < Duration::from_secs(180),
+    })
+}
+
+/// How long a view may read on in a project for its answer: `ms`, a moment while a run prints.
+fn slice(ms: u64) -> Duration {
+    if run_is_live() { EVENT_SLICE } else { Duration::from_millis(ms) }
+}
+
 fn views_changed() {
     host::refresh_view(SPECS_VIEW);
     for view in [PREVIEW_VIEW, PANEL_VIEW, MINDMAP_VIEW, RUN_VIEW] {
@@ -1935,7 +1957,7 @@ impl Gauge {
         };
         let doc = editor.document()?;
         let path = paths::normalize(&editor.path());
-        let budget = Duration::from_millis(400);
+        let budget = slice(400);
         let mut model = match Ctx::open(&mut self.workspace, &mut None, &path, None, &doc.text, budget) {
             Some(ctx) if ctx.kind == FileKind::Spec => {
                 let mut model = preview::model(&ctx);
@@ -1982,7 +2004,7 @@ impl Gauge {
         // says how much is left out.
         let (mut room, mut left) = (MINDMAP_SPECS, 0);
         for gauge in self.projects_of(&project)? {
-            reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
+            reading |= !gauge.pump(&project, Instant::now() + slice(300));
             let all = gauge.specs().count();
             let drawn = all.min(room);
             room -= drawn;
@@ -2050,7 +2072,7 @@ impl Gauge {
         }
         let gauge = projects.swap_remove(at);
         // The tags to choose from: what was read of the project so far.
-        let reading = !gauge.pump(&project, Instant::now() + Duration::from_millis(300));
+        let reading = !gauge.pump(&project, Instant::now() + slice(300));
         let given: Vec<String> = serde_json::from_value(message["args"].clone()).unwrap_or_default();
         let shape = run::shape(&given);
         let (options, args) = match serde_json::from_value::<run::Profile>(message["options"].clone()) {
@@ -2694,6 +2716,8 @@ impl Plugin for Gauge {
                 }
                 other => {
                     if other.run_exited().is_some() {
+                        // (Its last lines may still be on their way.)
+                        RUN_SEEN.set(RUN_SEEN.get().map(|(at, _)| (at, true)));
                         self.outcomes.stopped();
                         self.outcomes.moved = false;
                         refresh = true;
@@ -2711,7 +2735,11 @@ impl Plugin for Gauge {
         // not in a call the plugin asked for: these come three to four times a second, and
         // a piece of a second and a half in each (a large project in another window) left
         // the editor no time for its questions — a file opened then had no colours.
-        if !follow && own < events.len() {
+        // And not while a run prints: see `run_seen`. (The reports Gauge writes at the end
+        // of a run are a change of the project; reading on then, for 300 ms and more, met
+        // the last lines of the log, and the test tree of that run was empty.)
+        if run_is_live() {
+        } else if !follow && own < events.len() {
             self.read_backlog();
         } else if !follow {
             self.look_again();
@@ -3103,6 +3131,7 @@ impl TestResults for Gauge {
                 self.results.learn(config, run::catalog(gauge, &[]));
             }
         }
+        RUN_SEEN.set(Some((Instant::now(), false)));
         let events = self.results.parse(config, chunk);
         if self.outcomes.learn(&events) {
             host::refresh_view(SPECS_VIEW);
@@ -3318,7 +3347,7 @@ impl Views for Gauge {
         let (mut specs, mut scenarios, mut reading) = (0, 0, false);
         let (mut left, mut waiting, mut full) = (0, 0, false);
         for gauge in projects {
-            reading |= !gauge.pump(&project, Instant::now() + Duration::from_millis(250));
+            reading |= !gauge.pump(&project, Instant::now() + slice(250));
             left += gauge.pending();
             if gauge.is_paused() {
                 waiting += gauge.pending();
@@ -4909,6 +4938,10 @@ mod tests {
         let rest = "      * Missing step\n        \n        Failed Step: Missing step\n        \
                     Specification: specs/login.spec:8\n        Error Message: boom\n        Stacktrace: \n        boom\n\n\
                     Specifications:\t1 executed\t0 passed\t1 failed\t0 skipped\n";
+        // While the run prints, the plugin keeps its calls short (the IDE waits 50 ms for
+        // what it makes of a piece of the log, and gave the whole run up: "No tests").
+        assert!(run_is_live());
+        assert_eq!(slice(300), EVENT_SLICE, "what a view may take to read on");
         let told = TestResults::parse(&mut plugin, &config, rest);
         // The IDE is told the failure once: its message, which it shows after the output of
         // the test. (The report of the failed step was output as well: shown twice.) No
