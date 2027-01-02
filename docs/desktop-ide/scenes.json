@@ -84,39 +84,35 @@
     "did": "Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 specifications with the Java runner. Then **Show Passed** in the IDE's test tree."
    },
    {
-    "file": "15-run-log-colours.png",
-    "did": "Press **Show all output** above the console: the whole log of the run, as Gauge printed it."
-   },
-   {
-    "file": "16-gauge-tree-after-run.png",
+    "file": "15-gauge-tree-after-run.png",
     "did": "Look at the **Gauge** tool window after the run (before, it showed nothing of a run: which scenario failed was only in the Run tool window)."
    },
    {
-    "file": "17-failed-test-log.png",
+    "file": "16-failed-test-log.png",
     "did": "Select the failing test “Refund more than was paid” in the test tree."
    },
    {
-    "file": "18-console-lines-and-wrap.png",
+    "file": "17-console-lines-and-wrap.png",
     "did": "Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it)."
    },
    {
-    "file": "19-html-report.png",
+    "file": "18-html-report.png",
     "did": "Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)"
    },
    {
-    "file": "20-run-scenario.png",
+    "file": "19-run-scenario.png",
     "did": "Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”."
    },
    {
-    "file": "21-preview-last-run.png",
+    "file": "20-preview-last-run.png",
     "did": "Press **Gauge: Preview Specification**: the preview opens beside `refund.spec`, after the two runs above."
    },
    {
-    "file": "22-preview-run-from-preview.png",
+    "file": "21-preview-run-from-preview.png",
     "did": "In the preview, press **▶ Run** of “Refund more than was paid”."
    },
    {
-    "file": "23-preview-follows-caret.png",
+    "file": "22-preview-follows-caret.png",
     "did": "Click in the code on `* Refund \"700\"` (the second scenario), then on `* Refund \"500\"` (the first)."
    }
   ]
@@ -125,19 +121,19 @@
   "title": "D7 Run or debug what is selected in the Project view",
   "pictures": [
    {
-    "file": "24-project-view-menu.png",
+    "file": "23-project-view-menu.png",
     "did": "In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection."
    },
    {
-    "file": "25-run-selection.png",
+    "file": "24-run-selection.png",
     "did": "Choose **Run Gauge Specifications**."
    },
    {
-    "file": "26-run-tab-named-after-file.png",
+    "file": "25-run-tab-named-after-file.png",
     "did": "Right-click `refund.spec` alone › **Run Gauge Specifications**."
    },
    {
-    "file": "27-run-tab-named-after-folder.png",
+    "file": "26-run-tab-named-after-folder.png",
     "did": "Right-click the folder `account` › **Run Gauge Specifications**."
    }
   ]
@@ -146,15 +142,15 @@
   "title": "D8 Run options in Edit Configurations",
   "pictures": [
    {
-    "file": "28-edit-configurations-form.png",
+    "file": "27-edit-configurations-form.png",
     "did": "Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**."
    },
    {
-    "file": "29-run-with-edited-configuration.png",
+    "file": "28-run-with-edited-configuration.png",
     "did": "Press **OK**, then ▶ **Run All** in the Gauge tool window again."
    },
    {
-    "file": "30-run-file-with-edited-options.png",
+    "file": "29-run-file-with-edited-options.png",
     "did": "Right-click `checkout.spec` › **Run Gauge Specifications**."
    }
   ]
@@ -163,27 +159,27 @@
   "title": "D9 The mind map, and its export as an image",
   "pictures": [
    {
-    "file": "31-mind-map.png",
+    "file": "30-mind-map.png",
     "did": "Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window."
    },
    {
-    "file": "32-mind-map-theme.png",
+    "file": "31-mind-map-theme.png",
     "did": "Press **Theme ▾** on the map's toolbar and choose **Night**."
    },
    {
-    "file": "33-mind-map-theme-kept.png",
+    "file": "32-mind-map-theme-kept.png",
     "did": "Close the tool window and open it again."
    },
    {
-    "file": "34-mind-map-export-menu.png",
+    "file": "33-mind-map-export-menu.png",
     "did": "Press **Export ▾** on the map's toolbar."
    },
    {
-    "file": "35-mind-map-exported.png",
+    "file": "34-mind-map-exported.png",
     "did": "Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder)."
    },
    {
-    "file": "36-mind-map-image.png",
+    "file": "35-mind-map-image.png",
     "did": "The exported file itself (`shop-mindmap.png`), as saved by the IDE."
    }
   ]
@@ -192,7 +188,7 @@
   "title": "D10 Completion while writing a step",
   "pictures": [
    {
-    "file": "37-completion.png",
+    "file": "36-completion.png",
     "did": "Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space."
    }
   ]
@@ -201,23 +197,23 @@
   "title": "D11 Steps implemented in a Maven dependency",
   "pictures": [
    {
-    "file": "38-maven-library-steps.png",
+    "file": "37-maven-library-steps.png",
     "did": "Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself."
    },
    {
-    "file": "39-maven-library-hover.png",
+    "file": "38-maven-library-hover.png",
     "did": "Rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "40-maven-library-completion.png",
+    "file": "39-maven-library-completion.png",
     "did": "Start a new step with `* shop` and press Ctrl+Space."
    },
    {
-    "file": "41-maven-library-source.png",
+    "file": "40-maven-library-source.png",
     "did": "Hold **Ctrl** and click the step `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "42-maven-run.png",
+    "file": "41-maven-run.png",
     "did": "Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**."
    }
   ]
@@ -226,43 +222,43 @@
   "title": "D12 Steps from outside the step files, in every runner's language",
   "pictures": [
    {
-    "file": "43-js-library-steps.png",
+    "file": "42-js-library-steps.png",
     "did": "**JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "44-js-library-source.png",
+    "file": "43-js-library-source.png",
     "did": "**JavaScript** — hold **Ctrl** and click the step."
    },
    {
-    "file": "45-ts-library-steps.png",
+    "file": "44-ts-library-steps.png",
     "did": "**TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "46-ts-library-source.png",
+    "file": "45-ts-library-source.png",
     "did": "**TypeScript** — hold **Ctrl** and click the step."
    },
    {
-    "file": "47-python-library-steps.png",
+    "file": "46-python-library-steps.png",
     "did": "**Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "48-python-library-source.png",
+    "file": "47-python-library-source.png",
     "did": "**Python** — hold **Ctrl** and click the step."
    },
    {
-    "file": "49-ruby-library-steps.png",
+    "file": "48-ruby-library-steps.png",
     "did": "**Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "50-ruby-library-source.png",
+    "file": "49-ruby-library-source.png",
     "did": "**Ruby** — hold **Ctrl** and click the step."
    },
    {
-    "file": "51-go-library-steps.png",
+    "file": "50-go-library-steps.png",
     "did": "**Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as \"Binh\"`."
    },
    {
-    "file": "52-go-library-source.png",
+    "file": "51-go-library-source.png",
     "did": "**Go** — hold **Ctrl** and click the step."
    }
   ]
@@ -271,7 +267,7 @@
   "title": "D13 Vietnamese names typed with separate accent marks",
   "pictures": [
    {
-    "file": "53-vietnamese-names.png",
+    "file": "52-vietnamese-names.png",
     "did": "Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window."
    }
   ]
@@ -280,43 +276,43 @@
   "title": "D14 Colours of specifications and concepts",
   "pictures": [
    {
-    "file": "54-colours-spec.png",
+    "file": "53-colours-spec.png",
     "did": "open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it"
    },
    {
-    "file": "55-colours-ctrl-text.png",
+    "file": "54-colours-ctrl-text.png",
     "did": "hold Ctrl with the pointer on the text of a step that has two parameters"
    },
    {
-    "file": "56-colours-ctrl-param.png",
+    "file": "55-colours-ctrl-param.png",
     "did": "the same with the pointer on a parameter"
    },
    {
-    "file": "57-colours-ctrl-click.png",
+    "file": "56-colours-ctrl-click.png",
     "did": "Ctrl+click on that parameter"
    },
    {
-    "file": "58-colours-concept.png",
+    "file": "57-colours-concept.png",
     "did": "open `homepage.cpt`: six concepts, two of them used by nothing"
    },
    {
-    "file": "59-colours-concept-usages.png",
+    "file": "58-colours-concept-usages.png",
     "did": "press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use"
    },
    {
-    "file": "60-colours-concept-ctrl.png",
+    "file": "59-colours-concept-ctrl.png",
     "did": "hold Ctrl on a step with five parameters"
    },
    {
-    "file": "61-colours-concept-param.png",
+    "file": "60-colours-concept-param.png",
     "did": "hold Ctrl on `<tên ứng dụng>`, a parameter of the concept"
    },
    {
-    "file": "62-colours-big-first.png",
+    "file": "61-colours-big-first.png",
     "did": "a project of 1,286 specifications: open one as soon as the window is there"
    },
    {
-    "file": "63-colours-big-idle.png",
+    "file": "62-colours-big-idle.png",
     "did": "leave the IDE alone for 6 minutes, then open another specification"
    }
   ]
@@ -325,23 +321,23 @@
   "title": "D15 A data table of a scenario",
   "pictures": [
    {
-    "file": "64-scenario-table-editor.png",
+    "file": "63-scenario-table-editor.png",
     "did": "open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading"
    },
    {
-    "file": "65-scenario-table-column.png",
+    "file": "64-scenario-table-column.png",
     "did": "Ctrl+click on `<name>`"
    },
    {
-    "file": "66-scenario-table-preview.png",
+    "file": "65-scenario-table-preview.png",
     "did": "press **Gauge: Preview Specification**, then **›** on the row bar of the scenario"
    },
    {
-    "file": "67-scenario-table-run.png",
+    "file": "66-scenario-table-run.png",
     "did": "▶ in the gutter of the specification: Gauge runs it"
    },
    {
-    "file": "68-scenario-table-failed-row.png",
+    "file": "67-scenario-table-failed-row.png",
     "did": "choose the failed test"
    }
   ]
@@ -350,19 +346,19 @@
   "title": "D16 A new line under an indented table",
   "pictures": [
    {
-    "file": "69-typing-enter.png",
+    "file": "68-typing-enter.png",
     "did": "open `typing.spec`, put the caret at the end of the last row of the table and press **Enter**"
    },
    {
-    "file": "70-typing-shift-tab.png",
+    "file": "69-typing-shift-tab.png",
     "did": "press **Shift+Tab**, type a step (`* Sign out`) and press **Enter**"
    },
    {
-    "file": "71-typing-backspace-default.png",
+    "file": "70-typing-backspace-default.png",
     "did": "the same new line, and **Backspace** instead, with the IDE's settings as installed"
    },
    {
-    "file": "72-typing-backspace-nearest.png",
+    "file": "71-typing-backspace-nearest.png",
     "did": "set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace**"
    }
   ]
@@ -371,8 +367,8 @@
   "title": "D17 The preview follows the typing",
   "pictures": [
    {
-    "file": "73-preview-follows-typing.png",
-    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 198, 171, 285; of which the IDE took 143, 154, 240 to hand the change over and the plugin 47, 12, 8 to show it"
+    "file": "72-preview-follows-typing.png",
+    "did": "open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 328, 375, 202; of which the IDE took 307, 360, 185 to hand the change over and the plugin 12, 9, 11 to show it"
    }
   ]
  },
@@ -380,15 +376,15 @@
   "title": "D18 Dashes where a tear down was meant",
   "pictures": [
    {
-    "file": "74-dashes-warning.png",
+    "file": "73-dashes-warning.png",
     "did": "open `dashes.spec`, whose last scenario ends with `---` and one more step"
    },
    {
-    "file": "75-dashes-quick-fix.png",
+    "file": "74-dashes-quick-fix.png",
     "did": "put the caret on the line and press **Alt+Enter**"
    },
    {
-    "file": "76-dashes-fixed.png",
+    "file": "75-dashes-fixed.png",
     "did": "choose it, then open the preview"
    }
   ]
@@ -397,11 +393,11 @@
   "title": "D19 The popup of a cell in the table of a step",
   "pictures": [
    {
-    "file": "77-table-hover-popup.png",
+    "file": "76-table-hover-popup.png",
     "did": "open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named"
    },
    {
-    "file": "78-table-hover-actions.png",
+    "file": "77-table-hover-actions.png",
     "did": "move the pointer from the cell into the popup and press **More actions…**"
    }
   ]
@@ -410,11 +406,11 @@
   "title": "D20 A table of one to five rows from a few keys",
   "pictures": [
    {
-    "file": "79-table-snippets-list.png",
+    "file": "78-table-snippets-list.png",
     "did": "in an empty line of `rows.spec`, type `table`"
    },
    {
-    "file": "80-table-snippets-three-rows.png",
+    "file": "79-table-snippets-three-rows.png",
     "did": "type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`"
    }
   ]
@@ -423,19 +419,19 @@
   "title": "D21 Reformat Code",
   "pictures": [
    {
-    "file": "81-reformat-not-chosen.png",
+    "file": "80-reformat-not-chosen.png",
     "did": "open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing (no formatter chosen in Settings)"
    },
    {
-    "file": "82-reformat-concept.png",
+    "file": "81-reformat-concept.png",
     "did": "open the concept file `format.cpt` (no space after `#`, uneven spaces after `*`) and press **Ctrl+Alt+L**"
    },
    {
-    "file": "83-format-own-shortcut.png",
+    "file": "82-format-own-shortcut.png",
     "did": "open `format2.spec` (the same unformatted text) and press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*"
    },
    {
-    "file": "84-reformat-chosen.png",
+    "file": "83-reformat-chosen.png",
     "did": "choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**"
    }
   ]
@@ -444,59 +440,59 @@
   "title": "D25 Settings: Gauge's home and the mind map",
   "pictures": [
    {
-    "file": "85-settings-no-home.png",
+    "file": "84-settings-no-home.png",
     "did": "With nothing set, run **Gauge: Show Version**."
    },
    {
-    "file": "86-settings-mind-map-off.png",
+    "file": "85-settings-mind-map-off.png",
     "did": "Still with nothing set, open the **Gauge Mind Map** tool window."
    },
    {
-    "file": "87-settings-mind-map-box.png",
+    "file": "86-settings-mind-map-box.png",
     "did": "Press **Open Settings…** on that page and tick **Enable mind map**."
    },
    {
-    "file": "88-settings-mind-map-on.png",
+    "file": "87-settings-mind-map-on.png",
     "did": "Press **OK**."
    },
    {
-    "file": "89-colours-dialog.png",
+    "file": "88-colours-dialog.png",
     "did": "Right-click in `login.spec` › **Gauge** › **Syntax Colours…**."
    },
    {
-    "file": "90-colours-dialog-chosen.png",
+    "file": "89-colours-dialog-chosen.png",
     "did": "Click `\"1200\"` in the preview; then choose **Specification heading**, untick **Inherit** and give the foreground `#D00000`."
    },
    {
-    "file": "91-colours-foot.png",
+    "file": "90-colours-foot.png",
     "did": "Read the line at the bottom of the dialog."
    },
    {
-    "file": "92-colours-done.png",
+    "file": "91-colours-done.png",
     "did": "Press **Done**."
    },
    {
-    "file": "93-colours-editor.png",
+    "file": "92-colours-editor.png",
     "did": "Close the dialog and go on writing in `login.spec` (a space is typed)."
    },
    {
-    "file": "94-colours-dialog-reset.png",
+    "file": "93-colours-dialog-reset.png",
     "did": "Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**."
    },
    {
-    "file": "95-colours-editor-reset.png",
+    "file": "94-colours-editor-reset.png",
     "did": "Close the dialog and write on in `login.spec`."
    },
    {
-    "file": "96-colours-dark-ide.png",
+    "file": "95-colours-dark-ide.png",
     "did": "In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened."
    },
    {
-    "file": "97-settings-home.png",
+    "file": "96-settings-home.png",
     "did": "Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**."
    },
    {
-    "file": "98-settings-home-of-the-ide.png",
+    "file": "97-settings-home-of-the-ide.png",
     "did": "The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**."
    }
   ]
@@ -505,47 +501,47 @@
   "title": "D26 Edit Table: a table as a grid",
   "pictures": [
    {
-    "file": "99-table-edit-lens.png",
+    "file": "98-table-edit-lens.png",
     "did": "open `greetings.spec`, whose data table has 2 columns and 2 rows, and rest the pointer on the table"
    },
    {
-    "file": "100-table-edit-dialog.png",
+    "file": "99-table-edit-dialog.png",
     "did": "click **Edit Table**"
    },
    {
-    "file": "101-table-edit-grid.png",
+    "file": "100-table-edit-grid.png",
     "did": "in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); open the handle **⋮** of the column `words`, choose **Insert column right** and name the new column `lang`; type `vi` in its last row; delete row 1 from its handle, then press **Undo**"
    },
    {
-    "file": "102-table-edit-applied.png",
+    "file": "101-table-edit-applied.png",
     "did": "press **Apply**"
    },
    {
-    "file": "103-table-edit-alt-enter.png",
+    "file": "102-table-edit-alt-enter.png",
     "did": "put the caret in the table and press **Alt+Enter**"
    },
    {
-    "file": "104-table-edit-find-action.png",
+    "file": "103-table-edit-find-action.png",
     "did": "press **Ctrl+Shift+A** (Find Action) and type `Edit Table`"
    },
    {
-    "file": "105-table-edit-menu.png",
+    "file": "104-table-edit-menu.png",
     "did": "right-click in the table and open **Gauge**"
    },
    {
-    "file": "106-table-edit-cancel.png",
+    "file": "105-table-edit-cancel.png",
     "did": "choose **Edit Table…**; type in a cell, then press **Cancel**"
    },
    {
-    "file": "107-table-edit-discard.png",
+    "file": "106-table-edit-discard.png",
     "did": "press **Discard**"
    },
    {
-    "file": "108-table-edit-cross.png",
+    "file": "107-table-edit-cross.png",
     "did": "click **Edit Table** again, type `anna` over `amy`, then press the **✕** of the dialog's title bar"
    },
    {
-    "file": "109-table-edit-cross-applied.png",
+    "file": "108-table-edit-cross-applied.png",
     "did": "press **Keep editing**, then **Apply**"
    }
   ]
@@ -554,43 +550,43 @@
   "title": "D27 Special parameters: the file a step takes",
   "pictures": [
    {
-    "file": "110-data-lines.png",
+    "file": "109-data-lines.png",
     "did": "open `greetings.spec`, whose steps take `users.csv`, `mail.txt`, `members.csv` (not there) and `uneven.csv` (a row with a value too few); its last step has a table of its own"
    },
    {
-    "file": "111-data-missing.png",
+    "file": "110-data-missing.png",
     "did": "rest the pointer on `<table:members.csv>`"
    },
    {
-    "file": "112-data-uneven.png",
+    "file": "111-data-uneven.png",
     "did": "rest the pointer on `<table:uneven.csv>`"
    },
    {
-    "file": "113-data-grid.png",
+    "file": "112-data-grid.png",
     "did": "click **Edit users.csv** above the steps; change `Hi` to `Good morning, bo`, press **Tab** and type a third row"
    },
    {
-    "file": "114-data-applied.png",
+    "file": "113-data-applied.png",
     "did": "press **Apply**"
    },
    {
-    "file": "115-data-alt-enter.png",
+    "file": "114-data-alt-enter.png",
     "did": "put the caret in `<table:members.csv>`, which is marked as an error, and press **Alt+Enter**"
    },
    {
-    "file": "116-data-create.png",
+    "file": "115-data-create.png",
     "did": "click the button **Create members.csv** in the gutter of that step; name the column `name`, press **+ Add row** and type `dung`"
    },
    {
-    "file": "117-data-created.png",
+    "file": "116-data-created.png",
     "did": "press **Create file**"
    },
    {
-    "file": "118-data-refused.png",
+    "file": "117-data-refused.png",
     "did": "click the table button in the gutter of the fourth step (tooltip **Edit Table: uneven.csv**), the other way in; type `Hi` in the empty cell of row 2"
    },
    {
-    "file": "119-data-mended.png",
+    "file": "118-data-mended.png",
     "did": "press **Apply**, then click **Open mail.txt** above the steps"
    }
   ]
@@ -599,15 +595,15 @@
   "title": "D31 Data files: nothing happens without a word",
   "pictures": [
    {
-    "file": "120-data-big-said.png",
+    "file": "119-data-big-said.png",
     "did": "click the table button in the gutter of the step that takes `big.csv` (3,000 rows)"
    },
    {
-    "file": "121-data-big-opened.png",
+    "file": "120-data-big-opened.png",
     "did": "press **Open big.csv** in the notice"
    },
    {
-    "file": "122-data-apply-open-tab.png",
+    "file": "121-data-apply-open-tab.png",
     "did": "open `data/users.csv` in a tab, go back to the specification, click the table button of its step, change `Hi` to `Good morning` and press **Apply**"
    }
   ]
@@ -616,27 +612,27 @@
   "title": "D32 A step nobody implements yet: choose where to create it, and land in the code",
   "pictures": [
    {
-    "file": "123-create-step-where.png",
+    "file": "122-create-step-where.png",
     "did": "open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to \"an@shop.vn\"`, press **Alt+Enter** and choose **Create step implementation for …**"
    },
    {
-    "file": "124-create-step-code.png",
+    "file": "123-create-step-code.png",
     "did": "choose **Steps.java** (↓, Enter)"
    },
    {
-    "file": "125-create-step-known.png",
+    "file": "124-create-step-known.png",
     "did": "go back to `receipts.spec`; nothing is typed"
    },
    {
-    "file": "126-create-step-new-file-code.png",
+    "file": "125-create-step-new-file-code.png",
     "did": "on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)"
    },
    {
-    "file": "127-create-step-last-used.png",
+    "file": "126-create-step-last-used.png",
     "did": "back in the specification, ask the same for `* Archive the receipt`"
    },
    {
-    "file": "128-create-step-cancel.png",
+    "file": "127-create-step-cancel.png",
     "did": "press **Escape** on the list"
    }
   ]
@@ -645,20 +641,33 @@
   "title": "D33 Wide and long data in the preview",
   "pictures": [
    {
-    "file": "129-wide-preview.png",
+    "file": "128-wide-preview.png",
     "did": "open `wide.spec` (its table is `orders_wide.csv`: 8 rows × 12 columns, addresses and messages a sentence long) and press **Preview** in the editor's toolbar"
    },
    {
-    "file": "130-wide-value-whole.png",
+    "file": "129-wide-value-whole.png",
     "did": "click the value that was cut"
    },
    {
-    "file": "131-wide-row-as-list.png",
+    "file": "130-wide-row-as-list.png",
     "did": "click the row under the bar"
    },
    {
-    "file": "132-wide-table.png",
+    "file": "131-wide-table.png",
     "did": "click the row again (one line), then **▸ All**"
+   }
+  ]
+ },
+ {
+  "title": "D34 The colours a program prints",
+  "pictures": [
+   {
+    "file": "132-ansi-whole-log.png",
+    "did": "a step of the project prints `INFO` in green, `login` in bold blue, a word in a colour of the 256 and one in a colour of its own (`38;2;255;0;128`), `ERR` on red, and a yellow warning to stderr; press **▶ Run** in the Gauge tool window and read the log"
+   },
+   {
+    "file": "133-ansi-one-test.png",
+    "did": "select the test “Full refund” in the test tree: the console shows the output of that scenario alone (as text: the IDE gives a plugin the lines without their colour codes; **Show all output** has the colours)"
    }
   ]
  },
@@ -666,7 +675,7 @@
   "title": "D28 A large Maven project: the steps of its dependencies",
   "pictures": [
    {
-    "file": "133-maven-large-library-steps.png",
+    "file": "134-maven-large-library-steps.png",
     "did": "Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait."
    }
   ]
@@ -675,11 +684,11 @@
   "title": "D29 A Maven build of several modules: the steps of another module",
   "pictures": [
    {
-    "file": "134-maven-modules-steps.png",
+    "file": "135-maven-modules-steps.png",
     "did": "Open the build `maven-modules`, then `tests/specs/wishlist.spec`, and wait."
    },
    {
-    "file": "135-maven-modules-source.png",
+    "file": "136-maven-modules-source.png",
     "did": "Rest the pointer on `* Greet the module as \"Binh\"`, then Ctrl+click it."
    }
   ]
@@ -688,31 +697,31 @@
   "title": "D30 A dependency added to the build: its steps are there without a restart",
   "pictures": [
    {
-    "file": "136-deps-before.png",
+    "file": "137-deps-before.png",
     "did": "Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet."
    },
    {
-    "file": "137-deps-pom-before.png",
+    "file": "138-deps-pom-before.png",
     "did": "Open the parent `pom.xml`: what the build depends on before the change."
    },
    {
-    "file": "138-deps-added.png",
+    "file": "139-deps-added.png",
     "did": "Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else."
    },
    {
-    "file": "139-deps-pom-added.png",
+    "file": "140-deps-pom-added.png",
     "did": "Open the parent `pom.xml`: the dependency that was added."
    },
    {
-    "file": "140-deps-reload.png",
+    "file": "141-deps-reload.png",
     "did": "Run **Reload All Maven Projects** (Find Action)."
    },
    {
-    "file": "141-deps-removed.png",
+    "file": "142-deps-removed.png",
     "did": "Take the library out of the parent `pom.xml` again and save."
    },
    {
-    "file": "142-deps-pom-removed.png",
+    "file": "143-deps-pom-removed.png",
     "did": "Open the parent `pom.xml`: the dependency is gone."
    }
   ]
@@ -721,15 +730,15 @@
   "title": "D23 The preview in a zoomed IDE",
   "pictures": [
    {
-    "file": "143-zoom-100.png",
+    "file": "144-zoom-100.png",
     "did": "open a specification and its preview at 100 %"
    },
    {
-    "file": "144-zoom-110.png",
+    "file": "145-zoom-110.png",
     "did": "set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again"
    },
    {
-    "file": "145-zoom-changed.png",
+    "file": "146-zoom-changed.png",
     "did": "with the preview open, zoom the IDE out twice (Alt+Shift+-)"
    }
   ]
@@ -738,27 +747,27 @@
   "title": "D22 A project of 20,000 specifications",
   "pictures": [
    {
-    "file": "146-huge-project.png",
+    "file": "147-huge-project.png",
     "did": "open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "147-huge-project-folder.png",
+    "file": "148-huge-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "148-huge-project-spec.png",
+    "file": "149-huge-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "149-huge-project-file.png",
+    "file": "150-huge-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "150-huge-project-map.png",
+    "file": "151-huge-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "151-huge-project-again.png",
+    "file": "152-huge-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]
@@ -767,27 +776,27 @@
   "title": "D24 A project of 2,500 specifications",
   "pictures": [
    {
-    "file": "152-mid-project.png",
+    "file": "153-mid-project.png",
     "did": "open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)"
    },
    {
-    "file": "153-mid-project-folder.png",
+    "file": "154-mid-project-folder.png",
     "did": "in the Gauge tool window, open the folder `module-07` (double click)"
    },
    {
-    "file": "154-mid-project-spec.png",
+    "file": "155-mid-project-spec.png",
     "did": "open the first specification of the folder (double click)"
    },
    {
-    "file": "155-mid-project-file.png",
+    "file": "156-mid-project-file.png",
     "did": "open one of the specifications"
    },
    {
-    "file": "156-mid-project-map.png",
+    "file": "157-mid-project-map.png",
     "did": "open the **Gauge Mind Map** tool window"
    },
    {
-    "file": "157-mid-project-again.png",
+    "file": "158-mid-project-again.png",
     "did": "close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)"
    }
   ]

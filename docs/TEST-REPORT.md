@@ -1,35 +1,49 @@
 # Test report
 
-**✅ All passed** — 845/845 checks in 5 suites.
+**✅ All passed** — 853/853 checks in 5 suites.
 
-Plugin 0.9.4 · commit `5f1a59f` + 315 uncommitted file(s) · 2027-01-02 00:17 UTC
+Plugin 0.9.4 · commit `9a1e1e6` + 196 uncommitted file(s) · 2027-01-02 15:09 UTC
 
 | Suite | Passed | Failed | Time | What it is |
 |---|---|---|---|---|
-| ✅ [Unit tests](#unit-tests) | 192 | 0 | 7s | The plugin's logic against the SDK's mock host (`cargo test`). |
-| ✅ [Integration tests](#integration-tests) | 40 | 0 | 575s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
-| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 367 | 0 | 1756s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
-| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 233 | 0 | 19s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
-| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 9s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
+| ✅ [Unit tests](#unit-tests) | 191 | 0 | 20s | The plugin's logic against the SDK's mock host (`cargo test`). |
+| ✅ [Integration tests](#integration-tests) | 40 | 0 | 612s | The packaged plugin installed in OpenIDEA's real backend (`integration/`). `tests/gauge.rs` runs real Gauge and judges the test tree against Gauge's json-report and html-report; `tests/maven.rs` runs real Maven and real Gauge on a project whose steps are partly in a dependency, and judges the plugin against `gauge validate`; `tests/languages.rs` does the same with the real JavaScript, TypeScript, Python, Ruby and Go runners on projects that get steps from a package, a shared folder, a linked file or another module; in the other files `gauge` is a stand-in script. |
+| ✅ [Desktop: the plugin in OpenIDEA's window](#desktop-the-plugin-in-openideas-window) | 376 | 0 | 1776s | The real OpenIDEA application with the package installed in it, used step by step, a picture at each step (`integration/desktop/run.js`). Gauge is real: runs are checked against its json-report and html-report. |
+| ✅ [Pages: preview and mind map](#pages-preview-and-mind-map) | 233 | 0 | 26s | The real pages in a browser, answered by the plugin's code (`tools/visual/run.js`). |
+| ✅ [Pages: run configuration form](#pages-run-configuration-form) | 13 | 0 | 10s | The form of a Gauge run configuration (Edit Configurations), step by step in a browser (`tools/visual/options.js`). |
 
 ## Since the last report
 
-Compared with commit `636ac15` (plugin 0.9.4). Source changed: 2 files changed, 4 insertions(+), 1 deletion(-).
+Compared with commit `5f1a59f` (plugin 0.9.4). Source changed: 10 files changed, 203 insertions(+), 209 deletions(-).
 
-**✅ Failed before, pass now (2)**
+**➕ New tests (13)**
 
-- Desktop: the plugin in OpenIDEA's window — it has its colours, and the plugin is still running
-- Desktop: the plugin in OpenIDEA's window — its step that nobody wrote is underlined without a key being pressed, and the steps the project implements are not
+- Desktop: the plugin in OpenIDEA's window — The plugin says where the source is and its tab opens within 10 s of the click
+- Desktop: the plugin in OpenIDEA's window — The IDE has the caret in it within 30 s more
+- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 843 ms)
+- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 213 ms)
+- Desktop: the plugin in OpenIDEA's window — `INFO` is green and `login` bold blue
+- Desktop: the plugin in OpenIDEA's window — a colour of the 256 (208, an orange) is that colour
+- Desktop: the plugin in OpenIDEA's window — a colour given by its own numbers is exactly that colour
+- Desktop: the plugin in OpenIDEA's window — `ERR` stands on red
+- Desktop: the plugin in OpenIDEA's window — the warning printed to stderr is yellow
+- Desktop: the plugin in OpenIDEA's window — no colour code is shown as text
+- Desktop: the plugin in OpenIDEA's window — what has no colour code has no colour: the lines Gauge prints (a scenario heading, a step) look as the plain line of the program does
+- Desktop: the plugin in OpenIDEA's window — it is the output of one test (**Show all output** is offered)
+- Desktop: the plugin in OpenIDEA's window — the line the step printed is there, as text
 
-**➕ New tests (2)**
+**➖ Tests removed (10)**
 
+- Unit tests — Colours the log gauge prints and nothing else
+- Desktop: the plugin in OpenIDEA's window — The specification heading has a colour of its own, in bold (the log was one colour from top to bottom)
+- Desktop: the plugin in OpenIDEA's window — A scenario heading has another, in bold
+- Desktop: the plugin in OpenIDEA's window — The step that failed and its error message are red
+- Desktop: the plugin in OpenIDEA's window — The totals are red: a specification failed
+- Desktop: the plugin in OpenIDEA's window — Steps, and what the runner prints, keep the colour of the console
+- Desktop: the plugin in OpenIDEA's window — What failed is red here too (it was the colour of every other line); a step is not
+- Desktop: the plugin in OpenIDEA's window — The source is shown within 10 s of the click
 - Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 770 ms)
 - Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 220 ms)
-
-**➖ Tests removed (2)**
-
-- Desktop: the plugin in OpenIDEA's window — within 3 s of the key (took 783 ms)
-- Desktop: the plugin in OpenIDEA's window — one click: the dialog is there within 3 s (took 190 ms)
 
 ## Unit tests
 
@@ -57,7 +71,7 @@ The plugin's logic against the SDK's mock host (`cargo test`).
 | plugin | 46 | 0 |
 | preview | 5 | 0 |
 | project | 18 | 0 |
-| run | 3 | 0 |
+| run | 2 | 0 |
 | runner | 7 | 0 |
 | shown | 2 | 0 |
 
@@ -74,38 +88,38 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **2 Editor**
 
 - ✅ Completion offers steps concepts and columns
+- ✅ Hover definition markers and links
+- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Format lays a specification out like gauge format
 - ✅ Files open in the plugins languages
-- ✅ Code is coloured with kinds the default schemes colour
 - ✅ Run buttons lenses and quick fixes
 - ✅ Structure and folds
 - ✅ Problems are reported like gauge validate
-- ✅ Hover definition markers and links
 - ✅ Completion reaches the editor through the ides own request
 
 **3 Tool windows and pages**
 
-- ✅ The mind map page gets every specification
-- ✅ Commands reveal the tool windows
 - ✅ The gauge tree lists specifications and scenarios
 - ✅ The preview page gets the specification with its data
+- ✅ Commands reveal the tool windows
+- ✅ The mind map page gets every specification
 - ✅ The preview tool window is idle without a specification
 
 **4 Running**
 
-- ✅ A project that is not trusted runs nothing
-- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ Run anything suggests and runs gauge lines
+- ✅ A project that is not trusted runs nothing
 - ✅ The gutter button runs the scenario under it
+- ✅ The form of a run configuration turns arguments into fields and back
 - ✅ The ide lists the run configurations of the project
 - ✅ The selection of the project view runs as one run of the ide
 
 **5 Over time**
 
 - ✅ The preview tool window follows the focused editor
-- ✅ The plugin stays within the ides limits
-- ✅ Ai agents read the project over mcp
 - ✅ A saved specification updates the tree and the pages
+- ✅ Ai agents read the project over mcp
+- ✅ The plugin stays within the ides limits
 
 **gauge**
 
@@ -117,17 +131,17 @@ The packaged plugin installed in OpenIDEA's real backend (`integration/`). `test
 **languages**
 
 - ✅ Python steps of a shared folder
-- ✅ Go steps of a package of another module
 - ✅ Javascript steps of a package and of a shared folder
+- ✅ Go steps of a package of another module
 - ✅ Ruby steps of a file linked into the step folder
 - ✅ Typescript steps of a shared folder
 
 **maven**
 
-- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
-- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ A gradle project gets the same from gradle
+- ✅ Steps of a maven dependency are known from gauges runner
 - ✅ The runner is asked in the background when a specification is opened
+- ✅ The libraries are asked for when the ide starts and there with the first questions of the editor
 
 ## Desktop: the plugin in OpenIDEA's window
 
@@ -247,16 +261,10 @@ Open the **Gauge** tool window.
 - ✅ The test tree shows the same totals as the json-report
 - ✅ Both “Login” specifications are in the tree, each named with its file
 - ✅ Every specification of the json-report is a suite of the tree
-- ✅ The specification heading has a colour of its own, in bold (the log was one colour from top to bottom)
-- ✅ A scenario heading has another, in bold
-- ✅ The step that failed and its error message are red
-- ✅ The totals are red: a specification failed
-- ✅ Steps, and what the runner prints, keep the colour of the console
 - ✅ The specification with the failed scenario says so: *Refund 1 failed*
 - ✅ A specification that passed has another picture than the one that failed
 - ✅ The line under the tree sums the last run up in the tree's own count, scenarios: 1 failed, 6 passed of the 7
 - ✅ Its output is the log Gauge printed, readable: the failed step and the error message
-- ✅ What failed is red here too (it was the colour of every other line); a step is not
 - ✅ No JSON events in the console
 - ✅ The json-report names the same scenario as the failed one
 - ✅ Each line Gauge printed is one line of the console: no empty line between them
@@ -285,41 +293,37 @@ Press ▶ **Run All** in the Gauge tool window: `gauge run` executes the 4 speci
 
 ![D6 Run with real Gauge](desktop-ide/14-run-all-real-gauge.png)
 
-Press **Show all output** above the console: the whole log of the run, as Gauge printed it.
-
-![D6 Run with real Gauge](desktop-ide/15-run-log-colours.png)
-
 Look at the **Gauge** tool window after the run (before, it showed nothing of a run: which scenario failed was only in the Run tool window).
 
-![D6 Run with real Gauge](desktop-ide/16-gauge-tree-after-run.png)
+![D6 Run with real Gauge](desktop-ide/15-gauge-tree-after-run.png)
 
 Select the failing test “Refund more than was paid” in the test tree.
 
-![D6 Run with real Gauge](desktop-ide/17-failed-test-log.png)
+![D6 Run with real Gauge](desktop-ide/16-failed-test-log.png)
 
 Read the console of that test line by line, then press **Soft-Wrap** on the Run tool window's toolbar (the IDE's own switch; **Scroll to End** is beside it).
 
-![D6 Run with real Gauge](desktop-ide/18-console-lines-and-wrap.png)
+![D6 Run with real Gauge](desktop-ide/17-console-lines-and-wrap.png)
 
 Open Gauge's own html-report of that run (`reports/html-report/index.html`) in a browser. (This picture is the report in Chromium, not the IDE's window.)
 
-![D6 Run with real Gauge](desktop-ide/19-html-report.png)
+![D6 Run with real Gauge](desktop-ide/18-html-report.png)
 
 Open `refund.spec` and press ▶ in the gutter at the scenario “Full refund”.
 
-![D6 Run with real Gauge](desktop-ide/20-run-scenario.png)
+![D6 Run with real Gauge](desktop-ide/19-run-scenario.png)
 
 Press **Gauge: Preview Specification**: the preview opens beside `refund.spec`, after the two runs above.
 
-![D6 Run with real Gauge](desktop-ide/21-preview-last-run.png)
+![D6 Run with real Gauge](desktop-ide/20-preview-last-run.png)
 
 In the preview, press **▶ Run** of “Refund more than was paid”.
 
-![D6 Run with real Gauge](desktop-ide/22-preview-run-from-preview.png)
+![D6 Run with real Gauge](desktop-ide/21-preview-run-from-preview.png)
 
 Click in the code on `* Refund "700"` (the second scenario), then on `* Refund "500"` (the first).
 
-![D6 Run with real Gauge](desktop-ide/23-preview-follows-caret.png)
+![D6 Run with real Gauge](desktop-ide/22-preview-follows-caret.png)
 
 **D7 Run or debug what is selected in the Project view**
 
@@ -336,19 +340,19 @@ Click in the code on `* Refund "700"` (the second scenario), then on `* Refund "
 
 In the Project view click `checkout.spec`, Ctrl+click the folder `account`, then right-click the selection.
 
-![D7 Run or debug what is selected in the Project view](desktop-ide/24-project-view-menu.png)
+![D7 Run or debug what is selected in the Project view](desktop-ide/23-project-view-menu.png)
 
 Choose **Run Gauge Specifications**.
 
-![D7 Run or debug what is selected in the Project view](desktop-ide/25-run-selection.png)
+![D7 Run or debug what is selected in the Project view](desktop-ide/24-run-selection.png)
 
 Right-click `refund.spec` alone › **Run Gauge Specifications**.
 
-![D7 Run or debug what is selected in the Project view](desktop-ide/26-run-tab-named-after-file.png)
+![D7 Run or debug what is selected in the Project view](desktop-ide/25-run-tab-named-after-file.png)
 
 Right-click the folder `account` › **Run Gauge Specifications**.
 
-![D7 Run or debug what is selected in the Project view](desktop-ide/27-run-tab-named-after-folder.png)
+![D7 Run or debug what is selected in the Project view](desktop-ide/26-run-tab-named-after-folder.png)
 
 **D8 Run options in Edit Configurations**
 
@@ -366,15 +370,15 @@ Right-click the folder `account` › **Run Gauge Specifications**.
 
 Run **Edit Configurations…** and select “Gauge: Specifications”; in the Gauge form type `smoke` in **Tags**.
 
-![D8 Run options in Edit Configurations](desktop-ide/28-edit-configurations-form.png)
+![D8 Run options in Edit Configurations](desktop-ide/27-edit-configurations-form.png)
 
 Press **OK**, then ▶ **Run All** in the Gauge tool window again.
 
-![D8 Run options in Edit Configurations](desktop-ide/29-run-with-edited-configuration.png)
+![D8 Run options in Edit Configurations](desktop-ide/28-run-with-edited-configuration.png)
 
 Right-click `checkout.spec` › **Run Gauge Specifications**.
 
-![D8 Run options in Edit Configurations](desktop-ide/30-run-file-with-edited-options.png)
+![D8 Run options in Edit Configurations](desktop-ide/29-run-file-with-edited-options.png)
 
 **D9 The mind map, and its export as an image**
 
@@ -393,27 +397,27 @@ Right-click `checkout.spec` › **Run Gauge Specifications**.
 
 Turn **Settings › Plugins › Gauge › Enable mind map** on (it is off as installed) and open the **Gauge Mind Map** tool window.
 
-![D9 The mind map, and its export as an image](desktop-ide/31-mind-map.png)
+![D9 The mind map, and its export as an image](desktop-ide/30-mind-map.png)
 
 Press **Theme ▾** on the map's toolbar and choose **Night**.
 
-![D9 The mind map, and its export as an image](desktop-ide/32-mind-map-theme.png)
+![D9 The mind map, and its export as an image](desktop-ide/31-mind-map-theme.png)
 
 Close the tool window and open it again.
 
-![D9 The mind map, and its export as an image](desktop-ide/33-mind-map-theme-kept.png)
+![D9 The mind map, and its export as an image](desktop-ide/32-mind-map-theme-kept.png)
 
 Press **Export ▾** on the map's toolbar.
 
-![D9 The mind map, and its export as an image](desktop-ide/34-mind-map-export-menu.png)
+![D9 The mind map, and its export as an image](desktop-ide/33-mind-map-export-menu.png)
 
 Choose **PNG image**; in the save dialog of the operating system keep the proposed name and confirm (xdotool types the folder).
 
-![D9 The mind map, and its export as an image](desktop-ide/35-mind-map-exported.png)
+![D9 The mind map, and its export as an image](desktop-ide/34-mind-map-exported.png)
 
 The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 
-![D9 The mind map, and its export as an image](desktop-ide/36-mind-map-image.png)
+![D9 The mind map, and its export as an image](desktop-ide/35-mind-map-image.png)
 
 **D10 Completion while writing a step**
 
@@ -421,7 +425,7 @@ The exported file itself (`shop-mindmap.png`), as saved by the IDE.
 
 Put the caret after a step of `refund.spec`, start a new line with `* P` and press Ctrl+Space.
 
-![D10 Completion while writing a step](desktop-ide/37-completion.png)
+![D10 Completion while writing a step](desktop-ide/36-completion.png)
 
 **D11 Steps implemented in a Maven dependency**
 
@@ -441,23 +445,23 @@ Put the caret after a step of `refund.spec`, start a new line with `* P` and pre
 
 Open the Maven project `maven-shop` (its `pom.xml` depends on `shared-steps`, a jar with steps), then `specs/wishlist.spec`. Wait for the plugin: it runs `mvn`, reads the steps in the jars and asks Gauge's runner by itself.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/38-maven-library-steps.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/37-maven-library-steps.png)
 
 Rest the pointer on `* Open the shop as "Binh"`.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/39-maven-library-hover.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/38-maven-library-hover.png)
 
 Start a new step with `* shop` and press Ctrl+Space.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/40-maven-library-completion.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/39-maven-library-completion.png)
 
 Hold **Ctrl** and click the step `* Open the shop as "Binh"`.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/41-maven-library-source.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/40-maven-library-source.png)
 
 Open the project again, right-click `specs/shop.spec` in the Project view and choose **Run Gauge Specifications**.
 
-![D11 Steps implemented in a Maven dependency](desktop-ide/42-maven-run.png)
+![D11 Steps implemented in a Maven dependency](desktop-ide/41-maven-run.png)
 
 **D12 Steps from outside the step files, in every runner's language**
 
@@ -466,71 +470,76 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `index.js`
 - ✅ The caret is on the implementation: `step("Open the shop as <user>"`
-- ✅ The source is shown within 10 s of the click
+- ✅ The plugin says where the source is and its tab opens within 10 s of the click
+- ✅ The IDE has the caret in it within 30 s more
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `ShopSteps.ts`
 - ✅ The caret is on the implementation: `@Step("Open the shop as <user>")`
-- ✅ The source is shown within 10 s of the click
+- ✅ The plugin says where the source is and its tab opens within 10 s of the click
+- ✅ The IDE has the caret in it within 30 s more
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `shop_steps.py`
 - ✅ The caret is on the implementation: `@step("Open the shop as <user>")`
-- ✅ The source is shown within 10 s of the click
+- ✅ The plugin says where the source is and its tab opens within 10 s of the click
+- ✅ The IDE has the caret in it within 30 s more
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `shop_steps.rb`
 - ✅ The caret is on the implementation: `step 'Open the shop as <user>'`
-- ✅ The source is shown within 10 s of the click
+- ✅ The plugin says where the source is and its tab opens within 10 s of the click
+- ✅ The IDE has the caret in it within 30 s more
 - ✅ The step has the marker “Implemented in a library”, with where it comes from
 - ✅ Only `* Pay with a card` is underlined as a problem (its only implementation is in a file that is merely loaded, or it has none)
 - ✅ The tooltip reads the step as its author wrote it (`<user>`) and names its source file
 - ✅ Its source opens: `steps.go`
 - ✅ The caret is on the implementation: `gauge.Step("Open the shop as <user>"`
-- ✅ The source is shown within 10 s of the click
+- ✅ The plugin says where the source is and its tab opens within 10 s of the click
+- ✅ The IDE has the caret in it within 30 s more
 
 **JavaScript** — open the workspace `js-shop` (`STEP_IMPL_DIR = tests, node_modules/shared-steps, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/43-js-library-steps.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/42-js-library-steps.png)
 
 **JavaScript** — hold **Ctrl** and click the step.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/44-js-library-source.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/43-js-library-source.png)
 
 **TypeScript** — open the workspace `ts-shop` (`STEP_IMPL_DIR = tests, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/45-ts-library-steps.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/44-ts-library-steps.png)
 
 **TypeScript** — hold **Ctrl** and click the step.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/46-ts-library-source.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/45-ts-library-source.png)
 
 **Python** — open the workspace `python-shop` (`STEP_IMPL_DIR = step_impl, ../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/47-python-library-steps.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/46-python-library-steps.png)
 
 **Python** — hold **Ctrl** and click the step.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/48-python-library-source.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/47-python-library-source.png)
 
 **Ruby** — open the workspace `ruby-shop` (`step_implementations/shop_steps.rb` is a link to `../../shared/shop_steps.rb`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/49-ruby-library-steps.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/48-ruby-library-steps.png)
 
 **Ruby** — hold **Ctrl** and click the step.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/50-ruby-library-source.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/49-ruby-library-source.png)
 
 **Go** — open the workspace `go-shop` (`stepImpl/steps.go` imports `example.com/shared/steplib`, which `go.mod` replaces by `../shared`), then `shop/specs/wishlist.spec`, and rest the pointer on `* Open the shop as "Binh"`.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/51-go-library-steps.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/50-go-library-steps.png)
 
 **Go** — hold **Ctrl** and click the step.
 
-![D12 Steps from outside the step files, in every runner's language](desktop-ide/52-go-library-source.png)
+![D12 Steps from outside the step files, in every runner's language](desktop-ide/51-go-library-source.png)
 
 **D13 Vietnamese names typed with separate accent marks**
 
@@ -540,7 +549,7 @@ Open the project again, right-click `specs/shop.spec` in the Project view and ch
 
 Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separate accent marks; put the caret in the scenario *Chọn điểm đến*; show the Gauge tool window.
 
-![D13 Vietnamese names typed with separate accent marks](desktop-ide/53-vietnamese-names.png)
+![D13 Vietnamese names typed with separate accent marks](desktop-ide/52-vietnamese-names.png)
 
 **D14 Colours of specifications and concepts**
 
@@ -559,43 +568,43 @@ Open the workspace `vi-shop`, whose `specs/pho-bien.spec` is written with separa
 
 open `Error_Message.spec`: steps with quoted parameters, a `# heading` with `=====` under it
 
-![D14 Colours of specifications and concepts](desktop-ide/54-colours-spec.png)
+![D14 Colours of specifications and concepts](desktop-ide/53-colours-spec.png)
 
 hold Ctrl with the pointer on the text of a step that has two parameters
 
-![D14 Colours of specifications and concepts](desktop-ide/55-colours-ctrl-text.png)
+![D14 Colours of specifications and concepts](desktop-ide/54-colours-ctrl-text.png)
 
 the same with the pointer on a parameter
 
-![D14 Colours of specifications and concepts](desktop-ide/56-colours-ctrl-param.png)
+![D14 Colours of specifications and concepts](desktop-ide/55-colours-ctrl-param.png)
 
 Ctrl+click on that parameter
 
-![D14 Colours of specifications and concepts](desktop-ide/57-colours-ctrl-click.png)
+![D14 Colours of specifications and concepts](desktop-ide/56-colours-ctrl-click.png)
 
 open `homepage.cpt`: six concepts, two of them used by nothing
 
-![D14 Colours of specifications and concepts](desktop-ide/58-colours-concept.png)
+![D14 Colours of specifications and concepts](desktop-ide/57-colours-concept.png)
 
 press the lens **Find usages** of the concept `tìm và mở ứng dụng Vé máy bay`, which two specifications use
 
-![D14 Colours of specifications and concepts](desktop-ide/59-colours-concept-usages.png)
+![D14 Colours of specifications and concepts](desktop-ide/58-colours-concept-usages.png)
 
 hold Ctrl on a step with five parameters
 
-![D14 Colours of specifications and concepts](desktop-ide/60-colours-concept-ctrl.png)
+![D14 Colours of specifications and concepts](desktop-ide/59-colours-concept-ctrl.png)
 
 hold Ctrl on `<tên ứng dụng>`, a parameter of the concept
 
-![D14 Colours of specifications and concepts](desktop-ide/61-colours-concept-param.png)
+![D14 Colours of specifications and concepts](desktop-ide/60-colours-concept-param.png)
 
 a project of 1,286 specifications: open one as soon as the window is there
 
-![D14 Colours of specifications and concepts](desktop-ide/62-colours-big-first.png)
+![D14 Colours of specifications and concepts](desktop-ide/61-colours-big-first.png)
 
 leave the IDE alone for 6 minutes, then open another specification
 
-![D14 Colours of specifications and concepts](desktop-ide/63-colours-big-idle.png)
+![D14 Colours of specifications and concepts](desktop-ide/62-colours-big-idle.png)
 
 **D15 A data table of a scenario**
 
@@ -614,23 +623,23 @@ leave the IDE alone for 6 minutes, then open another specification
 
 open `greeting.spec`: the scenario *Greets by name* has a table of three rows under its heading
 
-![D15 A data table of a scenario](desktop-ide/64-scenario-table-editor.png)
+![D15 A data table of a scenario](desktop-ide/63-scenario-table-editor.png)
 
 Ctrl+click on `<name>`
 
-![D15 A data table of a scenario](desktop-ide/65-scenario-table-column.png)
+![D15 A data table of a scenario](desktop-ide/64-scenario-table-column.png)
 
 press **Gauge: Preview Specification**, then **›** on the row bar of the scenario
 
-![D15 A data table of a scenario](desktop-ide/66-scenario-table-preview.png)
+![D15 A data table of a scenario](desktop-ide/65-scenario-table-preview.png)
 
 ▶ in the gutter of the specification: Gauge runs it
 
-![D15 A data table of a scenario](desktop-ide/67-scenario-table-run.png)
+![D15 A data table of a scenario](desktop-ide/66-scenario-table-run.png)
 
 choose the failed test
 
-![D15 A data table of a scenario](desktop-ide/68-scenario-table-failed-row.png)
+![D15 A data table of a scenario](desktop-ide/67-scenario-table-failed-row.png)
 
 **D16 A new line under an indented table**
 
@@ -646,19 +655,19 @@ choose the failed test
 
 open `typing.spec`, put the caret at the end of the last row of the table and press **Enter**
 
-![D16 A new line under an indented table](desktop-ide/69-typing-enter.png)
+![D16 A new line under an indented table](desktop-ide/68-typing-enter.png)
 
 press **Shift+Tab**, type a step (`* Sign out`) and press **Enter**
 
-![D16 A new line under an indented table](desktop-ide/70-typing-shift-tab.png)
+![D16 A new line under an indented table](desktop-ide/69-typing-shift-tab.png)
 
 the same new line, and **Backspace** instead, with the IDE's settings as installed
 
-![D16 A new line under an indented table](desktop-ide/71-typing-backspace-default.png)
+![D16 A new line under an indented table](desktop-ide/70-typing-backspace-default.png)
 
 set **Settings › Editor › General › Smart Keys › Unindent on Backspace** to **To nearest indent position** (written to the settings file here), the same new line, **Backspace**
 
-![D16 A new line under an indented table](desktop-ide/72-typing-backspace-nearest.png)
+![D16 A new line under an indented table](desktop-ide/71-typing-backspace-nearest.png)
 
 **D17 The preview follows the typing**
 
@@ -666,9 +675,9 @@ set **Settings › Editor › General › Smart Keys › Unindent on Backspace**
 - ✅ once the IDE hands the change over, the preview shows it within 100 ms: the new text comes with the word of the change (the page asked back for it before, one round more)
 - ✅ in all, at most 1 s after the last key, the IDE's batching included (up to about 370 ms on an idle machine, more on a busy one; it was 520 to 950 ms before 0.9.2)
 
-open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 198, 171, 285; of which the IDE took 143, 154, 240 to hand the change over and the plugin 47, 12, 8 to show it
+open `login.spec` with the preview beside it and type a word at the end of the last step; three times, each in a window of its own. Measured, ms after the last key: 328, 375, 202; of which the IDE took 307, 360, 185 to hand the change over and the plugin 12, 9, 11 to show it
 
-![D17 The preview follows the typing](desktop-ide/73-preview-follows-typing.png)
+![D17 The preview follows the typing](desktop-ide/72-preview-follows-typing.png)
 
 **D18 Dashes where a tear down was meant**
 
@@ -681,15 +690,15 @@ open `login.spec` with the preview beside it and type a word at the end of the l
 
 open `dashes.spec`, whose last scenario ends with `---` and one more step
 
-![D18 Dashes where a tear down was meant](desktop-ide/74-dashes-warning.png)
+![D18 Dashes where a tear down was meant](desktop-ide/73-dashes-warning.png)
 
 put the caret on the line and press **Alt+Enter**
 
-![D18 Dashes where a tear down was meant](desktop-ide/75-dashes-quick-fix.png)
+![D18 Dashes where a tear down was meant](desktop-ide/74-dashes-quick-fix.png)
 
 choose it, then open the preview
 
-![D18 Dashes where a tear down was meant](desktop-ide/76-dashes-fixed.png)
+![D18 Dashes where a tear down was meant](desktop-ide/75-dashes-fixed.png)
 
 **D19 The popup of a cell in the table of a step**
 
@@ -700,11 +709,11 @@ choose it, then open the preview
 
 open `demo.spec`: a step with a table whose row is `|<column1>|<col>|`; rest the pointer on `<col>`, which no column of the data table is named
 
-![D19 The popup of a cell in the table of a step](desktop-ide/77-table-hover-popup.png)
+![D19 The popup of a cell in the table of a step](desktop-ide/76-table-hover-popup.png)
 
 move the pointer from the cell into the popup and press **More actions…**
 
-![D19 The popup of a cell in the table of a step](desktop-ide/78-table-hover-actions.png)
+![D19 The popup of a cell in the table of a step](desktop-ide/77-table-hover-actions.png)
 
 **D20 A table of one to five rows from a few keys**
 
@@ -714,17 +723,17 @@ move the pointer from the cell into the popup and press **More actions…**
 
 in an empty line of `rows.spec`, type `table`
 
-![D20 A table of one to five rows from a few keys](desktop-ide/79-table-snippets-list.png)
+![D20 A table of one to five rows from a few keys](desktop-ide/78-table-snippets-list.png)
 
 type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
-![D20 A table of one to five rows from a few keys](desktop-ide/80-table-snippets-three-rows.png)
+![D20 A table of one to five rows from a few keys](desktop-ide/79-table-snippets-three-rows.png)
 
 **D21 Reformat Code**
 
 - ✅ the file was not formatted before
 - ✅ Reformat Code formats it as `gauge format` writes it: the table lined up and indented, one space after each `*`
-- ✅ within 3 s of the key (took 770 ms)
+- ✅ within 3 s of the key (took 843 ms)
 - ✅ the formatted text keeps its colours (scenario heading and parameters)
 - ✅ the concept is formatted the same way
 - ✅ the file is what `gauge format` writes
@@ -732,19 +741,19 @@ type `3`, press **Enter**; then type `name`, **Tab**, `age`, **Tab**, `amy`
 
 open `format.spec` (a table that is not lined up, steps with uneven spaces), click in the text and press **Ctrl+Alt+L**, with the IDE's settings as they are after installing (no formatter chosen in Settings)
 
-![D21 Reformat Code](desktop-ide/81-reformat-not-chosen.png)
+![D21 Reformat Code](desktop-ide/80-reformat-not-chosen.png)
 
 open the concept file `format.cpt` (no space after `#`, uneven spaces after `*`) and press **Ctrl+Alt+L**
 
-![D21 Reformat Code](desktop-ide/82-reformat-concept.png)
+![D21 Reformat Code](desktop-ide/81-reformat-concept.png)
 
 open `format2.spec` (the same unformatted text) and press **Ctrl+Alt+Shift+F**, the plugin's own *Gauge: Format Specification*
 
-![D21 Reformat Code](desktop-ide/83-format-own-shortcut.png)
+![D21 Reformat Code](desktop-ide/82-format-own-shortcut.png)
 
 choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatter › Plugin Formatters* (written to the settings file here), open the unformatted file again and press **Ctrl+Alt+L**
 
-![D21 Reformat Code](desktop-ide/84-reformat-chosen.png)
+![D21 Reformat Code](desktop-ide/83-reformat-chosen.png)
 
 **D25 Settings: Gauge's home and the mind map**
 
@@ -787,65 +796,65 @@ choose **Gauge** for `gauge` in *Settings › Editor › Code Style › Formatte
 
 With nothing set, run **Gauge: Show Version**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/85-settings-no-home.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/84-settings-no-home.png)
 
 Still with nothing set, open the **Gauge Mind Map** tool window.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/86-settings-mind-map-off.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/85-settings-mind-map-off.png)
 
 Press **Open Settings…** on that page and tick **Enable mind map**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/87-settings-mind-map-box.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/86-settings-mind-map-box.png)
 
 Press **OK**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/88-settings-mind-map-on.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/87-settings-mind-map-on.png)
 
 Right-click in `login.spec` › **Gauge** › **Syntax Colours…**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/89-colours-dialog.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/88-colours-dialog.png)
 
 Click `"1200"` in the preview; then choose **Specification heading**, untick **Inherit** and give the foreground `#D00000`.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/90-colours-dialog-chosen.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/89-colours-dialog-chosen.png)
 
 Read the line at the bottom of the dialog.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/91-colours-foot.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/90-colours-foot.png)
 
 Press **Done**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/92-colours-done.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/91-colours-done.png)
 
 Close the dialog and go on writing in `login.spec` (a space is typed).
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/93-colours-editor.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/92-colours-editor.png)
 
 Run **Gauge: Syntax Colours…** from Find Action; choose the scheme **Dark**, then **Auto** again; press **Reset all to the IDE's colours**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/94-colours-dialog-reset.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/93-colours-dialog-reset.png)
 
 Close the dialog and write on in `login.spec`.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/95-colours-editor-reset.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/94-colours-editor-reset.png)
 
 In the dialog give **Specification heading** `#00C000` for the scheme **Dark**, leave the scheme on **Auto**; then start the IDE with its dark theme and open `login.spec`. No page of the plugin is opened.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/96-colours-dark-ide.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/95-colours-dark-ide.png)
 
 Set **Settings › Plugins › Gauge › Gauge home (GAUGE_HOME)** to the folder that has the plugins, run **Gauge: Show Version**, then ▶ **Run All**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/97-settings-home.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/96-settings-home.png)
 
 The same project in an IDE started with `GAUGE_HOME` in its environment, the setting naming another folder (one without plugins): **Gauge: Show Version**, then ▶ **Run All**.
 
-![D25 Settings: Gauge's home and the mind map](desktop-ide/98-settings-home-of-the-ide.png)
+![D25 Settings: Gauge's home and the mind map](desktop-ide/97-settings-home-of-the-ide.png)
 
 **D26 Edit Table: a table as a grid**
 
 - ✅ above the table there is the line **Edit Table**, seen without doing anything (as *Debug  Run* above a scenario)
 - ✅ nothing is reported about the table: no underline, no popup, and the file keeps its mark of no problems
-- ✅ one click: the dialog is there within 3 s (took 220 ms)
+- ✅ one click: the dialog is there within 3 s (took 213 ms)
 - ✅ the dialog *Edit Table* opens with the table as a grid: the names of the columns, then the rows
 - ✅ it says which table it is and how large; each column and each row has its own handle (a menu), and there is a + for one more column and one more row
 - ✅ no stray word: the dialog had the text `null` above the grid
@@ -868,47 +877,47 @@ The same project in an IDE started with `GAUGE_HOME` in its environment, the set
 
 open `greetings.spec`, whose data table has 2 columns and 2 rows, and rest the pointer on the table
 
-![D26 Edit Table: a table as a grid](desktop-ide/99-table-edit-lens.png)
+![D26 Edit Table: a table as a grid](desktop-ide/98-table-edit-lens.png)
 
 click **Edit Table**
 
-![D26 Edit Table: a table as a grid](desktop-ide/100-table-edit-dialog.png)
+![D26 Edit Table: a table as a grid](desktop-ide/99-table-edit-dialog.png)
 
 in the grid: change `Hi` to `Good morning, bo`; press **Tab** in the last cell and type a third row (`chi`, `Xin chào`); open the handle **⋮** of the column `words`, choose **Insert column right** and name the new column `lang`; type `vi` in its last row; delete row 1 from its handle, then press **Undo**
 
-![D26 Edit Table: a table as a grid](desktop-ide/101-table-edit-grid.png)
+![D26 Edit Table: a table as a grid](desktop-ide/100-table-edit-grid.png)
 
 press **Apply**
 
-![D26 Edit Table: a table as a grid](desktop-ide/102-table-edit-applied.png)
+![D26 Edit Table: a table as a grid](desktop-ide/101-table-edit-applied.png)
 
 put the caret in the table and press **Alt+Enter**
 
-![D26 Edit Table: a table as a grid](desktop-ide/103-table-edit-alt-enter.png)
+![D26 Edit Table: a table as a grid](desktop-ide/102-table-edit-alt-enter.png)
 
 press **Ctrl+Shift+A** (Find Action) and type `Edit Table`
 
-![D26 Edit Table: a table as a grid](desktop-ide/104-table-edit-find-action.png)
+![D26 Edit Table: a table as a grid](desktop-ide/103-table-edit-find-action.png)
 
 right-click in the table and open **Gauge**
 
-![D26 Edit Table: a table as a grid](desktop-ide/105-table-edit-menu.png)
+![D26 Edit Table: a table as a grid](desktop-ide/104-table-edit-menu.png)
 
 choose **Edit Table…**; type in a cell, then press **Cancel**
 
-![D26 Edit Table: a table as a grid](desktop-ide/106-table-edit-cancel.png)
+![D26 Edit Table: a table as a grid](desktop-ide/105-table-edit-cancel.png)
 
 press **Discard**
 
-![D26 Edit Table: a table as a grid](desktop-ide/107-table-edit-discard.png)
+![D26 Edit Table: a table as a grid](desktop-ide/106-table-edit-discard.png)
 
 click **Edit Table** again, type `anna` over `amy`, then press the **✕** of the dialog's title bar
 
-![D26 Edit Table: a table as a grid](desktop-ide/108-table-edit-cross.png)
+![D26 Edit Table: a table as a grid](desktop-ide/107-table-edit-cross.png)
 
 press **Keep editing**, then **Apply**
 
-![D26 Edit Table: a table as a grid](desktop-ide/109-table-edit-cross-applied.png)
+![D26 Edit Table: a table as a grid](desktop-ide/108-table-edit-cross-applied.png)
 
 **D27 Special parameters: the file a step takes**
 
@@ -937,43 +946,43 @@ press **Keep editing**, then **Apply**
 
 open `greetings.spec`, whose steps take `users.csv`, `mail.txt`, `members.csv` (not there) and `uneven.csv` (a row with a value too few); its last step has a table of its own
 
-![D27 Special parameters: the file a step takes](desktop-ide/110-data-lines.png)
+![D27 Special parameters: the file a step takes](desktop-ide/109-data-lines.png)
 
 rest the pointer on `<table:members.csv>`
 
-![D27 Special parameters: the file a step takes](desktop-ide/111-data-missing.png)
+![D27 Special parameters: the file a step takes](desktop-ide/110-data-missing.png)
 
 rest the pointer on `<table:uneven.csv>`
 
-![D27 Special parameters: the file a step takes](desktop-ide/112-data-uneven.png)
+![D27 Special parameters: the file a step takes](desktop-ide/111-data-uneven.png)
 
 click **Edit users.csv** above the steps; change `Hi` to `Good morning, bo`, press **Tab** and type a third row
 
-![D27 Special parameters: the file a step takes](desktop-ide/113-data-grid.png)
+![D27 Special parameters: the file a step takes](desktop-ide/112-data-grid.png)
 
 press **Apply**
 
-![D27 Special parameters: the file a step takes](desktop-ide/114-data-applied.png)
+![D27 Special parameters: the file a step takes](desktop-ide/113-data-applied.png)
 
 put the caret in `<table:members.csv>`, which is marked as an error, and press **Alt+Enter**
 
-![D27 Special parameters: the file a step takes](desktop-ide/115-data-alt-enter.png)
+![D27 Special parameters: the file a step takes](desktop-ide/114-data-alt-enter.png)
 
 click the button **Create members.csv** in the gutter of that step; name the column `name`, press **+ Add row** and type `dung`
 
-![D27 Special parameters: the file a step takes](desktop-ide/116-data-create.png)
+![D27 Special parameters: the file a step takes](desktop-ide/115-data-create.png)
 
 press **Create file**
 
-![D27 Special parameters: the file a step takes](desktop-ide/117-data-created.png)
+![D27 Special parameters: the file a step takes](desktop-ide/116-data-created.png)
 
 click the table button in the gutter of the fourth step (tooltip **Edit Table: uneven.csv**), the other way in; type `Hi` in the empty cell of row 2
 
-![D27 Special parameters: the file a step takes](desktop-ide/118-data-refused.png)
+![D27 Special parameters: the file a step takes](desktop-ide/117-data-refused.png)
 
 press **Apply**, then click **Open mail.txt** above the steps
 
-![D27 Special parameters: the file a step takes](desktop-ide/119-data-mended.png)
+![D27 Special parameters: the file a step takes](desktop-ide/118-data-mended.png)
 
 **D31 Data files: nothing happens without a word**
 
@@ -987,15 +996,15 @@ press **Apply**, then click **Open mail.txt** above the steps
 
 click the table button in the gutter of the step that takes `big.csv` (3,000 rows)
 
-![D31 Data files: nothing happens without a word](desktop-ide/120-data-big-said.png)
+![D31 Data files: nothing happens without a word](desktop-ide/119-data-big-said.png)
 
 press **Open big.csv** in the notice
 
-![D31 Data files: nothing happens without a word](desktop-ide/121-data-big-opened.png)
+![D31 Data files: nothing happens without a word](desktop-ide/120-data-big-opened.png)
 
 open `data/users.csv` in a tab, go back to the specification, click the table button of its step, change `Hi` to `Good morning` and press **Apply**
 
-![D31 Data files: nothing happens without a word](desktop-ide/122-data-apply-open-tab.png)
+![D31 Data files: nothing happens without a word](desktop-ide/121-data-apply-open-tab.png)
 
 **D32 A step nobody implements yet: choose where to create it, and land in the code**
 
@@ -1016,27 +1025,27 @@ open `data/users.csv` in a tab, go back to the specification, click the table bu
 
 open `receipts.spec`, whose last three steps nobody implements; put the caret on `* Send the receipt to "an@shop.vn"`, press **Alt+Enter** and choose **Create step implementation for …**
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/123-create-step-where.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/122-create-step-where.png)
 
 choose **Steps.java** (↓, Enter)
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/124-create-step-code.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/123-create-step-code.png)
 
 go back to `receipts.spec`; nothing is typed
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/125-create-step-known.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/124-create-step-known.png)
 
 on `* Print the receipt`: **Alt+Enter**, **Create step implementation for …**, then **Enter** on **Create new file** (the first line)
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/126-create-step-new-file-code.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/125-create-step-new-file-code.png)
 
 back in the specification, ask the same for `* Archive the receipt`
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/127-create-step-last-used.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/126-create-step-last-used.png)
 
 press **Escape** on the list
 
-![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/128-create-step-cancel.png)
+![D32 A step nobody implements yet: choose where to create it, and land in the code](desktop-ide/127-create-step-cancel.png)
 
 **D33 Wide and long data in the preview**
 
@@ -1053,19 +1062,40 @@ press **Escape** on the list
 
 open `wide.spec` (its table is `orders_wide.csv`: 8 rows × 12 columns, addresses and messages a sentence long) and press **Preview** in the editor's toolbar
 
-![D33 Wide and long data in the preview](desktop-ide/129-wide-preview.png)
+![D33 Wide and long data in the preview](desktop-ide/128-wide-preview.png)
 
 click the value that was cut
 
-![D33 Wide and long data in the preview](desktop-ide/130-wide-value-whole.png)
+![D33 Wide and long data in the preview](desktop-ide/129-wide-value-whole.png)
 
 click the row under the bar
 
-![D33 Wide and long data in the preview](desktop-ide/131-wide-row-as-list.png)
+![D33 Wide and long data in the preview](desktop-ide/130-wide-row-as-list.png)
 
 click the row again (one line), then **▸ All**
 
-![D33 Wide and long data in the preview](desktop-ide/132-wide-table.png)
+![D33 Wide and long data in the preview](desktop-ide/131-wide-table.png)
+
+**D34 The colours a program prints**
+
+- ✅ `INFO` is green and `login` bold blue
+- ✅ a colour of the 256 (208, an orange) is that colour
+- ✅ a colour given by its own numbers is exactly that colour
+- ✅ `ERR` stands on red
+- ✅ the warning printed to stderr is yellow
+- ✅ no colour code is shown as text
+- ✅ what has no colour code has no colour: the lines Gauge prints (a scenario heading, a step) look as the plain line of the program does
+- ✅ it is the output of one test (**Show all output** is offered)
+- ✅ the line the step printed is there, as text
+- ✅ no colour code is shown as text
+
+a step of the project prints `INFO` in green, `login` in bold blue, a word in a colour of the 256 and one in a colour of its own (`38;2;255;0;128`), `ERR` on red, and a yellow warning to stderr; press **▶ Run** in the Gauge tool window and read the log
+
+![D34 The colours a program prints](desktop-ide/132-ansi-whole-log.png)
+
+select the test “Full refund” in the test tree: the console shows the output of that scenario alone (as text: the IDE gives a plugin the lines without their colour codes; **Show all output** has the colours)
+
+![D34 The colours a program prints](desktop-ide/133-ansi-one-test.png)
 
 **D28 A large Maven project: the steps of its dependencies**
 
@@ -1076,7 +1106,7 @@ click the row again (one line), then **▸ All**
 
 Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depends on `shared-steps`), then `specs/wishlist.spec`, and wait.
 
-![D28 A large Maven project: the steps of its dependencies](desktop-ide/133-maven-large-library-steps.png)
+![D28 A large Maven project: the steps of its dependencies](desktop-ide/134-maven-large-library-steps.png)
 
 **D29 A Maven build of several modules: the steps of another module**
 
@@ -1088,11 +1118,11 @@ Open the Maven project `maven-large` (10,400 specifications; its `pom.xml` depen
 
 Open the build `maven-modules`, then `tests/specs/wishlist.spec`, and wait.
 
-![D29 A Maven build of several modules: the steps of another module](desktop-ide/134-maven-modules-steps.png)
+![D29 A Maven build of several modules: the steps of another module](desktop-ide/135-maven-modules-steps.png)
 
 Rest the pointer on `* Greet the module as "Binh"`, then Ctrl+click it.
 
-![D29 A Maven build of several modules: the steps of another module](desktop-ide/135-maven-modules-source.png)
+![D29 A Maven build of several modules: the steps of another module](desktop-ide/136-maven-modules-source.png)
 
 **D30 A dependency added to the build: its steps are there without a restart**
 
@@ -1110,31 +1140,31 @@ Rest the pointer on `* Greet the module as "Binh"`, then Ctrl+click it.
 
 Open the build `maven-deps`, then `tests/specs/wishlist.spec` and, once the project is read, `later.spec`. No pom names the step library yet.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/136-deps-before.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/137-deps-before.png)
 
 Open the parent `pom.xml`: what the build depends on before the change.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/137-deps-pom-before.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/138-deps-pom-before.png)
 
 Add the library to the **parent** `pom.xml` with `<scope>provided</scope>` and save. Do nothing else.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/138-deps-added.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/139-deps-added.png)
 
 Open the parent `pom.xml`: the dependency that was added.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/139-deps-pom-added.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/140-deps-pom-added.png)
 
 Run **Reload All Maven Projects** (Find Action).
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/140-deps-reload.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/141-deps-reload.png)
 
 Take the library out of the parent `pom.xml` again and save.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/141-deps-removed.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/142-deps-removed.png)
 
 Open the parent `pom.xml`: the dependency is gone.
 
-![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/142-deps-pom-removed.png)
+![D30 A dependency added to the build: its steps are there without a restart](desktop-ide/143-deps-pom-removed.png)
 
 **D23 The preview in a zoomed IDE**
 
@@ -1144,15 +1174,15 @@ Open the parent `pom.xml`: the dependency is gone.
 
 open a specification and its preview at 100 %
 
-![D23 The preview in a zoomed IDE](desktop-ide/143-zoom-100.png)
+![D23 The preview in a zoomed IDE](desktop-ide/144-zoom-100.png)
 
 set the IDE zoom to 110 % (written to the settings file here), start the IDE and open the preview again
 
-![D23 The preview in a zoomed IDE](desktop-ide/144-zoom-110.png)
+![D23 The preview in a zoomed IDE](desktop-ide/145-zoom-110.png)
 
 with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
-![D23 The preview in a zoomed IDE](desktop-ide/145-zoom-changed.png)
+![D23 The preview in a zoomed IDE](desktop-ide/146-zoom-changed.png)
 
 **D22 A project of 20,000 specifications**
 
@@ -1169,27 +1199,27 @@ with the preview open, zoom the IDE out twice (Alt+Shift+-)
 
 open a project of 20502 specifications in 50 folders (names `TC_00000.spec` to `TC_20499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D22 A project of 20,000 specifications](desktop-ide/146-huge-project.png)
+![D22 A project of 20,000 specifications](desktop-ide/147-huge-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/147-huge-project-folder.png)
+![D22 A project of 20,000 specifications](desktop-ide/148-huge-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D22 A project of 20,000 specifications](desktop-ide/148-huge-project-spec.png)
+![D22 A project of 20,000 specifications](desktop-ide/149-huge-project-spec.png)
 
 open one of the specifications
 
-![D22 A project of 20,000 specifications](desktop-ide/149-huge-project-file.png)
+![D22 A project of 20,000 specifications](desktop-ide/150-huge-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D22 A project of 20,000 specifications](desktop-ide/150-huge-project-map.png)
+![D22 A project of 20,000 specifications](desktop-ide/151-huge-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D22 A project of 20,000 specifications](desktop-ide/151-huge-project-again.png)
+![D22 A project of 20,000 specifications](desktop-ide/152-huge-project-again.png)
 
 **D24 A project of 2,500 specifications**
 
@@ -1205,27 +1235,27 @@ close the IDE, start it again on the same project and open the Gauge tool window
 
 open a project of 2502 specifications in 50 folders (names `TC_00000.spec` to `TC_02499.spec`) and open the **Gauge** tool window; wait for the plugin to read the project (5 s here)
 
-![D24 A project of 2,500 specifications](desktop-ide/152-mid-project.png)
+![D24 A project of 2,500 specifications](desktop-ide/153-mid-project.png)
 
 in the Gauge tool window, open the folder `module-07` (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/153-mid-project-folder.png)
+![D24 A project of 2,500 specifications](desktop-ide/154-mid-project-folder.png)
 
 open the first specification of the folder (double click)
 
-![D24 A project of 2,500 specifications](desktop-ide/154-mid-project-spec.png)
+![D24 A project of 2,500 specifications](desktop-ide/155-mid-project-spec.png)
 
 open one of the specifications
 
-![D24 A project of 2,500 specifications](desktop-ide/155-mid-project-file.png)
+![D24 A project of 2,500 specifications](desktop-ide/156-mid-project-file.png)
 
 open the **Gauge Mind Map** tool window
 
-![D24 A project of 2,500 specifications](desktop-ide/156-mid-project-map.png)
+![D24 A project of 2,500 specifications](desktop-ide/157-mid-project-map.png)
 
 close the IDE, start it again on the same project and open the Gauge tool window (2 s here until the count is whole)
 
-![D24 A project of 2,500 specifications](desktop-ide/157-mid-project-again.png)
+![D24 A project of 2,500 specifications](desktop-ide/158-mid-project-again.png)
 
 ## Pages: preview and mind map
 
