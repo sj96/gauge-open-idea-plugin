@@ -319,12 +319,11 @@ fn failed(en: &str, vi: &str) -> Error {
     Error::Failed(tr(en, vi).to_owned())
 }
 
-/// What the views show changed: the tree is rendered again, the pages ask for their data again.
 thread_local! {
-    // When the log of a run was last handed over, and whether that run has ended. While a
-    // run prints, the plugin does nothing long: the IDE waits 50 ms for what the plugin
-    // makes of a piece of the log, and a piece it gets no answer for in that time ends
-    // the reading of the whole run — the test tree then says "No tests".
+    /// When the log of a run was last handed over, and whether that run has ended. While a
+    /// run prints, the plugin does nothing long: the IDE waits 50 ms for what the plugin
+    /// makes of a piece of the log, and a piece it gets no answer for in that time ends
+    /// the reading of the whole run — the test tree then says "No tests".
     static RUN_SEEN: std::cell::Cell<Option<(Instant, bool)>> = const { std::cell::Cell::new(None) };
 }
 
@@ -342,6 +341,7 @@ fn slice(ms: u64) -> Duration {
     if run_is_live() { EVENT_SLICE } else { Duration::from_millis(ms) }
 }
 
+/// What the views show changed: the tree is rendered again, the pages ask for their data again.
 fn views_changed() {
     host::refresh_view(SPECS_VIEW);
     for view in [PREVIEW_VIEW, PANEL_VIEW, MINDMAP_VIEW, RUN_VIEW] {
