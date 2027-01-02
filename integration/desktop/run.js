@@ -794,9 +794,13 @@ async function previewLatency(s) {
     // The page's own clock: when it heard of the change from the IDE (through the plugin)
     // and when it showed the new text.
     const marks = (await inPage(s, "preview", () => s.run("return window.gaugePreviewMarks || [];"))).filter((m) => m[1] >= typed - 50).map((m) => [m[0], m[1] - typed]);
+    // The IDE may hand a word over in two changes: each is timed to the drawing that
+    // follows it, and the slowest counts. (The last drawing was timed from the first
+    // change: a second change, a moment later, read as one slow drawing.)
     const heard = marks.find((m) => m[0] === "changed")?.[1];
-    const drawn = marks.filter((m) => m[0] === "shown").at(-1)?.[1];
-    parts.push(heard == null || drawn == null ? null : [heard, drawn - heard]);
+    const each = marks.map((m, i) => (m[0] === "changed" ? (marks.slice(i + 1).find((n) => n[0] === "shown")?.[1] ?? NaN) - m[1] : null)).filter((t) => t != null);
+    const drawn = each.length && each.every((t) => !Number.isNaN(t)) ? Math.max(...each) : null;
+    parts.push(heard == null || drawn == null ? null : [heard, drawn]);
     allMarks.push(marks);
     times.push(seen == null ? null : [before - typed, seen - typed]);
   }
@@ -958,6 +962,96 @@ async function wideData(s) {
       ["the whole value is in the cell's tooltip", (table.title ?? "").includes("Thành phố Hồ Chí Minh, Việt Nam"), table.title],
     ],
     "wide-table",
+  );
+  return s;
+}
+
+/** D34: the colours a program prints (ANSI codes) are colours in the console, not codes. */
+async function ansiLog(s) {
+  heading(
+    "D34",
+    "The colours a program prints",
+    "Step code and its loggers print in colour: a green INFO, a yellow WARN, a red background for an error. They do it with ANSI colour codes. The user reads the log of a run in the Run tool window and expects those colours there — in the whole log and in the output of one test — and never the codes themselves (`[32m`).",
+  );
+  const root = path.join(WORK, "ansi-shop");
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.cpSync(path.join(REPO, "integration", "gauge", "project"), root, { recursive: true });
+  for (const made of ["reports", "logs", "gauge_bin", ".gauge"]) fs.rmSync(path.join(root, made), { recursive: true, force: true });
+  const steps = path.join(root, "src", "test", "java", "shop", "Steps.java");
+  const java = fs.readFileSync(steps, "utf8");
+  const said = '        say("signed in as %s", name);';
+  if (!java.includes(said)) throw new Error("Steps.java of the project has no longer the line the scene prints after");
+  const E = "\\u001B";
+  fs.writeFileSync(steps, java.replace(said, `        System.out.println("${E}[32mINFO${E}[0m ${E}[1;34mlogin${E}[0m ok ${E}[38;5;208morange256${E}[0m ${E}[38;2;255;0;128mtruecolor${E}[0m ${E}[41;97m ERR ${E}[0m");\n        System.err.println("${E}[33mWARN to stderr${E}[0m");\n${said}`));
+  const report = path.join(root, "reports", "json-report", "result.json");
+  await s.end();
+  s = await Session.start(DRIVER, APP, [root]);
+  await s.wait("body", "ansi-shop", 60000);
+  await s.clickText("Trust Project").catch(() => {});
+  await until("the tool windows of the plugin", async () => (await count(s, stripe("specs"))) > 0, 30000);
+  await openPane(s, "specs");
+  await s.wait(pane("specs"), "specifications", 60000).catch(() => {});
+  await s.click(`${pane("specs")} button[aria-label^="Run"], ${pane("specs")} button[title^="Run"]`);
+  const started = Date.now();
+  await until("Gauge's json-report", () => fs.existsSync(report), 300000).catch(() => {});
+  console.log(`  (the run took ${Date.now() - started} ms)`);
+  await sleep(3000);
+  await s.clickText("Show all output", '[data-toolwindow="run"] button').catch(() => {});
+  await sleep(1000);
+  // The colour of a word of the log, its weight and what is behind it; the log is scrolled
+  // up until the word is drawn (the console draws the lines in sight).
+  const look = async (word) => {
+    for (let i = 0; i < 60; i++) {
+      const found = await s.run(
+        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => e.textContent.trim() === arguments[0]); if (own.length) { const leaf = own[own.length - 1]; leaf.scrollIntoView({ block: 'center' }); const st = getComputedStyle(leaf); return { color: st.color, bold: Number(st.fontWeight) >= 600, back: st.backgroundColor, line: (leaf.parentElement.textContent || '').slice(0, 200) }; } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /executed|\\* |Process finished|signed in/.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 100); return null;",
+        word,
+      );
+      if (found) return found;
+      await sleep(120);
+    }
+    return null;
+  };
+  const rgb = (c) => (/rgba?\((\d+), (\d+), (\d+)/.exec(c ?? "") ?? []).slice(1).map(Number);
+  const is = {
+    green: (c) => { const [r, g, b] = rgb(c); return g > r + 30 && g > b + 30; },
+    blue: (c) => { const [r, g, b] = rgb(c); return b > r + 30 && b >= g; },
+    orange: (c) => { const [r, g, b] = rgb(c); return r > 180 && g > 80 && g < r - 40 && b < g; },
+    yellow: (c) => { const [r, g, b] = rgb(c); return r > b + 40 && g > b + 40; },
+    red: (c) => { const [r, g, b] = rgb(c); return r > g + 40 && r > b + 40; },
+  };
+  const whole = {};
+  for (const word of ["INFO", "login", "orange256", "truecolor", "ERR", "WARN to stderr"]) whole[word] = await look(word);
+  const raw = await text(s, '[data-toolwindow="run"]');
+  await step(
+    s,
+    "a step of the project prints `INFO` in green, `login` in bold blue, a word in a colour of the 256 and one in a colour of its own (`38;2;255;0;128`), `ERR` on red, and a yellow warning to stderr; press **▶ Run** in the Gauge tool window and read the log",
+    [
+      ["`INFO` is green and `login` bold blue", is.green(whole.INFO?.color) && is.blue(whole.login?.color) && whole.login?.bold === true, JSON.stringify([whole.INFO, whole.login])],
+      ["a colour of the 256 (208, an orange) is that colour", is.orange(whole.orange256?.color), JSON.stringify(whole.orange256)],
+      ["a colour given by its own numbers is exactly that colour", JSON.stringify(rgb(whole.truecolor?.color)) === "[255,0,128]", JSON.stringify(whole.truecolor)],
+      ["`ERR` stands on red", is.red(whole.ERR?.back), JSON.stringify(whole.ERR)],
+      ["the warning printed to stderr is yellow", is.yellow(whole["WARN to stderr"]?.color), JSON.stringify(whole["WARN to stderr"])],
+      ["no colour code is shown as text", !/\[\d+(;\d+)*m/.test(raw), (raw.match(/.{0,30}\[\d+(;\d+)*m.{0,30}/) ?? [""])[0]],
+    ],
+    "ansi-whole-log",
+  );
+  await s.click('[data-toolwindow="run"] button[aria-label="Show Passed"], [data-toolwindow="run"] button[title="Show Passed"]').catch(() => {});
+  await sleep(800);
+  await s.clickText("Full refund", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
+  await sleep(1500);
+  const ownRaw = await text(s, '[data-toolwindow="run"]');
+  await step(
+    s,
+    "select the test “Full refund” in the test tree: the console shows the output of that scenario alone (as text: the IDE gives a plugin the lines without their colour codes; **Show all output** has the colours)",
+    [
+      ["it is the output of one test (**Show all output** is offered)", ownRaw.includes("Show all output"), ownRaw.slice(0, 200)],
+      // (As it is: the IDE hands a plugin the lines of the log as text, the colour codes
+      // taken out, so the output of one test cannot have the program's colours. The whole
+      // log has them: **Show all output**.)
+      ["the line the step printed is there, as text", /INFO login ok orange256 truecolor\s+ERR/.test(ownRaw), ownRaw.slice(0, 300)],
+      ["no colour code is shown as text", !/\[\d+(;\d+)*m/.test(ownRaw), (ownRaw.match(/.{0,30}\[\d+(;\d+)*m.{0,30}/) ?? [""])[0]],
+    ],
+    "ansi-one-test",
   );
   return s;
 }
@@ -3474,7 +3568,7 @@ async function main() {
     const ownInk = { failed: null };
     for (let i = 0; i < 40 && !ownInk.failed; i++) {
       ownInk.failed = await s.run(
-        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => e.textContent.startsWith('Failed Step: Refund') && e.textContent.length < 200); if (own.length) { let leaf = own[own.length - 1]; leaf.scrollIntoView({ block: 'center' }); while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color; } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /Thread\\.run|Failed|\\* /.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
+        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => e.textContent.startsWith('Failed step: Refund') && e.textContent.length < 200); if (own.length) { let leaf = own[own.length - 1]; leaf.scrollIntoView({ block: 'center' }); while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color; } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /Thread\\.run|Failed|\\* /.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
       );
       if (!ownInk.failed) await sleep(150);
     }
@@ -3485,7 +3579,7 @@ async function main() {
       s,
       "Select the failing test “Refund more than was paid” in the test tree.",
       [
-        ["Its output is the log Gauge printed, readable: the failed step and the error message", failing.includes("Failed Step: Refund \"700\"") && failing.includes("cannot refund 700: only 500 was paid"), failing.slice(-600)],
+        ["Its output is the log Gauge printed, readable: the failed step and the error message", failing.includes("Failed step: Refund \"700\"") && failing.includes("cannot refund 700: only 500 was paid"), failing.slice(-600)],
         ["What failed is red here too (it was the colour of every other line); a step is not", redInk(ownInk.failed) && !redInk(ownInk.step), JSON.stringify(ownInk)],
         ["No JSON events in the console", !/\{"type":|"scenarioStart"|"notification"/.test(failing), failing.slice(-300)],
         ["The json-report names the same scenario as the failed one", report.scenarios.filter((sc) => sc.status === "failed").map((sc) => sc.name).join() === "Refund more than was paid", JSON.stringify(report.scenarios.filter((sc) => sc.status === "failed"))],
@@ -4165,6 +4259,7 @@ async function main() {
     if (!ONLY || ONLY === "data" || ONLY === "silent") s = await dataSilent(s);
     if (!ONLY || ONLY === "create") s = await createStep(s);
     if (!ONLY || ONLY === "wide") s = await wideData(s);
+    if (!ONLY || ONLY === "ansi") s = await ansiLog(s);
     if (!ONLY || ONLY === "bigmaven") s = await largeMaven(s);
     if (!ONLY || ONLY === "modules") s = await mavenModules(s);
     if (!ONLY || ONLY === "deps") s = await dependencyAdded(s);

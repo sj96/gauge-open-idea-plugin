@@ -246,9 +246,11 @@ impl Console {
             // text is as the runner printed it, without the indentation and the tabs Gauge
             // lays its own report out with.
             let line = trimmed.split('\t').map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
-            // What failed is red, as in the whole log (`run::console_rules`; those rules go
-            // by Gauge's indentation, which is not here): the IDE reads the colour codes.
-            let line = if test.in_failure { format!("\u{1b}[31m{line}\u{1b}[0m") } else { line };
+            // The report of a failed step is not output: it is the message of the failure,
+            // which the IDE shows after the output. (It was there twice, stack trace and all.)
+            if test.in_failure {
+                return;
+            }
             events.push(PluginTestEvent::Output(TestOutput { id: test.id.clone(), text: line }));
         }
     }
@@ -437,14 +439,11 @@ mod tests {
         // A line each, as printed: no indentation in front, no line break of its own (the
         // IDE ends each with one; a second would show as an empty line).
         assert!(output.windows(2).any(|w| w == ["* Sign in as \"An\"", "signed in as An"]), "{output:?}");
-        // What failed is red (the output of a failed scenario was one colour): the failed
-        // step's report and its stack trace, not the steps and not what the runner printed.
-        let red: Vec<&str> = output.iter().copied().filter(|line| line.starts_with("\u{1b}[31m")).collect();
-        assert!(red.iter().all(|line| line.ends_with("\u{1b}[0m")), "{red:?}");
-        assert!(red.contains(&"\u{1b}[31mFailed Step: Refund \"700\"\u{1b}[0m"), "{red:?}");
-        assert!(red.iter().any(|line| line.contains("at shop.Steps.refund(")), "{red:?}");
-        assert!(red.len() > 3 && !red.iter().any(|line| line.contains("* ") || line.contains("signed in")), "{red:?}");
-        assert!(output.iter().filter(|line| !line.starts_with('\u{1b}')).all(|line| !line.contains('\u{1b}')));
+        // The report of the failed step is the message of the failure, not output as well:
+        // the IDE shows the message after the output, and showed the report twice.
+        assert!(output.contains(&"* Refund \"700\""), "{output:?}");
+        assert!(!output.iter().any(|line| line.contains("Failed Step") || line.contains("at shop.Steps")), "{output:?}");
+        assert!(!output.iter().any(|line| line.contains('\u{1b}')), "{output:?}");
         assert!(
             output.iter().all(|line| !line.is_empty() && *line == line.trim() && !line.contains(['\n', '\t'])),
             "{output:?}"

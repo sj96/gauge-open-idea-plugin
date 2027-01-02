@@ -62,7 +62,7 @@ Sau khi chạy, mỗi scenario ghi kết quả (**✓ Passed**, **✕ Failed** k
 
 Dữ liệu rộng hoặc dài vẫn đọc được: giá trị dài hơn 40 ký tự được cắt trong step (bấm vào để xem trọn; tooltip cũng có); bấm vào dòng dữ liệu đang chọn để mở thành danh sách đủ mọi cột, giá trị hiện trọn; trong **▸ All rows** mỗi cột không rộng hơn một giá trị ngắn và được cắt bằng … (kéo mép tiêu đề cột để nới).
 
-**Màu trong console khi chạy.** Log của lần chạy có màu như Gauge tô trong terminal: specification xanh lơ, scenario vàng, step hỏng cùng thông báo và stack trace đỏ, dòng tổng kết xanh lá hoặc đỏ. Màu lấy theo bảng *Console Colors* của theme IDE.
+**Màu trong console khi chạy.** Log của lần chạy có màu như Gauge tô trong terminal: specification xanh lơ, scenario vàng, step hỏng cùng thông báo và stack trace đỏ, dòng tổng kết xanh lá hoặc đỏ. Màu lấy theo bảng *Console Colors* của theme IDE. Những gì code của step in ra có màu (mã ANSI: 16 màu, 256 màu, RGB, màu nền) giữ nguyên màu trong log. Output của riêng một test (chọn test trong cây) là chữ không có các màu đó — IDE giao cho plugin từng dòng đã bỏ mã màu — và in lỗi một lần, màu đỏ; **Show all output** có đầy đủ.
 
 ![Preview bên cạnh code](docs/desktop-ide/08-preview-beside-code.png)
 

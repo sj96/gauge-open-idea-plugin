@@ -3107,7 +3107,7 @@ impl TestResults for Gauge {
                 self.results.learn(config, run::catalog(gauge, &[]));
             }
         }
-        let events = self.results.parse(config, chunk);
+        let mut events = self.results.parse(config, chunk);
         if self.outcomes.learn(&events) {
             host::refresh_view(SPECS_VIEW);
         }
@@ -3115,6 +3115,17 @@ impl TestResults for Gauge {
         if std::mem::take(&mut self.outcomes.moved) {
             for view in [PREVIEW_VIEW, PANEL_VIEW] {
                 let _ = host::post_view_message(view, r#"{"op":"changed"}"#);
+            }
+        }
+        // What failed is red in the output of its test, as in the whole log: the IDE shows
+        // the message there and reads the colour codes. (The preview has it as plain text.)
+        for event in &mut events {
+            if let PluginTestEvent::Failed(failed) = event {
+                let red = |line: &str| match line.trim().is_empty() {
+                    true => line.to_owned(),
+                    false => format!("\u{1b}[31m{line}\u{1b}[0m"),
+                };
+                failed.message = failed.message.lines().map(red).collect::<Vec<_>>().join("\n");
             }
         }
         events
@@ -4913,12 +4924,21 @@ mod tests {
         let rest = "      * Missing step\n        \n        Failed Step: Missing step\n        \
                     Specification: specs/login.spec:8\n        Error Message: boom\n        Stacktrace: \n        boom\n\n\
                     Specifications:\t1 executed\t0 passed\t1 failed\t0 skipped\n";
-        TestResults::parse(&mut plugin, &config, rest);
+        let told = TestResults::parse(&mut plugin, &config, rest);
+        // The IDE is told the failure once, in red, in the output of the test: its message.
+        // (The report of the failed step was output as well: shown twice, in one colour.)
+        let message = told.iter().find_map(|e| if let PluginTestEvent::Failed(f) = e { Some(f.message.clone()) } else { None });
+        let message = message.expect("the failure");
+        assert!(message.lines().all(|l| l.starts_with("\u{1b}[31m") && l.ends_with("\u{1b}[0m")), "{message:?}");
+        assert!(message.starts_with("\u{1b}[31mboom\u{1b}[0m\n"), "{message:?}");
+        let output = |e: &PluginTestEvent| if let PluginTestEvent::Output(o) = e { Some(o.text.clone()) } else { None };
+        assert_eq!(told.iter().filter_map(output).collect::<Vec<_>>(), ["* Missing step"]);
         let model = load(&mut plugin);
         let (ended, running, failure) = of(&model, 1);
         assert_eq!((ended, running), (json!(false), json!(false)));
         let failure = failure.expect("what the scenario said");
         assert!(failure.contains("boom") && failure.contains("Missing step"), "{failure}");
+        assert!(!failure.contains('\u{1b}'), "the preview has the text, not the colour codes: {failure:?}");
         // Run pressed in the preview: the scenario says it runs at once (Gauge takes seconds
         // to start, and prints a short scenario only when it has ended); the other does not.
         let run = json!({ "op": "run", "line": 6, "file": "/project/specs/login.spec" }).to_string();
