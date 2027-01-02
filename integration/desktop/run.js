@@ -1021,6 +1021,13 @@ async function ansiLog(s) {
   };
   const whole = {};
   for (const word of ["INFO", "login", "orange256", "truecolor", "ERR", "WARN to stderr"]) whole[word] = await look(word);
+  // What Gauge itself prints has no colour codes: the plugin adds none of its own.
+  const plainInk = async (starts) =>
+    s.run(
+      "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('div, span')].filter((e) => e.textContent.replace(/^\\s+/, '').startsWith(arguments[0]) && e.textContent.length < 200 && !e.textContent.includes('\\n')); if (!own.length) return null; let leaf = own[own.length - 1]; while (leaf.firstElementChild) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : '');",
+      starts,
+    );
+  const gauge = { scenario: await plainInk("## "), step: await plainInk("* Sign in as"), printed: await plainInk("signed in as") };
   const raw = await text(s, '[data-toolwindow="run"]');
   await step(
     s,
@@ -1032,6 +1039,7 @@ async function ansiLog(s) {
       ["`ERR` stands on red", is.red(whole.ERR?.back), JSON.stringify(whole.ERR)],
       ["the warning printed to stderr is yellow", is.yellow(whole["WARN to stderr"]?.color), JSON.stringify(whole["WARN to stderr"])],
       ["no colour code is shown as text", !/\[\d+(;\d+)*m/.test(raw), (raw.match(/.{0,30}\[\d+(;\d+)*m.{0,30}/) ?? [""])[0]],
+      ["what has no colour code has no colour: the lines Gauge prints (a scenario heading, a step) look as the plain line of the program does — the plugin adds no colour of its own", !!gauge.printed && gauge.scenario === gauge.printed && gauge.step === gauge.printed, JSON.stringify(gauge)],
     ],
     "ansi-whole-log",
   );
@@ -3514,50 +3522,6 @@ async function main() {
       ],
       "run-all-real-gauge",
     );
-    // The log in colours: the IDE colours Gauge's plain log by the rules the plugin gives it.
-    await s.clickText("Show all output", '[data-toolwindow="run"] button').catch(() => {});
-    await sleep(1200);
-    // A piece of a line that has a colour of its own (a value, a count): the piece whose
-    // whole text is `piece`, among those in sight.
-    const pieceInk = (piece) =>
-      s.run(
-        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('span')].filter((e) => !e.firstElementChild && e.textContent.trim() === arguments[0]); if (!own.length) return null; const st = getComputedStyle(own[own.length - 1]); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : '') + (Number(st.opacity) < 1 ? ' dim' : '');",
-        piece,
-      );
-    // (The end of the log is in sight: the totals.)
-    const counts = { passed: await pieceInk("3 passed"), failed: await pieceInk("1 failed"), skipped: await pieceInk("0 skipped") };
-    const inks = await s.run(
-      "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const ink = (starts) => { const own = all.filter((e) => e.textContent.replace(/^\\s+/, '').startsWith(starts) && e.textContent.length < starts.length + 200); if (!own.length) return null; const e = own.reduce((a, b) => (b.textContent.length <= a.textContent.length ? b : a)); let leaf = e; while (leaf.firstElementChild && leaf.firstElementChild.textContent.trim() === leaf.textContent.trim()) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : ''); }; return { spec: ink('# Refund'), scenario: ink('## Refund more than was paid'), step: ink('* Sign in as'), printed: ink('signed in as An'), failed: ink('Failed Step: Refund'), message: ink('Error Message: java.lang.AssertionError'), totals: ink('Specifications:'), time: ink('Total time taken') };",
-    );
-    // (The console draws only the lines in sight: the heading of the specification is
-    // looked for while the log is scrolled up, and the picture is taken there.)
-    for (let i = 0; i < 40 && !inks.spec; i++) {
-      inks.spec = await s.run(
-        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => /^# \\S/.test(e.textContent) && e.textContent.length < 200 && !e.textContent.includes('\\n')); if (own.length) { let leaf = own[own.length - 1]; while (leaf.firstElementChild && leaf.firstElementChild.textContent.trim() === leaf.textContent.trim()) leaf = leaf.firstElementChild; const st = getComputedStyle(leaf); return st.color + (Number(st.fontWeight) >= 600 ? ' bold' : ''); } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /executed|\\* |Process finished/.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
-      );
-      if (!inks.spec) await sleep(150);
-    }
-    await s.run("const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('div, span')].filter((e) => /^# \\S/.test(e.textContent) && e.textContent.length < 200 && !e.textContent.includes('\\n')); if (own.length) own[own.length - 1].scrollIntoView({ block: 'start' });");
-    await sleep(500);
-    const rgb = (ink) => (/rgba?\((\d+), (\d+), (\d+)/.exec(ink ?? "") ?? []).slice(1).map(Number);
-    const reddish = (ink) => { const [r, g, b] = rgb(ink); return r > g + 40 && r > b + 40; };
-    const greenish = (ink) => { const [r, g, b] = rgb(ink); return g > r + 30 && g > b + 30; };
-    const bluish = (ink) => { const [r, g, b] = rgb(ink); return b > r + 30 && b >= g; };
-    // (Now the head of the log is in sight: the first steps of the specification.)
-    const pieces = { bullet: await pieceInk("*"), value: await pieceInk('"An"') };
-    await step(
-      s,
-      "Press **Show all output** above the console: the whole log of the run, as Gauge printed it.",
-      [
-        ["The specification heading has a colour of its own, in bold (the log was one colour from top to bottom)", !!inks.spec && inks.spec !== inks.step && / bold$/.test(inks.spec), JSON.stringify(inks)],
-        ["A scenario heading has another, in bold", !!inks.scenario && inks.scenario !== inks.step && inks.scenario !== inks.spec && / bold$/.test(inks.scenario), JSON.stringify(inks)],
-        ["The step that failed and its error message are red", reddish(inks.failed) && reddish(inks.message), JSON.stringify(inks)],
-        ["In the totals each count has its colour: *3 passed* green, *1 failed* red, *0 skipped* neither (they were one colour, all red or all green)", greenish(counts.passed) && reddish(counts.failed) && !!counts.skipped && !reddish(counts.skipped) && !greenish(counts.skipped), JSON.stringify(counts)],
-        ["A step is told from what the program prints: its bullet is blue, its value (`\"An\"`) green, as in the editor (steps were the colour of every other line)", bluish(pieces.bullet) && greenish(pieces.value), JSON.stringify(pieces)],
-        ["What the runner prints keeps the colour of the console", !!inks.printed && !reddish(inks.printed) && !greenish(inks.printed) && !bluish(inks.printed), JSON.stringify(inks)],
-      ],
-      "run-log-colours",
-    );
     // The Gauge tree, after the run: which scenario failed is seen there too.
     const treeAfter = await s.run("const p = document.querySelector(arguments[0]); const rows = [...p.querySelectorAll('[role=treeitem]')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const i = [...e.querySelectorAll('svg')].pop(); return { text: (e.innerText || '').replace(/\\s+/g, ' ').trim(), picture: i ? i.innerHTML.replace(/id=\"[^\"]*\"|url\\([^)]*\\)|m\\d+-/g, '') : '' }; }); return { rows, status: (p.innerText.match(/\\d+ specifications[^]*$/) || [''])[0].replace(/\\s+/g, ' ').trim() };", pane("specs"));
     {
@@ -3577,24 +3541,11 @@ async function main() {
     await s.clickText("Refund more than was paid", '[data-toolwindow="run"] [role=treeitem], [data-toolwindow="run"] *').catch(() => {});
     await sleep(1200);
     const failing = await text(s, '[data-toolwindow="run"]');
-    // (The console draws the lines in sight: the report of the failed step is looked for
-    // while the output is scrolled up. Below it the IDE repeats the failure as its message.)
-    const ownInk = { failed: null };
-    for (let i = 0; i < 40 && !ownInk.failed; i++) {
-      ownInk.failed = await s.run(
-        "const pane = document.querySelector('[data-toolwindow=\"run\"]'); const all = [...pane.querySelectorAll('div, span')]; const own = all.filter((e) => e.textContent.startsWith('Failed step: Refund') && e.textContent.length < 200); if (own.length) { let leaf = own[own.length - 1]; leaf.scrollIntoView({ block: 'center' }); while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color; } const boxes = all.filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && /Thread\\.run|Failed|\\* /.test(e.textContent)); const box = boxes[boxes.length - 1]; if (box) box.scrollTop = Math.max(0, box.scrollTop - 120); return null;",
-      );
-      if (!ownInk.failed) await sleep(150);
-    }
-    await sleep(400);
-    ownInk.step = await s.run("const pane = document.querySelector('[data-toolwindow=\"run\"]'); const own = [...pane.querySelectorAll('div, span')].filter((e) => /^\\* \\S/.test(e.textContent) && e.textContent.length < 200); if (!own.length) return null; let leaf = own[own.length - 1]; while (leaf.firstElementChild) leaf = leaf.firstElementChild; return getComputedStyle(leaf).color;");
-    const redInk = (ink) => { const [r, g, b] = (/rgba?\((\d+), (\d+), (\d+)/.exec(ink ?? "") ?? []).slice(1).map(Number); return r > g + 40 && r > b + 40; };
     await step(
       s,
       "Select the failing test “Refund more than was paid” in the test tree.",
       [
         ["Its output is the log Gauge printed, readable: the failed step and the error message", failing.includes("Failed step: Refund \"700\"") && failing.includes("cannot refund 700: only 500 was paid"), failing.slice(-600)],
-        ["What failed is red here too (it was the colour of every other line); a step is not", redInk(ownInk.failed) && !redInk(ownInk.step), JSON.stringify(ownInk)],
         ["No JSON events in the console", !/\{"type":|"scenarioStart"|"notification"/.test(failing), failing.slice(-300)],
         ["The json-report names the same scenario as the failed one", report.scenarios.filter((sc) => sc.status === "failed").map((sc) => sc.name).join() === "Refund more than was paid", JSON.stringify(report.scenarios.filter((sc) => sc.status === "failed"))],
       ],
