@@ -601,6 +601,9 @@ async function scenarioTable(s) {
   }
   ran = ran.replace(/\s*\n\s*/g, " · ");
   if (!ran.includes("Greets")) console.log("  run pane:", JSON.stringify(await s.run("return [...document.querySelectorAll('[data-toolwindow]')].map((e) => [e.getAttribute('data-toolwindow'), (e.innerText || '').length]);")));
+  // (What the IDE says about the plugin when the tree is empty: it stops asking a plugin
+  // whose answer fails or comes too late, and the tree then has no tests.)
+  const saidOfPlugin = ran.includes("Greets") ? "" : ` // the window says: ${JSON.stringify(((await body(s)).match(/[^\n]*(crash|budget|disabled|timed out|too long|failed)[^\n]*/gi) ?? []).slice(0, 6))}`;
   const told = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, "utf8")) : { specResults: [{ scenarios: [] }] };
   const runs = told.specResults.flatMap((sp) => sp.scenarios.map((sc) => [sc.scenarioHeading, sc.scenarioTableRowIndex, sc.executionStatus]));
   const inTree = ["Greets by name [amy | Hello, amy]", "Greets by name [zed | Good bye, zed]", "Greets by name [bob | Hello, bob]", "Greets one"];
@@ -609,7 +612,7 @@ async function scenarioTable(s) {
     "▶ in the gutter of the specification: Gauge runs it",
     [
       ["Gauge's json-report: *Greets by name* ran for rows 1, 2, 3 of its table, row 2 failed; *Greets one* ran once", JSON.stringify(runs.filter((r) => r[0] === "Greets by name").map((r) => [r[1], r[2]]).sort()) === JSON.stringify([[0, "passed"], [1, "failed"], [2, "passed"]]) && runs.length === 4, JSON.stringify(runs)],
-      ["the test tree has one test for each of those runs, named with its row", inTree.every((name) => ran.includes(name)), ran.slice(0, 500)],
+      ["the test tree has one test for each of those runs, named with its row", inTree.every((name) => ran.includes(name)), ran.slice(0, 500) + saidOfPlugin],
       ["its totals are Gauge's: 3 passed, 1 failed", /3 passed/.test(ran) && /1 fail/.test(ran), ran.slice(0, 300)],
     ],
     "scenario-table-run",
@@ -1052,7 +1055,7 @@ async function ansiLog(s) {
     s,
     "select the test “Full refund” in the test tree: the console shows the output of that scenario alone (as text: the IDE gives a plugin the lines without their colour codes; **Show all output** has the colours)",
     [
-      ["it is the output of one test (**Show all output** is offered)", ownRaw.includes("Show all output"), ownRaw.slice(0, 200)],
+      ["it is the output of one test (**Show all output** is offered)", ownRaw.includes("Show all output"), `${ownRaw.slice(0, 200)} // tool windows: ${JSON.stringify(await s.run("return [...document.querySelectorAll('[data-toolwindow]')].map((e) => [e.getAttribute('data-toolwindow'), (e.innerText || '').length]);"))}`],
       // (As it is: the IDE hands a plugin the lines of the log as text, the colour codes
       // taken out, so the output of one test cannot have the program's colours. The whole
       // log has them: **Show all output**.)
